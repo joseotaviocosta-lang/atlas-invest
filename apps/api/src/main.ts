@@ -174,7 +174,10 @@ async function bootstrap() {
   });
 
   const port = process.env.API_PORT ? parseInt(process.env.API_PORT, 10) : 3001;
-  await app.listen(port);
+  const host =
+    process.env.API_HOST ||
+    (process.env.ATLAS_LOCAL_OWNER_MODE === 'true' ? '127.0.0.1' : '0.0.0.0');
+  await app.listen(port, host);
 
   // Extract safe database host/port/name without passwords/credentials
   const safeDbTarget = process.env.DATABASE_URL
