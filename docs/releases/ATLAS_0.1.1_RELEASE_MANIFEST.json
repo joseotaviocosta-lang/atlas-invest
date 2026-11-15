@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "project": "Project Atlas",
+  "version": "0.1.1",
+  "buildType": "patch-release",
+  "commit": "749fc4bdf9e359993aea1ba795b0fb74fd1806a0",
+  "tag": "NOT_CREATED",
+  "environment": "production-desktop-local",
+  "generatedAt": "2026-11-15T23:47:00Z",
+  "baseline": {
+    "previousStableVersion": "0.1.0",
+    "previousStableCommit": "eca0ba9695077124c3a93f053f68a93e05dacf4e",
+    "previousStableTag": "v0.1.0",
+    "schemaBaseline": 50,
+    "newMigrationsInPatch": 0
+  },
+  "artifacts": [
+    {
+      "name": "Atlas_0.1.1_x64-setup.exe",
+      "platform": "windows",
+      "arch": "x64",
+      "format": "nsis-setup",
+      "sizeBytes": 43992316,
+      "sha256": "8240249BF68EA19388E04F5560FB47F5C6B32E9A8FC7865453983DAED94D6580",
+      "installMode": "currentUser",
+      "targetDirectory": "%LOCALAPPDATA%\\Atlas",
+      "requiresAdmin": false,
+      "signingStatus": "UNSIGNED_ACCEPTED_FOR_CONTROLLED_DISTRIBUTION"
+    }
+  ],
+  "resolvedFindings": [
+    {
+      "id": "CAND-001",
+      "incidentRef": "ATLAS-0.1.0-INC-002",
+      "description": "Automatic whitespace trim on CSV header columns prior to alias mapping"
+    },
+    {
+      "id": "CAND-002",
+      "incidentRef": "ATLAS-0.1.0-INC-001",
+      "description": "Explicit honest copy and badge when BRAPI is unstable while local quote cache remains active"
+    },
+    {
+      "id": "CAND-003",
+      "description": "Native desktop command to securely open the canonical backup folder in Windows Explorer"
+    },
+    {
+      "id": "CAND-004",
+      "description": "Contextual honest slow-boot explanation after 5 seconds on mechanical HDDs or slow disks"
+    }
+  ],
+  "security": {
+    "cleartextInRelease": false,
+    "secretsContained": false,
+    "lanExposed": false,
+    "listeningHosts": {
+      "api": "127.0.0.1:3001",
+      "database": "127.0.0.1:5434"
+    }
+  }
+}
