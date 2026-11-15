@@ -202,6 +202,23 @@ export const portfolioApi = {
     );
   },
 
+  async getHistoricalContributionInsights(
+    portfolioId: string,
+    options?: { from?: string; to?: string },
+  ): Promise<{ data: import('./types').HistoricalContributionInsightsDto }> {
+    const params = new URLSearchParams();
+    if (options?.from) {
+      params.set('from', options.from);
+    }
+    if (options?.to) {
+      params.set('to', options.to);
+    }
+    const qs = params.toString();
+    return apiClient.get<{ data: import('./types').HistoricalContributionInsightsDto }>(
+      `/api/v1/portfolios/${portfolioId}/contribution-insights${qs ? `?${qs}` : ''}`,
+    );
+  },
+
   async getPortfolioNews(
     portfolioId: string,
     options?: { refresh?: boolean },

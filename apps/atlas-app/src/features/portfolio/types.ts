@@ -736,7 +736,6 @@ export interface ContributionAllocationSimulationDto {
   dataQuality: ContributionAllocationSimulationDataQualityDto;
   modelVersion: string;
 }
-
 export type ContributionScenarioModeDto = 'CAUTIOUS' | 'BALANCED' | 'OPPORTUNITY_FOCUS';
 
 export interface ContributionScenarioDto {
@@ -765,7 +764,6 @@ export interface ContributionScenarioComparisonDto {
   dataQuality: ContributionAllocationSimulationDataQualityDto;
   modelVersion: string;
 }
-
 // APP-16V: Projected Portfolio After Contribution
 export interface ProjectedClassAllocationDto {
   classId: string;
@@ -867,7 +865,6 @@ export interface ProjectedPortfolioAfterContributionDto {
   dataQuality: ProjectionDataQualityDto;
   modelVersion: string;
 }
-
 export interface ProjectedPortfolioScenarioComparisonDto {
   portfolioId: string;
   asOf: string;
@@ -885,7 +882,6 @@ export interface ProjectedPortfolioScenarioComparisonDto {
   dataQuality: ProjectionDataQualityDto;
   modelVersion: string;
 }
-
 export type ContributionPlanAssetStatusDto =
   | 'NOT_STARTED'
   | 'PARTIAL'
@@ -1033,7 +1029,6 @@ export interface ContributionPlanProgressDto {
   cashSourceLimitationNote: string;
   modelVersion: string;
 }
-
 export interface ContributionPlanSelectionCandidateDto {
   id: string;
   name: string;
@@ -1140,7 +1135,6 @@ export interface ContributionPlanMonthlyReviewDto {
   };
   modelVersion: string;
 }
-
 export interface MoneyByCurrencyItem {
   currency: string;
   cents: number;
@@ -1271,6 +1265,139 @@ export interface PortfolioMonthlyProgressTimelineDto {
     historicalTargetNote: string;
     cashSourceNote: string;
     multiCurrencyNote: string;
+  };
+  modelVersion: string;
+}
+// ---------------------------------------------------------------------------
+// APP-16Z: Historical Contribution Insights & Goal Consistency
+// ---------------------------------------------------------------------------
+
+export interface HistoricalContributionInsightItemDto {
+  code: string;
+  severity: 'INFO' | 'ATTENTION';
+  title: string;
+  description: string;
+  supportingMetrics?: Record<string, string | number | boolean>;
+}
+
+export interface HistoricalGoalCoverageDto {
+  monthsInRange: number;
+  monthsWithGoal: number;
+  coveragePercent: number;
+}
+
+export interface HistoricalPlanCoverageDto {
+  monthsInRange: number;
+  monthsWithGoal: number;
+  monthsWithPlan: number;
+  monthsWithGoalButNoPlan: number;
+  planCoveragePercent: number;
+}
+
+export interface HistoricalPlanCompletionDto {
+  plansCreated: number;
+  plansCompleted: number;
+  plansOpen: number;
+  plansCancelled: number;
+  plansClosedInSameMonth: number;
+  plansClosedLater: number;
+}
+
+export interface HistoricalExecutionDistributionDto {
+  noConfirmedActivityCount: number;
+  belowPlanCount: number;
+  nearPlanCount: number;
+  atPlanCount: number;
+  abovePlanCount: number;
+  totalPlansEvaluated: number;
+}
+
+export interface HistoricalActivityConsistencyDto {
+  monthsWithPurchaseActivity: number;
+  monthsWithoutPurchaseActivity: number;
+  activityRatePercent: number;
+}
+
+export interface HistoricalGoalMonthActivityDto {
+  monthsWithGoal: number;
+  monthsWithGoalAndPurchaseActivity: number;
+  monthsWithGoalWithoutPurchaseActivity: number;
+  activityRateInGoalMonthsPercent: number;
+}
+
+export interface HistoricalCandidateReviewDto {
+  monthsWithCandidates: number;
+  plansWithCandidates: number;
+  openPlansWithCandidates: number;
+  completedPlansWithCandidates: number;
+  candidateTransactionCount: number;
+  candidateByCurrency: MoneyByCurrency;
+}
+
+export interface HistoricalMoneyByCurrencyDto {
+  plannedByCurrency: MoneyByCurrency;
+  confirmedByCurrency: MoneyByCurrency;
+  candidateByCurrency: MoneyByCurrency;
+  purchaseActivityByCurrency: MoneyByCurrency;
+  confirmedToPlannedPercentByCurrency: Record<
+    string,
+    {
+      plannedCents: number;
+      confirmedCents: number;
+      percent: number;
+    }
+  >;
+}
+
+export interface HistoricalStreaksDto {
+  longestPurchaseActivityStreak: number;
+  currentPurchaseActivityStreak: number;
+  longestGoalMonthWithActivityStreak: number;
+}
+
+export interface HistoricalPlanCreationPatternDto {
+  monthsWithMultiplePlans: number;
+}
+
+export interface HistoricalContributionInsightsDto {
+  portfolioId: string;
+  period: {
+    fromMonth: string;
+    toMonth: string;
+    monthsInRange: number;
+  };
+  overview: {
+    monthsInRange: number;
+    monthsWithGoal: number;
+    monthsWithPlan: number;
+    monthsWithPurchaseActivity: number;
+    monthsWithConfirmedPlanActivity: number;
+    patternInsightsAvailable: boolean;
+  };
+  goalCoverage: HistoricalGoalCoverageDto;
+  planCoverage: HistoricalPlanCoverageDto;
+  planCompletion: HistoricalPlanCompletionDto;
+  executionDistribution: HistoricalExecutionDistributionDto;
+  activityConsistency: HistoricalActivityConsistencyDto;
+  goalMonthActivity: HistoricalGoalMonthActivityDto;
+  candidateReview: HistoricalCandidateReviewDto;
+  moneyByCurrency: HistoricalMoneyByCurrencyDto;
+  streaks: HistoricalStreaksDto;
+  planCreationPattern: HistoricalPlanCreationPatternDto;
+  insights: HistoricalContributionInsightItemDto[];
+  dataQuality: {
+    historicalValuationAvailable: false;
+    historicalTargetsAvailable: false;
+    monthsAnalyzed: number;
+    monthsWithLedgerData: number;
+    currencyMismatchCount: number;
+  };
+  safeCopy: {
+    historicalValuationNote: string;
+    historicalTargetNote: string;
+    cashSourceNote: string;
+    multiCurrencyNote: string;
+    behavioralScoringNote: string;
   };
   modelVersion: string;
 }

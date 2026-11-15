@@ -1,55 +1,56 @@
 import { Controller, Get, HttpCode, HttpStatus, Inject, Param, Query } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiParam,
-  ApiQuery,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
-import { PortfolioContributionInsightsUseCase } from '../../application/portfolios/portfolio-contribution-insights.use-case';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { GetOpportunityRadarUseCase } from '../../application/portfolios/opportunity-radar/get-opportunity-radar.use-case';
 import { UUIDParamPipe } from '../../common/pipes';
 import { AuthenticatedPrincipal, CurrentPrincipal } from '../../auth';
+import {
+  ContributionInsightsQuerySchema,
+} from './dto/portfolio-contribution-insights.dto';
 
-/**
- * Phase 5Q-I — read-only contribution insights (facts only).
- *
- * Aggregates plans + CONFIRMED ledger links + transactions. No
- * persistence, no recommendations. Cancelled
- * plans stay out of planned totals; mixed currencies fail closed to
- * per-currency summaries.
- */
 @ApiTags('PortfolioContributionInsights')
 @ApiBearerAuth()
 @Controller('api/v1/portfolios/:portfolioId/contribution-insights')
 export class PortfolioContributionInsightsController {
   constructor(
-    @Inject(PortfolioContributionInsightsUseCase)
-    private readonly insights: PortfolioContributionInsightsUseCase,
+    @Inject(GetOpportunityRadarUseCase)
+    private readonly radarUseCase: GetOpportunityRadarUseCase,
   ) {}
 
   @Get()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Read contribution insights for a period (read-only)',
+    summary: 'Get historical contribution discipline and goal consistency insights',
     description:
-      'Planned vs confirmed totals, monthly timeline, status and category breakdowns, recent plans. Derived only — persists nothing.',
+      'Returns descriptive historical analytics on contribution plans, goal coverage, plan execution distribution, purchase activity streaks, and candidate backlog review. Reuses canonical monthly progress timeline without behavioral scoring or gamification. Read-only, zero mutations.',
   })
   @ApiParam({ name: 'portfolioId', description: 'UUID of the portfolio' })
-  @ApiQuery({ name: 'period', required: false, enum: ['3M', '6M', 'YTD', '1A', 'INCEPTION'] })
-  @ApiResponse({ status: 200, description: 'Contribution insights' })
-  @ApiResponse({ status: 400, description: 'Invalid period' })
+  @ApiQuery({
+    name: 'from',
+    required: false,
+    description: 'Start month in YYYY-MM format (inclusive)',
+    example: '2025-12',
+  })
+  @ApiQuery({
+    name: 'to',
+    required: false,
+    description: 'End month in YYYY-MM format (inclusive)',
+    example: '2026-11',
+  })
+  @ApiResponse({ status: 200, description: 'Historical contribution discipline and consistency insights' })
+  @ApiResponse({ status: 400, description: 'Invalid range or date format' })
   @ApiResponse({ status: 404, description: 'Portfolio not found' })
-  async getInsights(
+  async getContributionInsights(
     @Param('portfolioId', UUIDParamPipe) portfolioId: string,
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
-    @Query('period') period?: string,
+    @Query() rawQuery: Record<string, unknown>,
   ) {
-    const result = await this.insights.getInsights({
+    const query = ContributionInsightsQuerySchema.parse(rawQuery);
+    const data = await this.radarUseCase.getHistoricalContributionInsights({
       portfolioId,
       userId: principal.userId,
-      period,
+      from: query.from,
+      to: query.to,
     });
-    return { data: result };
+    return { data };
   }
 }

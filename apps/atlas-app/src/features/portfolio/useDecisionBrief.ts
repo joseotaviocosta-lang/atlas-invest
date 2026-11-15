@@ -11,6 +11,7 @@ import type {
   ContributionPlanSelectionCandidateDto,
   ContributionPlanMonthlyReviewDto,
   PortfolioMonthlyProgressTimelineDto,
+  HistoricalContributionInsightsDto,
 } from './types';
 
 export function decisionBriefQueryKey(portfolioId: string, contributionAmount?: string) {
@@ -235,6 +236,26 @@ export function useMonthlyPortfolioProgress(
     queryFn: async () => {
       if (!portfolioId) throw new Error('Portfolio ID is required');
       const res = await portfolioApi.getMonthlyPortfolioProgress(portfolioId, options);
+      return res.data;
+    },
+    enabled: Boolean(portfolioId),
+    staleTime: 1000 * 60 * 5,
+    retry: 1,
+  });
+}
+export function historicalContributionInsightsQueryKey(portfolioId: string, from?: string, to?: string) {
+  return ['portfolios', portfolioId, 'contribution-insights', from ?? '', to ?? ''] as const;
+}
+
+export function useHistoricalContributionInsights(
+  portfolioId: string | null | undefined,
+  options?: { from?: string; to?: string },
+) {
+  return useQuery<HistoricalContributionInsightsDto>({
+    queryKey: historicalContributionInsightsQueryKey(portfolioId ?? '', options?.from, options?.to),
+    queryFn: async () => {
+      if (!portfolioId) throw new Error('Portfolio ID is required');
+      const res = await portfolioApi.getHistoricalContributionInsights(portfolioId, options);
       return res.data;
     },
     enabled: Boolean(portfolioId),

@@ -25,6 +25,7 @@ import {
   buildProjectedPortfolioAfterContribution,
   buildProjectedPortfolioScenarioComparison,
   buildPortfolioMonthlyProgressTimeline,
+  deriveHistoricalContributionInsights,
   deriveContributionPlanActuals,
   resolveContributionPlanBaseline,
   deriveNewsProviderQuality,
@@ -35,6 +36,7 @@ import {
   type ProjectedPortfolioScenarioComparison,
   type ContributionPlanProgressResult,
   type PortfolioMonthlyProgressTimelineResult,
+  type HistoricalContributionInsights,
   type ContributionPlanSnapshot,
   type ContributionPlanAllocationItem,
   type ContributionPlanSource,
@@ -1850,5 +1852,21 @@ export class GetOpportunityRadarUseCase {
       transactions: mappedTransactions,
       currentPortfolioState,
     });
+  }
+
+  /**
+   * APP-16Z: Derive descriptive historical contribution discipline and goal consistency insights.
+   * Reuses the canonical APP-16Y monthly progress timeline without duplicate DB queries.
+   * Anti-enumeration 404 is enforced by getMonthlyPortfolioProgress.
+   */
+  async getHistoricalContributionInsights(params: {
+    portfolioId: string;
+    userId: string;
+    from?: string;
+    to?: string;
+    now?: Date;
+  }): Promise<HistoricalContributionInsights> {
+    const timeline = await this.getMonthlyPortfolioProgress(params);
+    return deriveHistoricalContributionInsights(timeline);
   }
 }

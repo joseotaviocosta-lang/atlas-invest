@@ -9,6 +9,7 @@ import { OperationalHealthSummary } from '../features/portfolio/components/Opera
 import { OpportunityRadarSection } from '../features/portfolio/components/OpportunityRadarSection';
 import { DecisionBriefSection } from '../features/portfolio/components/DecisionBriefSection';
 import { MonthlyProgressTimelineSection } from '../features/portfolio/components/MonthlyProgressTimelineSection';
+import { HistoricalContributionInsightsSection } from '../features/portfolio/components/HistoricalContributionInsightsSection';
 import { DailyNewsDigestSection } from '../features/portfolio/components/DailyNewsDigestSection';
 import { ManualRefreshButton } from '../features/portfolio/components/ManualRefreshButton';
 import { MacroIndicatorsGrid } from '../features/market/components/MacroIndicatorsGrid';
@@ -255,6 +256,9 @@ export const TodayRoute: React.FC = () => {
 
         {/* APP-16Y: Monthly Portfolio Progress & Goal History */}
         <MonthlyProgressTimelineSection portfolioId={selectedPortfolioId} />
+
+        {/* APP-16Z: Historical Contribution Insights & Goal Consistency */}
+        <HistoricalContributionInsightsSection portfolioId={selectedPortfolioId} />
 
         {/* APP-16F: Daily Opportunity Radar (Top 5 Ações & FIIs) */}
         <div id="opportunity-radar">

@@ -20,3 +20,4 @@ export * from './decision-brief';
 export * from './contribution-simulator';
 export * from './portfolio-projection';
 export * from './contribution-tracking';
+export * from './contribution-insights';

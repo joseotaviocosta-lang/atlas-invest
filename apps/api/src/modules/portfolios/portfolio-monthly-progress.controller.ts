@@ -53,4 +53,32 @@ export class PortfolioMonthlyProgressController {
     });
     return { data };
   }
+
+  @Get('insights')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get historical contribution insights (composition route)',
+    description:
+      'Alternative composition route for descriptive historical contribution analytics.',
+  })
+  @ApiParam({ name: 'portfolioId', description: 'UUID of the portfolio' })
+  @ApiQuery({ name: 'from', required: false, example: '2025-12' })
+  @ApiQuery({ name: 'to', required: false, example: '2026-11' })
+  @ApiResponse({ status: 200, description: 'Historical contribution discipline and consistency insights' })
+  @ApiResponse({ status: 400, description: 'Invalid range or date format' })
+  @ApiResponse({ status: 404, description: 'Portfolio not found' })
+  async getMonthlyProgressInsights(
+    @Param('portfolioId', UUIDParamPipe) portfolioId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Query() rawQuery: Record<string, unknown>,
+  ) {
+    const query = MonthlyProgressQuerySchema.parse(rawQuery);
+    const data = await this.radarUseCase.getHistoricalContributionInsights({
+      portfolioId,
+      userId: principal.userId,
+      from: query.from,
+      to: query.to,
+    });
+    return { data };
+  }
 }
