@@ -1,6 +1,6 @@
 # Project Atlas — Runbook de Suporte Operacional do Piloto
 
-Este runbook interno define procedimentos operacionais, checklist de resolução de incidentes e níveis de severidade para suporte técnico aos investidores participantes do piloto (`0.1.0-pilot.1`).
+Este runbook interno define procedimentos operacionais, checklist de resolução de incidentes e níveis de severidade para suporte técnico às versões desktop do Atlas (`0.1.0` estável e participantes do piloto).
 
 ---
 
@@ -114,6 +114,6 @@ Se houver necessidade de restaurar uma cópia de segurança a partir de um arqui
 
 1. O investidor deve fechar o Atlas.
 2. É recomendável gerar previamente uma cópia da pasta `%LOCALAPPDATA%\Atlas\_up_\runtime\api\backups\`.
-3. Executar o novo instalador (ex.: `Atlas_0.1.0-pilot.2_x64-setup.exe`).
+3. Executar o novo instalador (ex.: `Atlas_0.1.1_x64-setup.exe`).
 4. O instalador NSIS substitui o executável e o bundle da API mantendo o diretório `pg_data` intacto.
 5. Ao iniciar a nova versão, o serviço executará automaticamente eventuais migrações de banco pendentes no schema `public`.

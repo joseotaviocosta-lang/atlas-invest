@@ -1,0 +1,11 @@
+{
+  "product": "Atlas",
+  "version": "0.1.0",
+  "platform": "windows-x64",
+  "artifact": "Atlas_0.1.0_x64-setup.exe",
+  "sizeBytes": 43989948,
+  "sha256": "CC6BFB539BFD1A5096EAE6CC770BD72C64899F8DE10A4BB62497B8F2FF25C651",
+  "commit": "eca0ba9695077124c3a93f053f68a93e05dacf4e",
+  "tag": "v0.1.0",
+  "signingStatus": "UNSIGNED_ACCEPTED_FOR_CONTROLLED_DISTRIBUTION"
+}

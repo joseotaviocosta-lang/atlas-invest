@@ -18,7 +18,7 @@ O **Atlas** é uma plataforma analítica para gestão patrimonial, inteligência
 ## 2. Instalação e Primeiro Acesso
 
 ### Passo 1: Executar o Instalador
-1. Baixe o instalador oficial: `Atlas_0.1.0-pilot.1_x64-setup.exe`.
+1. Baixe o instalador oficial: `Atlas_0.1.0_x64-setup.exe`.
 2. Dê duplo clique no executável. O instalador opera em modo *CurrentUser* (não requer permissões de administrador nem elevação UAC invasiva).
 3. A instalação concluirá em poucos segundos e criará o atalho **Atlas** no Menu Iniciar.
 
@@ -82,7 +82,7 @@ Seus dados são preciosos. Recomendamos realizar backups manuais periodicamente 
 
 ## 7. Como Atualizar o Atlas
 
-Quando uma nova versão do piloto (ex.: `0.1.0-pilot.2`) for lançada:
+Quando uma nova versão estável (ex.: `0.1.1`) for lançada:
 1. Feche o Atlas pelo botão **Fechar** ou pelo `X` da janela.
 2. *(Recomendado)* Guarde uma cópia da pasta de backup descrita no item 6.
 3. Execute o novo instalador recebido.
