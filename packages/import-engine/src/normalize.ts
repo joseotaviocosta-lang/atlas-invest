@@ -152,7 +152,12 @@ export function normalizeRow(
       }
     }
   } else if (quantity === null) {
-    fail('INVALID_QUANTITY', `Quantidade "${quantityRaw.trim()}" inválida`, 'quantity');
+    const trimmedQty = quantityRaw.trim();
+    fail(
+      'INVALID_QUANTITY',
+      trimmedQty ? `Quantidade "${trimmedQty}" inválida` : 'Quantidade ausente ou inválida',
+      'quantity',
+    );
   } else if (!isPositiveDecimal(quantity)) {
     fail('INVALID_QUANTITY', 'Quantidade deve ser maior que zero', 'quantity');
   }
@@ -161,7 +166,12 @@ export function normalizeRow(
   const unitPrice = normalizeDecimalString(unitPriceRaw);
   if (mapped.kind === 'BUY' || mapped.kind === 'SELL' || mapped.kind === 'SUBSCRIPTION') {
     if (unitPrice === null) {
-      fail('INVALID_UNIT_PRICE', `Preço unitário "${unitPriceRaw.trim()}" inválido`, 'unit_price');
+      const trimmedPrice = unitPriceRaw.trim();
+      fail(
+        'INVALID_UNIT_PRICE',
+        trimmedPrice ? `Preço unitário "${trimmedPrice}" inválido` : 'Preço unitário ausente ou inválido',
+        'unit_price',
+      );
     } else if (!isPositiveDecimal(unitPrice)) {
       // A subscription without a factual exercise price is never importable:
       // quantity known + price unknown != safe READY event (never zero,

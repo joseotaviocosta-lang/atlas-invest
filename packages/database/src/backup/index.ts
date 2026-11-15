@@ -18,6 +18,7 @@ export interface BackupResult {
   durationMs: number;
   database: string;
   timestamp: string;
+  metadataPath?: string;
 }
 
 export interface RestoreDrillOptions {
@@ -219,11 +220,24 @@ export async function createDatabaseBackup(options?: BackupOptions): Promise<Bac
   const checksum = crypto.createHash('sha256').update(fileBuffer).digest('hex');
 
   fs.writeFileSync(checksumPath, `${checksum}  ${filename}\n`, 'utf-8');
+  const metadataPath = `${filePath}.metadata.json`;
+  const metadataContent = {
+    version: process.env.ATLAS_APP_VERSION || '0.1.0-rc.1',
+    database: parsed.database,
+    format: 'postgresql_plain_dump',
+    checksum,
+    sizeBytes,
+    timestamp: new Date().toISOString(),
+    schemaBaseline: 50,
+  };
+  fs.writeFileSync(metadataPath, JSON.stringify(metadataContent, null, 2), 'utf-8');
+
   const durationMs = Date.now() - startTime;
 
   return {
     filePath,
     checksumPath,
+    metadataPath,
     checksum,
     sizeBytes,
     durationMs,

@@ -19,6 +19,16 @@ export interface ImportPreviewSectionProps {
   onToggleForce: (rowNumber: number) => void;
 }
 
+function formatIssueMessage(issue: { code: string; message: string }): string {
+  if (issue.code === 'INVALID_UNIT_PRICE' && (!issue.message || issue.message.includes('""'))) {
+    return 'Preço unitário ausente ou inválido';
+  }
+  if (issue.code === 'INVALID_QUANTITY' && (!issue.message || issue.message.includes('""'))) {
+    return 'Quantidade ausente ou inválida';
+  }
+  return issue.message;
+}
+
 export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
   preview,
   decisions,
@@ -190,7 +200,7 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
                       {effective.reason ? (
                         <span>{effective.reason}</span>
                       ) : candidate.issues.length > 0 ? (
-                        candidate.issues.map((issue) => issue.message).join('; ')
+                        candidate.issues.map((issue) => formatIssueMessage(issue)).join('; ')
                       ) : (
                         '—'
                       )}

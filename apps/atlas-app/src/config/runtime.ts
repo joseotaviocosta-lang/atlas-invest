@@ -93,7 +93,7 @@ export function getRuntimeConfig(): AppRuntimeConfig {
   return {
     apiUrl,
     isTauri,
-    version: '0.1.0-pilot.1',
+    version: '0.1.0-rc.1',
     environment,
     commitSha,
     buildType,
