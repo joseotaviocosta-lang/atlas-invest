@@ -1,6 +1,6 @@
 [package]
 name = "atlas-app"
-version = "0.1.0"
+version = "0.1.1"
 default-run = "atlas-app"
 description = "Atlas Desktop Application"
 authors = ["Project Atlas"]

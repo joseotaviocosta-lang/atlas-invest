@@ -41,6 +41,40 @@ fn storage_clear_brapi_api_key() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_backup_folder(folder_path: Option<String>) -> Result<(), String> {
+    let target_dir: std::path::PathBuf = if let Some(custom) = folder_path.filter(|p| !p.trim().is_empty()) {
+        let p = std::path::PathBuf::from(custom);
+        if !p.exists() {
+            std::fs::create_dir_all(&p)
+                .map_err(|e| format!("Não foi possível criar o diretório de backups: {}", e))?;
+        }
+        p
+    } else {
+        let default_dir = bootstrap_config::atlas_data_dir().join("backups");
+        if !default_dir.exists() {
+            std::fs::create_dir_all(&default_dir)
+                .map_err(|e| format!("Não foi possível criar o diretório de backups: {}", e))?;
+        }
+        default_dir
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(&target_dir)
+            .spawn()
+            .map_err(|e| format!("Não foi possível abrir o Windows Explorer: {}", e))?;
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        return Err("Abertura nativa de pasta suportada apenas no Windows".to_string());
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
 async fn runtime_start(
     app: tauri::AppHandle,
     state: tauri::State<'_, Arc<LocalRuntimeManager>>,
@@ -194,6 +228,7 @@ pub fn run() {
             storage_get_market_data_status,
             storage_set_brapi_api_key,
             storage_clear_brapi_api_key,
+            open_backup_folder,
             runtime_start,
             runtime_get_status,
             runtime_get_diagnostics,

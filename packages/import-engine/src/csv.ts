@@ -123,7 +123,7 @@ export function parseCsv(content: string, maxRows: number): ParsedCsv {
     );
   }
 
-  const headers = rows[0]!;
+  const headers = rows[0]!.map((h) => h.trim());
   const dataRows = rows.slice(1).filter((r) => !(r.length === 1 && r[0] === ''));
   if (dataRows.length === 0) {
     throw new CsvParseError(

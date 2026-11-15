@@ -49,6 +49,7 @@ describe('Project Atlas — APP-16D: Desktop Product Maturity', () => {
 
       expect(html).toContain('Backup Local do Banco de Dados');
       expect(html).toContain('Criar Backup Agora');
+      expect(html).toContain('Abrir pasta de backups');
       expect(html).toContain('SHA-256 Verificado');
       expect(html).toContain('256.1 KB');
       expect(html).toContain('7 diários • 4 semanais • 3 mensais');

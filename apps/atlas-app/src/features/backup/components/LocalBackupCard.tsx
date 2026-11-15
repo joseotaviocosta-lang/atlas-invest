@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Card, Button, Badge } from '../../../components/ui';
 import { colors, spacing, borderRadius } from '@atlas/ui';
 import { useBackupStatus, useCreateBackup } from '../hooks';
+import { invoke } from '@tauri-apps/api/core';
 
 function formatBytes(bytes: number): string {
   if (bytes <= 0) return '0 B';
@@ -30,6 +31,16 @@ export const LocalBackupCard: React.FC = () => {
   const { data: status, isLoading, isError, refetch } = useBackupStatus();
   const createBackupMutation = useCreateBackup();
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [folderError, setFolderError] = useState<string | null>(null);
+
+  const handleOpenFolder = async () => {
+    setFolderError(null);
+    try {
+      await invoke('open_backup_folder', { folderPath: status?.backupDir || null });
+    } catch (err: unknown) {
+      setFolderError('Não foi possível abrir a pasta de backups.');
+    }
+  };
 
   const handleCreateBackup = async () => {
     setSuccessMessage(null);
@@ -88,13 +99,23 @@ export const LocalBackupCard: React.FC = () => {
             </p>
           </div>
         </div>
-        <Button
-          variant="primary"
-          onClick={handleCreateBackup}
-          disabled={createBackupMutation.isPending}
-        >
-          {createBackupMutation.isPending ? 'Criando Backup...' : 'Criar Backup Agora'}
-        </Button>
+        <div style={{ display: 'flex', gap: `${spacing.sm}px`, flexWrap: 'wrap' }}>
+          <Button
+            variant="outline"
+            onClick={handleOpenFolder}
+            data-testid="open-backup-folder-btn"
+          >
+            Abrir pasta de backups
+          </Button>
+          <Button
+            variant="primary"
+            onClick={handleCreateBackup}
+            disabled={createBackupMutation.isPending}
+            data-testid="create-backup-btn"
+          >
+            {createBackupMutation.isPending ? 'Criando Backup...' : 'Criar Backup Agora'}
+          </Button>
+        </div>
       </div>
 
       {successMessage && (
@@ -110,6 +131,22 @@ export const LocalBackupCard: React.FC = () => {
           }}
         >
           ✓ {successMessage}
+        </div>
+      )}
+
+      {folderError && (
+        <div
+          style={{
+            padding: `${spacing.sm}px ${spacing.md}px`,
+            borderRadius: `${borderRadius.sm}px`,
+            backgroundColor: `${colors.negative}15`,
+            border: `1px solid ${colors.negative}40`,
+            color: colors.negative,
+            fontSize: '0.8125rem',
+          }}
+          data-testid="open-backup-folder-error"
+        >
+          {folderError}
         </div>
       )}
 

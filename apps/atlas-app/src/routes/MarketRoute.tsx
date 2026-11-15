@@ -93,6 +93,11 @@ export const MarketRoute: React.FC = () => {
                 <span style={{ marginRight: '4px' }}>📡</span> Offline
               </Badge>
             )}
+            {isOnline && quoteSummary && quoteSummary.quotesAvailable < quoteSummary.totalQuotesRequested && cachedValuation && (
+              <Badge variant="warning" title="BRAPI temporariamente instável — usando cotações em cache.">
+                <span style={{ marginRight: '4px' }}>⚠️</span> BRAPI instável · cache ativo
+              </Badge>
+            )}
             {isStale && (
               <Badge variant="warning">
                 <span style={{ marginRight: '4px' }}>⚠️</span> Cotações D-1
@@ -134,8 +139,24 @@ export const MarketRoute: React.FC = () => {
               </p>
             </div>
 
-            <Badge variant={quoteSummary && quoteSummary.quotesAvailable < quoteSummary.totalQuotesRequested ? 'warning' : 'neutral'}>
-              {quoteSummary ? `${quoteSummary.quotesAvailable} de ${quoteSummary.totalQuotesRequested} precificados` : 'Carregando...'}
+            <Badge
+              variant={
+                quoteSummary && quoteSummary.quotesAvailable < quoteSummary.totalQuotesRequested
+                  ? 'warning'
+                  : 'neutral'
+              }
+              title={
+                quoteSummary && quoteSummary.quotesAvailable < quoteSummary.totalQuotesRequested && cachedValuation
+                  ? 'BRAPI temporariamente instável — usando cotações em cache.'
+                  : undefined
+              }
+              data-testid="market-provider-status-badge"
+            >
+              {quoteSummary
+                ? quoteSummary.quotesAvailable < quoteSummary.totalQuotesRequested && cachedValuation
+                  ? 'BRAPI instável · cache ativo'
+                  : `${quoteSummary.quotesAvailable} de ${quoteSummary.totalQuotesRequested} precificados`
+                : 'Carregando...'}
             </Badge>
           </div>
 

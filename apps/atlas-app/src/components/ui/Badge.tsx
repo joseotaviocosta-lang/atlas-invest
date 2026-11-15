@@ -14,9 +14,11 @@ export interface BadgeProps {
     | 'default'
     | 'info';
   style?: React.CSSProperties;
+  title?: string;
+  'data-testid'?: string;
 }
 
-export const Badge: React.FC<BadgeProps> = ({ children, variant = 'neutral', style }) => {
+export const Badge: React.FC<BadgeProps> = ({ children, variant = 'neutral', style, title, 'data-testid': testId }) => {
   const getStyles = () => {
     switch (variant) {
       case 'primary':
@@ -42,6 +44,8 @@ export const Badge: React.FC<BadgeProps> = ({ children, variant = 'neutral', sty
 
   return (
     <span
+      title={title}
+      data-testid={testId}
       style={{
         display: 'inline-flex',
         alignItems: 'center',

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { colors } from '@atlas/ui';
 import { RuntimeStatus } from './types';
 
@@ -9,6 +9,15 @@ interface StartupScreenProps {
 export const StartupScreen: React.FC<StartupScreenProps> = ({ status }) => {
   const isPostgresDone = status.postgres === 'running';
   const isApiDone = status.api === 'ready';
+
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   return (
     <div
@@ -126,14 +135,35 @@ export const StartupScreen: React.FC<StartupScreenProps> = ({ status }) => {
             border: `3px solid ${colors.surfaceElevated}`,
             borderTopColor: colors.accent,
             animation: 'spin 0.8s linear infinite',
+            marginBottom: elapsedSeconds >= 5 ? '1rem' : '0',
           }}
         />
+
+        {/* Slow disk / HDD honest contextual note */}
+        {elapsedSeconds >= 5 && (
+          <div
+            data-testid="startup-slow-disk-note"
+            style={{
+              fontSize: '0.75rem',
+              color: colors.textSecondary,
+              textAlign: 'center',
+              lineHeight: 1.4,
+              animation: 'fadeIn 0.5s ease',
+            }}
+          >
+            Na primeira abertura isso pode levar alguns segundos, especialmente em discos mais lentos.
+          </div>
+        )}
       </div>
 
       <style>{`
         @keyframes spin {
           0% { transform: rotate(0deg); }
           100% { transform: rotate(360deg); }
+        }
+        @keyframes fadeIn {
+          from { opacity: 0; transform: translateY(4px); }
+          to { opacity: 1; transform: translateY(0); }
         }
       `}</style>
     </div>
