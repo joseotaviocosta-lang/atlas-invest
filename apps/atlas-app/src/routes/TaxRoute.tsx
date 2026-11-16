@@ -21,6 +21,7 @@ import {
   AnnualPositionsSection,
   AnnualIncomeSection,
   AnnualReportingExportCard,
+  AnnualIrpfSupportReport,
   CostEvidenceSection,
 } from '../features/fiscal/components';
 import { Card, EmptyState, Badge, PullToRefresh, OfflineBanner } from '../components/ui';
@@ -94,7 +95,13 @@ export const TaxRoute: React.FC = () => {
     refetch: refetchIncome,
   } = useAnnualIncome(calendarYear);
 
-  const { data: annualReportingData } = useAnnualReporting(calendarYear);
+  const {
+    data: annualReportingData,
+    isLoading: isLoadingReporting,
+    isError: isErrorReporting,
+    error: reportingError,
+    refetch: refetchReporting,
+  } = useAnnualReporting(calendarYear);
 
   const { refetch: refetchEvidence } = useCostEvidence(
     selectedPortfolioId ?? undefined
@@ -419,6 +426,16 @@ export const TaxRoute: React.FC = () => {
             isError={isErrorIncome}
             error={incomeError}
             onRetry={refetchIncome}
+            calendarYear={calendarYear}
+            onYearChange={setCalendarYear}
+          />
+
+          <AnnualIrpfSupportReport
+            viewModel={annualReportingData}
+            isLoading={isLoadingReporting}
+            isError={isErrorReporting}
+            error={reportingError}
+            onRetry={refetchReporting}
             calendarYear={calendarYear}
             onYearChange={setCalendarYear}
           />
