@@ -264,3 +264,51 @@ export function usePortfolioIncome(portfolioId: string | null) {
   });
 }
 
+export function useAssetFiscalIdentities(assetId?: string | null) {
+  return useQuery({
+    queryKey: ['fiscal', 'asset-identities', assetId],
+    queryFn: () => {
+      if (!assetId) return [];
+      return fiscalApi.getAssetFiscalIdentities(assetId);
+    },
+    enabled: Boolean(assetId),
+    staleTime: 30_000,
+  });
+}
+
+export function useSaveAssetFiscalOverride() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      assetId,
+      role,
+      payload,
+    }: {
+      assetId: string;
+      role: string;
+      payload: { taxId: string; legalName: string; notes?: string };
+    }) => fiscalApi.saveAssetFiscalOverride(assetId, role, payload),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['fiscal', 'asset-identities', variables.assetId] });
+      queryClient.invalidateQueries({ queryKey: ['fiscal'] });
+    },
+  });
+}
+
+export function useRevokeAssetFiscalOverride() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      assetId,
+      role,
+    }: {
+      assetId: string;
+      role: string;
+    }) => fiscalApi.revokeAssetFiscalOverride(assetId, role),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['fiscal', 'asset-identities', variables.assetId] });
+      queryClient.invalidateQueries({ queryKey: ['fiscal'] });
+    },
+  });
+}
+

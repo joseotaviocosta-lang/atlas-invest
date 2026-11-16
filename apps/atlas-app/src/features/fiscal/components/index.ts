@@ -10,4 +10,5 @@ export * from './AnnualIrpfSupportReport';
 export * from './CostEvidenceModal';
 export * from './CostAssessmentCard';
 export * from './CostEvidenceSection';
+export * from './FiscalIdentityOverrideModal';
 

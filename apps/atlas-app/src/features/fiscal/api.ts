@@ -14,6 +14,7 @@ import type {
   CostEvidenceRevisePayload,
   PortfolioAccountDto,
   IncomeIntelligenceDto,
+  AssetFiscalIdentityView,
 } from './types';
 
 export const fiscalApi = {
@@ -214,6 +215,36 @@ export const fiscalApi = {
 
   async getReportingExportCsv(calendarYear: number, _portfolioId?: string | null): Promise<string> {
     return this.exportAnnualReportingCsv(calendarYear);
+  },
+
+  async getAssetFiscalIdentities(assetId: string): Promise<AssetFiscalIdentityView[]> {
+    const res = await apiClient.get<{ data: AssetFiscalIdentityView[] }>(
+      `/api/v1/fiscal/assets/${assetId}/fiscal-identities`
+    );
+    return res.data ?? [];
+  },
+
+  async saveAssetFiscalOverride(
+    assetId: string,
+    role: string,
+    payload: { taxId: string; legalName: string; notes?: string }
+  ): Promise<AssetFiscalIdentityView> {
+    const res = await apiClient.put<{ data: AssetFiscalIdentityView }>(
+      `/api/v1/fiscal/assets/${assetId}/fiscal-identities/${role}`,
+      payload
+    );
+    return res.data;
+  },
+
+  async revokeAssetFiscalOverride(
+    assetId: string,
+    role: string
+  ): Promise<AssetFiscalIdentityView | null> {
+    const res = await apiClient.post<{ data: AssetFiscalIdentityView | null }>(
+      `/api/v1/fiscal/assets/${assetId}/fiscal-identities/${role}/revoke`,
+      {}
+    );
+    return res.data;
   },
 };
 

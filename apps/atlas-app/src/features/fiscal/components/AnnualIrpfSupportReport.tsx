@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { colors, spacing, borderRadius, formatCurrency, formatCnpj } from '@atlas/ui';
 import { Card, Badge, Skeleton, EmptyState, ErrorState } from '../../../components/ui';
+import { FiscalIdentityOverrideModal } from './FiscalIdentityOverrideModal';
 import type { AnnualTaxReportingViewModel } from '../types';
 
 interface AnnualIrpfSupportReportProps {
@@ -23,6 +24,12 @@ export const AnnualIrpfSupportReport: React.FC<AnnualIrpfSupportReportProps> = (
   onYearChange,
 }) => {
   const [selectedSection, setSelectedSection] = useState<string>('ALL');
+  const [overrideModalItem, setOverrideModalItem] = useState<{
+    assetId: string;
+    ticker: string;
+    taxId?: string | null;
+    legalName?: string | null;
+  } | null>(null);
 
   const handlePrint = () => {
     if (typeof window !== 'undefined' && typeof window.print === 'function') {
@@ -444,6 +451,37 @@ export const AnnualIrpfSupportReport: React.FC<AnnualIrpfSupportReportProps> = (
                                     ⚠️ {item.blockingReasons.join(', ')}
                                   </div>
                                 )}
+                                {item.assetId && (
+                                  <div style={{ marginTop: '4px' }}>
+                                    <button
+                                      type="button"
+                                      data-testid={`edit-fiscal-identity-${item.reportingItemId}`}
+                                      onClick={() =>
+                                        setOverrideModalItem({
+                                          assetId: item.assetId!,
+                                          ticker: item.ticker || '—',
+                                          taxId: item.payerId,
+                                          legalName: item.payerName,
+                                        })
+                                      }
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        padding: '2px 8px',
+                                        borderRadius: `${borderRadius.sm}px`,
+                                        border: `1px solid ${item.isBlocked ? colors.negative : colors.border}`,
+                                        backgroundColor: item.isBlocked ? `${colors.negative}12` : colors.surfaceElevated,
+                                        color: item.isBlocked ? colors.negative : colors.textPrimary,
+                                        fontSize: '0.6875rem',
+                                        fontWeight: 600,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      <span>{item.isBlocked ? '🔧 Corrigir CNPJ' : '✏️ Editar Dados Fiscais'}</span>
+                                    </button>
+                                  </div>
+                                )}
                               </td>
 
                               {sec.section === 'BENS_E_DIREITOS' ? (
@@ -485,6 +523,21 @@ export const AnnualIrpfSupportReport: React.FC<AnnualIrpfSupportReportProps> = (
             );
           })}
         </>
+      )}
+
+      {overrideModalItem && (
+        <FiscalIdentityOverrideModal
+          isOpen={Boolean(overrideModalItem)}
+          onClose={() => setOverrideModalItem(null)}
+          assetId={overrideModalItem.assetId}
+          ticker={overrideModalItem.ticker}
+          initialTaxId={overrideModalItem.taxId}
+          initialLegalName={overrideModalItem.legalName}
+          onSuccess={() => {
+            setOverrideModalItem(null);
+            onRetry?.();
+          }}
+        />
       )}
     </div>
   );

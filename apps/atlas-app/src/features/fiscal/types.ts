@@ -159,6 +159,20 @@ export interface ComplianceObligationItem {
   code?: string;
 }
 
+export interface AssetFiscalIdentityView {
+  id: string;
+  assetId: string;
+  role: string;
+  taxId: string;
+  legalName: string;
+  tradeName?: string | null;
+  provenance: string;
+  isUserOverride: boolean;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface IncomeIntelligenceDto {
   portfolioId: string;
   totalIncomeBrl: string;

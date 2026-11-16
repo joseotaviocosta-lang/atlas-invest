@@ -85,6 +85,14 @@ import { ListPeriodCloseHistoryUseCase } from '../../application/fiscal/list-per
 import { ZodValidationPipe } from '../../common/pipes';
 
 import {
+  SaveAssetFiscalOverrideBody,
+  SaveAssetFiscalOverrideBodySchema,
+  FiscalEntityRoleParam,
+  FiscalEntityRoleParamSchema,
+} from './dto/asset-fiscal-override.dto';
+import { ManageAssetFiscalOverrideUseCase } from '../../application/fiscal/manage-asset-fiscal-override.use-case';
+import { UUIDParamPipe } from '../../common/pipes';
+import {
   AnnualPositionsQuery,
   AnnualPositionsQuerySchema,
   ListAnnualOpeningPositionsQuery,
@@ -368,6 +376,8 @@ export class FiscalController {
     private readonly exportPeriodCloseBinderUseCase: ExportPeriodCloseBinderUseCase,
     @Inject(ListPeriodCloseHistoryUseCase)
     private readonly listPeriodCloseHistoryUseCase: ListPeriodCloseHistoryUseCase,
+    @Inject(ManageAssetFiscalOverrideUseCase)
+    private readonly manageAssetFiscalOverrideUseCase: ManageAssetFiscalOverrideUseCase,
   ) {}
 
   @Get('monthly/:competence')
@@ -1942,5 +1952,78 @@ export class FiscalController {
     });
     res.setHeader('Cache-Control', 'private, no-store');
     return { data };
+  }
+
+  // ---------------------------------------------------------------------------
+  // APP-21F: Asset Fiscal Identity Overrides & Completeness Endpoints
+  // ---------------------------------------------------------------------------
+
+  @Get('assets/:assetId/fiscal-identities')
+  @ApiOperation({
+    summary: 'List effective and user fiscal identities for an asset.',
+  })
+  @ApiParam({ name: 'assetId', description: 'UUID of the asset' })
+  @ApiResponse({ status: 200, description: 'List of fiscal identities' })
+  @ApiResponse({ status: 401, description: 'Unauthenticated' })
+  @ApiResponse({ status: 404, description: 'Asset not found' })
+  async listAssetFiscalIdentities(
+    @Param('assetId', UUIDParamPipe) assetId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    const identities = await this.manageAssetFiscalOverrideUseCase.listIdentitiesForAsset(
+      assetId,
+      principal.userId,
+    );
+    return { data: identities };
+  }
+
+  @Put('assets/:assetId/fiscal-identities/:role')
+  @ApiOperation({
+    summary: 'Save or update a confirmed user override for an asset fiscal role.',
+  })
+  @ApiParam({ name: 'assetId', description: 'UUID of the asset' })
+  @ApiParam({ name: 'role', description: 'Fiscal entity role to override' })
+  @ApiResponse({ status: 200, description: 'Fiscal identity saved' })
+  @ApiResponse({ status: 400, description: 'Invalid CNPJ or role' })
+  @ApiResponse({ status: 401, description: 'Unauthenticated' })
+  @ApiResponse({ status: 404, description: 'Asset not found' })
+  async saveAssetFiscalOverride(
+    @Param('assetId', UUIDParamPipe) assetId: string,
+    @Param('role', new ZodValidationPipe(FiscalEntityRoleParamSchema)) role: FiscalEntityRoleParam,
+    @Body(new ZodValidationPipe(SaveAssetFiscalOverrideBodySchema)) body: SaveAssetFiscalOverrideBody,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    const identity = await this.manageAssetFiscalOverrideUseCase.saveOverride({
+      assetId,
+      entityRole: role,
+      taxId: body.taxId,
+      legalName: body.legalName,
+      userId: principal.userId,
+      isConfirmed: body.isConfirmed,
+    });
+    return { data: identity };
+  }
+
+  @Post('assets/:assetId/fiscal-identities/:role/revoke')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Revoke user override and fallback to canonical data.',
+  })
+  @ApiParam({ name: 'assetId', description: 'UUID of the asset' })
+  @ApiParam({ name: 'role', description: 'Fiscal entity role to revoke' })
+  @ApiResponse({ status: 200, description: 'Override revoked' })
+  @ApiResponse({ status: 401, description: 'Unauthenticated' })
+  @ApiResponse({ status: 404, description: 'Asset not found' })
+  async revokeAssetFiscalOverride(
+    @Param('assetId', UUIDParamPipe) assetId: string,
+    @Param('role', new ZodValidationPipe(FiscalEntityRoleParamSchema)) role: FiscalEntityRoleParam,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    const revoked = await this.manageAssetFiscalOverrideUseCase.revokeOverride(
+      assetId,
+      role,
+      principal.userId,
+    );
+    return { data: { revoked } };
   }
 }
