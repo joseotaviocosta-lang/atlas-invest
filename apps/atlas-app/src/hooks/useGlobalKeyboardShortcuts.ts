@@ -84,6 +84,18 @@ export function useGlobalKeyboardShortcuts(): void {
             return;
           }
         }
+
+        // 5. Ctrl+P: Print / Save PDF (when on fiscal reporting page with active report)
+        if (event.key === 'p' || event.key === 'P') {
+          const printButton = document.querySelector<HTMLButtonElement>(
+            '[data-testid="irpf-print-button"]'
+          );
+          if (printButton && !printButton.disabled) {
+            event.preventDefault();
+            printButton.click();
+            return;
+          }
+        }
       }
     };
 

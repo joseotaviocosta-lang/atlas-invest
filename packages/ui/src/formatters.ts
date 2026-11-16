@@ -295,3 +295,23 @@ export function formatQuantity(
 
   return `${sign}${formattedInteger},${trimmedFrac}`;
 }
+
+/**
+ * Formats a 14-digit CNPJ string into standard Brazilian representation:
+ * XX.XXX.XXX/XXXX-XX
+ *
+ * If digits is null, empty or does not have exactly 14 digits, returns fallback:
+ * - Empty/null/undefined: "Não informado"
+ * - Irregular digits: the raw string trimmed
+ */
+export function formatCnpj(digits: string | null | undefined): string {
+  if (!digits || digits.trim() === '') {
+    return 'Não informado';
+  }
+  const clean = digits.replace(/\D/g, '');
+  if (clean.length !== 14) {
+    return digits.trim();
+  }
+  return `${clean.slice(0, 2)}.${clean.slice(2, 5)}.${clean.slice(5, 8)}/${clean.slice(8, 12)}-${clean.slice(12, 14)}`;
+}
+

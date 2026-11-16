@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { colors, spacing, borderRadius, formatCurrency } from '@atlas/ui';
+import { colors, spacing, borderRadius, formatCurrency, formatCnpj } from '@atlas/ui';
 import { Card, Badge, Skeleton, EmptyState, ErrorState } from '../../../components/ui';
 import type { AnnualTaxReportingViewModel } from '../types';
 
@@ -23,6 +23,12 @@ export const AnnualIrpfSupportReport: React.FC<AnnualIrpfSupportReportProps> = (
   onYearChange,
 }) => {
   const [selectedSection, setSelectedSection] = useState<string>('ALL');
+
+  const handlePrint = () => {
+    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+      window.print();
+    }
+  };
 
   const getStatusBadgeVariant = (variant: 'success' | 'warning' | 'danger' | 'neutral') => {
     switch (variant) {
@@ -82,38 +88,134 @@ export const AnnualIrpfSupportReport: React.FC<AnnualIrpfSupportReportProps> = (
             </p>
           </div>
 
-          {/* Year Selector */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px` }}>
-            <label
-              htmlFor="irpf-support-year-select"
-              style={{ fontSize: '0.875rem', fontWeight: 600, color: colors.textSecondary }}
-            >
-              Ano-base:
-            </label>
-            <select
-              id="irpf-support-year-select"
-              value={calendarYear}
-              onChange={(e) => onYearChange(Number(e.target.value))}
-              data-testid="irpf-support-year-select"
+          {/* Action Toolbar: Print & Year Selector */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.md}px`, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={handlePrint}
+              data-testid="irpf-print-button"
+              title="Imprimir ou salvar em PDF (Ctrl+P)"
+              aria-label="Imprimir relatório de apoio ou salvar como PDF"
+              disabled={isLoading || isError || !viewModel}
               style={{
-                padding: '6px 12px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '6px 14px',
                 borderRadius: `${borderRadius.sm}px`,
-                border: `1px solid ${colors.border}`,
-                background: colors.surface,
-                color: colors.textPrimary,
+                border: `1px solid ${colors.accent}`,
+                background: `${colors.accent}15`,
+                color: colors.accent,
                 fontSize: '0.875rem',
                 fontWeight: 600,
-                cursor: 'pointer',
+                cursor: isLoading || isError || !viewModel ? 'not-allowed' : 'pointer',
+                opacity: isLoading || isError || !viewModel ? 0.5 : 1,
+                transition: 'all 0.15s ease-in-out',
               }}
             >
-              {[2023, 2024, 2025, 2026, 2027].map((yr) => (
-                <option key={yr} value={yr}>
-                  {yr} (Exercício {yr + 1})
-                </option>
-              ))}
-            </select>
+              <span>🖨️</span>
+              <span>Imprimir / Salvar em PDF</span>
+              <kbd
+                style={{
+                  fontSize: '0.6875rem',
+                  padding: '2px 5px',
+                  borderRadius: '4px',
+                  background: `${colors.accent}30`,
+                  color: colors.textPrimary,
+                  border: `1px solid ${colors.accent}50`,
+                }}
+              >
+                Ctrl+P
+              </kbd>
+            </button>
+
+            {/* Year Selector */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px` }}>
+              <label
+                htmlFor="irpf-support-year-select"
+                style={{ fontSize: '0.875rem', fontWeight: 600, color: colors.textSecondary }}
+              >
+                Ano-base:
+              </label>
+              <select
+                id="irpf-support-year-select"
+                value={calendarYear}
+                onChange={(e) => onYearChange(Number(e.target.value))}
+                data-testid="irpf-support-year-select"
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: `${borderRadius.sm}px`,
+                  border: `1px solid ${colors.border}`,
+                  background: colors.surface,
+                  color: colors.textPrimary,
+                  fontSize: '0.875rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {[2023, 2024, 2025, 2026, 2027].map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr} (Exercício {yr + 1})
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
+
+        {/* Print-Only Header Summary (Visible exclusively in @media print) */}
+        {viewModel && (
+          <div
+            className="print-only"
+            data-testid="irpf-print-header"
+            style={{
+              padding: '12px 0',
+              borderBottom: '2px solid #111827',
+              marginBottom: '14px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div>
+                <h1 style={{ margin: 0, fontSize: '16pt', fontWeight: 800, color: '#111827' }}>
+                  Project Atlas — Relatório de Apoio ao IRPF
+                </h1>
+                <div style={{ fontSize: '9pt', color: '#4B5563', marginTop: '4px' }}>
+                  <strong>Ano-base:</strong> {viewModel.calendarYear} &nbsp;|&nbsp;{' '}
+                  <strong>Exercício:</strong> {viewModel.declarationExercise} &nbsp;|&nbsp;{' '}
+                  <strong>Status Fiscal:</strong> {viewModel.overallStatusLabel} (
+                  {viewModel.isReadyForReporting ? 'Pronto para Declaração' : 'Requer Atenção / Dados Parciais'})
+                </div>
+              </div>
+              <div style={{ textAlign: 'right', fontSize: '8pt', color: '#6B7280' }}>
+                <div>Gerado em: {new Date(viewModel.generatedAt || Date.now()).toLocaleString('pt-BR')}</div>
+                <div>Regras: v{viewModel.reportingRuleVersion}</div>
+              </div>
+            </div>
+
+            {/* Print Metric Badges */}
+            <div
+              style={{
+                display: 'flex',
+                gap: '16px',
+                marginTop: '10px',
+                paddingTop: '8px',
+                borderTop: '1px solid #E5E7EB',
+                fontSize: '8.5pt',
+              }}
+            >
+              <div>
+                <strong>Total de Itens Declaráveis:</strong> {viewModel.totalItemCount}
+              </div>
+              <div>
+                <strong>Itens com Pendências:</strong> {viewModel.totalBlockedCount}
+              </div>
+              <div>
+                <strong>Integridade:</strong>{' '}
+                {viewModel.isReadyForReporting ? 'COMPLETO' : 'PARCIAL — DADOS PENDENTES'}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Legal Disclaimer Box */}
         <div
@@ -153,7 +255,7 @@ export const AnnualIrpfSupportReport: React.FC<AnnualIrpfSupportReportProps> = (
             <span>⚠️</span>
             <span>
               <strong>Relatório Parcial: </strong>
-              Existem dados históricos pendentes de conferência ou custos de aquisição desconhecidos. Verifique os avisos e a aba Evidências.
+              Existem dados históricos pendentes de conferência, custos de aquisição desconhecidos ou identidades fiscais não localizadas. Verifique os avisos individuais.
             </span>
           </div>
         )}
@@ -240,144 +342,148 @@ export const AnnualIrpfSupportReport: React.FC<AnnualIrpfSupportReportProps> = (
           </div>
 
           {/* Sections List */}
-          {viewModel.sections
-            .filter((sec) => selectedSection === 'ALL' || selectedSection === sec.section)
-            .map((sec) => (
-              <Card
+          {viewModel.sections.map((sec) => {
+            const isVisibleOnScreen = selectedSection === 'ALL' || selectedSection === sec.section;
+            return (
+              <div
                 key={sec.section}
-                data-testid={`irpf-section-card-${sec.section}`}
-                style={{ marginBottom: `${spacing.md}px` }}
+                className={`irpf-print-section ${isVisibleOnScreen ? '' : 'no-screen-display'}`}
+                style={{ display: isVisibleOnScreen ? 'block' : 'none' }}
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: `${spacing.sm}px`,
-                    flexWrap: 'wrap',
-                    gap: `${spacing.sm}px`,
-                  }}
+                <Card
+                  data-testid={`irpf-section-card-${sec.section}`}
+                  style={{ marginBottom: `${spacing.md}px` }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: colors.textPrimary }}>
-                      {sec.title}
-                    </h4>
-                    <Badge variant={getStatusBadgeVariant(sec.statusVariant)}>
-                      {sec.statusLabel}
-                    </Badge>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: `${spacing.sm}px`,
+                      flexWrap: 'wrap',
+                      gap: `${spacing.sm}px`,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: colors.textPrimary }}>
+                        {sec.title}
+                      </h4>
+                      <Badge variant={getStatusBadgeVariant(sec.statusVariant)}>
+                        {sec.statusLabel}
+                      </Badge>
+                    </div>
+                    <span style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
+                      {sec.itemCount} {sec.itemCount === 1 ? 'item' : 'itens'}
+                    </span>
                   </div>
-                  <span style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
-                    {sec.itemCount} {sec.itemCount === 1 ? 'item' : 'itens'}
-                  </span>
-                </div>
 
-                {/* Section Empty State */}
-                {sec.items.length === 0 ? (
-                  <EmptyState
-                    title={`Nenhum lançamento em ${sec.title}`}
-                    description={`Não há dados apurados para esta ficha no ano-base ${calendarYear}.`}
-                  />
-                ) : (
-                  <div style={{ overflowX: 'auto' }}>
-                    <table
-                      style={{
-                        width: '100%',
-                        borderCollapse: 'collapse',
-                        fontSize: '0.8125rem',
-                        textAlign: 'left',
-                      }}
-                      data-testid={`table-${sec.section}`}
-                    >
-                      <thead>
-                        <tr style={{ borderBottom: `1px solid ${colors.border}`, color: colors.textSecondary }}>
-                          <th style={{ padding: '8px 10px', fontWeight: 600 }}>Item / Código</th>
-                          <th style={{ padding: '8px 10px', fontWeight: 600 }}>Descrição / Fonte Pagadora</th>
-                          {sec.section === 'BENS_E_DIREITOS' ? (
-                            <>
-                              <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'right' }}>Qtd em 31/12</th>
-                              <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'right' }}>Custo Histórico em 31/12</th>
-                            </>
-                          ) : (
-                            <>
-                              <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'right' }}>Valor Bruto</th>
-                              <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'right' }}>IR Retido</th>
-                              <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'right' }}>Valor Líquido</th>
-                            </>
-                          )}
-                          <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'center' }}>Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sec.items.map((item) => (
-                          <tr
-                            key={item.reportingItemId}
-                            data-testid={`row-${item.reportingItemId}`}
-                            style={{
-                              borderBottom: `1px solid ${colors.border}30`,
-                              backgroundColor: item.isBlocked ? `${colors.negative}08` : 'transparent',
-                            }}
-                          >
-                            <td style={{ padding: '8px 10px', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
-                              <div style={{ fontWeight: 700, color: colors.textPrimary }}>
-                                {item.ticker || item.officialMappingCode || '—'}
-                              </div>
-                              <div style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
-                                Cód. {item.officialMappingCode}
-                              </div>
-                            </td>
-
-                            <td style={{ padding: '8px 10px', verticalAlign: 'middle' }}>
-                              <div style={{ color: colors.textPrimary }}>
-                                {item.description || item.payerName || '—'}
-                              </div>
-                              {item.payerId && (
-                                <div style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
-                                  CNPJ/Fonte: {item.payerId}
-                                </div>
-                              )}
-                              {item.blockingReasons.length > 0 && (
-                                <div style={{ fontSize: '0.75rem', color: colors.negative, marginTop: '2px' }}>
-                                  ⚠️ {item.blockingReasons.join(', ')}
-                                </div>
-                              )}
-                            </td>
-
+                  {/* Section Empty State */}
+                  {sec.items.length === 0 ? (
+                    <EmptyState
+                      title={`Nenhum lançamento em ${sec.title}`}
+                      description={`Não há dados apurados para esta ficha no ano-base ${calendarYear}.`}
+                    />
+                  ) : (
+                    <div style={{ overflowX: 'auto' }}>
+                      <table
+                        style={{
+                          width: '100%',
+                          borderCollapse: 'collapse',
+                          fontSize: '0.8125rem',
+                          textAlign: 'left',
+                        }}
+                        data-testid={`table-${sec.section}`}
+                      >
+                        <thead>
+                          <tr style={{ borderBottom: `1px solid ${colors.border}`, color: colors.textSecondary }}>
+                            <th style={{ padding: '8px 10px', fontWeight: 600 }}>Item / Código</th>
+                            <th style={{ padding: '8px 10px', fontWeight: 600 }}>Descrição / Fonte Pagadora</th>
                             {sec.section === 'BENS_E_DIREITOS' ? (
                               <>
-                                <td style={{ padding: '8px 10px', textAlign: 'right', verticalAlign: 'middle' }}>
-                                  {item.closingQuantity || '—'}
-                                </td>
-                                <td style={{ padding: '8px 10px', textAlign: 'right', verticalAlign: 'middle', fontWeight: 600 }}>
-                                  {item.closingCostBasis ? formatCurrency(item.closingCostBasis) : '—'}
-                                </td>
+                                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'right' }}>Qtd em 31/12</th>
+                                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'right' }}>Custo Histórico em 31/12</th>
                               </>
                             ) : (
                               <>
-                                <td style={{ padding: '8px 10px', textAlign: 'right', verticalAlign: 'middle' }}>
-                                  {item.grossAmount ? formatCurrency(item.grossAmount) : '—'}
-                                </td>
-                                <td style={{ padding: '8px 10px', textAlign: 'right', verticalAlign: 'middle' }}>
-                                  {item.withheldAmount ? formatCurrency(item.withheldAmount) : '—'}
-                                </td>
-                                <td style={{ padding: '8px 10px', textAlign: 'right', verticalAlign: 'middle', fontWeight: 600 }}>
-                                  {item.netAmount ? formatCurrency(item.netAmount) : '—'}
-                                </td>
+                                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'right' }}>Valor Bruto</th>
+                                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'right' }}>IR Retido</th>
+                                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'right' }}>Valor Líquido</th>
                               </>
                             )}
-
-                            <td style={{ padding: '8px 10px', textAlign: 'center', verticalAlign: 'middle' }}>
-                              <Badge variant={item.isBlocked ? 'negative' : 'positive'}>
-                                {item.isBlocked ? 'Pendente' : 'Completo'}
-                              </Badge>
-                            </td>
+                            <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'center' }}>Status</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </Card>
-            ))}
+                        </thead>
+                        <tbody>
+                          {sec.items.map((item) => (
+                            <tr
+                              key={item.reportingItemId}
+                              data-testid={`row-${item.reportingItemId}`}
+                              style={{
+                                borderBottom: `1px solid ${colors.border}30`,
+                                backgroundColor: item.isBlocked ? `${colors.negative}08` : 'transparent',
+                              }}
+                            >
+                              <td style={{ padding: '8px 10px', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                                <div style={{ fontWeight: 700, color: colors.textPrimary }}>
+                                  {item.ticker || item.officialMappingCode || '—'}
+                                </div>
+                                <div style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
+                                  Cód. {item.officialMappingCode}
+                                </div>
+                              </td>
+
+                              <td style={{ padding: '8px 10px', verticalAlign: 'middle' }}>
+                                <div style={{ color: colors.textPrimary }}>
+                                  {item.description || item.payerName || '—'}
+                                </div>
+                                <div style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
+                                  CNPJ/Fonte: {formatCnpj(item.payerId)}
+                                </div>
+                                {item.blockingReasons.length > 0 && (
+                                  <div style={{ fontSize: '0.75rem', color: colors.negative, marginTop: '2px' }}>
+                                    ⚠️ {item.blockingReasons.join(', ')}
+                                  </div>
+                                )}
+                              </td>
+
+                              {sec.section === 'BENS_E_DIREITOS' ? (
+                                <>
+                                  <td style={{ padding: '8px 10px', textAlign: 'right', verticalAlign: 'middle' }}>
+                                    {item.closingQuantity || '—'}
+                                  </td>
+                                  <td style={{ padding: '8px 10px', textAlign: 'right', verticalAlign: 'middle', fontWeight: 600 }}>
+                                    {item.closingCostBasis ? formatCurrency(item.closingCostBasis) : '—'}
+                                  </td>
+                                </>
+                              ) : (
+                                <>
+                                  <td style={{ padding: '8px 10px', textAlign: 'right', verticalAlign: 'middle' }}>
+                                    {item.grossAmount ? formatCurrency(item.grossAmount) : '—'}
+                                  </td>
+                                  <td style={{ padding: '8px 10px', textAlign: 'right', verticalAlign: 'middle' }}>
+                                    {item.withheldAmount ? formatCurrency(item.withheldAmount) : '—'}
+                                  </td>
+                                  <td style={{ padding: '8px 10px', textAlign: 'right', verticalAlign: 'middle', fontWeight: 600 }}>
+                                    {item.netAmount ? formatCurrency(item.netAmount) : '—'}
+                                  </td>
+                                </>
+                              )}
+
+                              <td style={{ padding: '8px 10px', textAlign: 'center', verticalAlign: 'middle' }}>
+                                <Badge variant={item.isBlocked ? 'negative' : 'positive'}>
+                                  {item.isBlocked ? 'Pendente' : 'Completo'}
+                                </Badge>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </Card>
+              </div>
+            );
+          })}
         </>
       )}
     </div>

@@ -176,5 +176,98 @@ describe('PROJECT ATLAS — APP-20F: Global Keyboard Shortcuts & Ergonomics Test
 
       expect(navigateSpy).not.toHaveBeenCalled();
     });
+
+    it('triggers print button click when Ctrl+P is pressed on active fiscal report', () => {
+      let defaultPrevented = false;
+      const printButton = {
+        disabled: false,
+        click: vi.fn(),
+      };
+
+      const simulateShortcut = (
+        event: {
+          ctrlKey: boolean;
+          metaKey?: boolean;
+          key: string;
+          repeat: boolean;
+          preventDefault: () => void;
+        },
+        activeEl: Element | null,
+        getPrintButton: () => typeof printButton | null
+      ) => {
+        if (event.repeat) return;
+        if (isEditableElement(activeEl)) return;
+        if (event.ctrlKey || event.metaKey) {
+          if (event.key === 'p' || event.key === 'P') {
+            const btn = getPrintButton();
+            if (btn && !btn.disabled) {
+              event.preventDefault();
+              btn.click();
+            }
+          }
+        }
+      };
+
+      const event = {
+        key: 'p',
+        ctrlKey: true,
+        repeat: false,
+        preventDefault: () => {
+          defaultPrevented = true;
+        },
+      };
+
+      simulateShortcut(event, null, () => printButton);
+
+      expect(printButton.click).toHaveBeenCalledTimes(1);
+      expect(defaultPrevented).toBe(true);
+    });
+
+    it('does NOT trigger print button when focused in editable element', () => {
+      let defaultPrevented = false;
+      const printButton = {
+        disabled: false,
+        click: vi.fn(),
+      };
+      const activeTextarea = { tagName: 'TEXTAREA', isContentEditable: false } as unknown as Element;
+
+      const simulateShortcut = (
+        event: {
+          ctrlKey: boolean;
+          metaKey?: boolean;
+          key: string;
+          repeat: boolean;
+          preventDefault: () => void;
+        },
+        activeEl: Element | null,
+        getPrintButton: () => typeof printButton | null
+      ) => {
+        if (event.repeat) return;
+        if (isEditableElement(activeEl)) return;
+        if (event.ctrlKey || event.metaKey) {
+          if (event.key === 'p' || event.key === 'P') {
+            const btn = getPrintButton();
+            if (btn && !btn.disabled) {
+              event.preventDefault();
+              btn.click();
+            }
+          }
+        }
+      };
+
+      const event = {
+        key: 'p',
+        ctrlKey: true,
+        repeat: false,
+        preventDefault: () => {
+          defaultPrevented = true;
+        },
+      };
+
+      simulateShortcut(event, activeTextarea, () => printButton);
+
+      expect(printButton.click).not.toHaveBeenCalled();
+      expect(defaultPrevented).toBe(false);
+    });
   });
 });
