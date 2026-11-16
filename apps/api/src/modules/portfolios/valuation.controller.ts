@@ -14,12 +14,27 @@ import {
   UpdatePortfolioMarketDataUseCase,
 } from '../../application/valuation';
 import { GetPortfolioUseCase } from '../../application/portfolios';
+import { ListAccountsUseCase } from '../../application/accounts';
+import { ListInstitutionsUseCase } from '../../application/institutions';
 import {
-  exportPortfolioPositionsToExcelBuffer,
+  exportPortfolioMultiSheetToExcelBuffer,
   buildExportFileName,
-  type PortfolioPositionExportRow,
   type PortfolioExcelExportPayload,
 } from '@atlas/import-engine';
+import {
+  ITransactionRepository,
+  IAssetRepository,
+} from '@atlas/database';
+import {
+  TRANSACTION_REPOSITORY,
+  ASSET_REPOSITORY,
+} from '../../database/tokens';
+import {
+  mapValuationPositionsToExportRows,
+  mapLedgerTransactionsToExportIncomes,
+  mapLedgerTransactionsToExportTransactions,
+  type ExportMappingContext,
+} from './portfolio-export.mapper';
 import { UUIDParamPipe } from '../../common/pipes';
 import { CurrentPrincipal, AuthenticatedPrincipal } from '../../auth';
 
@@ -43,6 +58,14 @@ export class ValuationController {
     private readonly updatePortfolioMarketDataUseCase: UpdatePortfolioMarketDataUseCase,
     @Inject(GetPortfolioUseCase)
     private readonly getPortfolioUseCase: GetPortfolioUseCase,
+    @Inject(ListAccountsUseCase)
+    private readonly listAccountsUseCase: ListAccountsUseCase,
+    @Inject(ListInstitutionsUseCase)
+    private readonly listInstitutionsUseCase: ListInstitutionsUseCase,
+    @Inject(TRANSACTION_REPOSITORY)
+    private readonly transactionRepository: ITransactionRepository,
+    @Inject(ASSET_REPOSITORY)
+    private readonly assetRepository: IAssetRepository,
   ) {}
 
   @Get(':portfolioId/valuation')
@@ -80,7 +103,7 @@ export class ValuationController {
   }
 
   @Get(':portfolioId/export/excel')
-  @ApiOperation({ summary: 'Export canonical portfolio positions to Excel (.xlsx)' })
+  @ApiOperation({ summary: 'Export canonical portfolio multi-sheet workbook (Posições, Proventos, Movimentações) to Excel (.xlsx)' })
   @ApiParam({ name: 'portfolioId', description: 'UUID of the portfolio' })
   @ApiResponse({ status: 200, description: 'Excel spreadsheet binary' })
   @ApiResponse({ status: 404, description: 'Portfolio not found or unauthorized' })
@@ -100,6 +123,39 @@ export class ValuationController {
       userId: principal.userId,
     });
 
+    // 1. Portfolio ledger scan for multi-sheet (Incomes & Transactions)
+    const ledger = await this.transactionRepository.findByPortfolioId(portfolioId);
+
+    // 2. Auxiliary metadata resolution (Accounts & Institutions)
+    const accounts = await this.listAccountsUseCase.execute(portfolioId, principal.userId);
+    const institutions = await this.listInstitutionsUseCase.execute();
+    const institutionNameMap = new Map<string, string>();
+    for (const inst of institutions) {
+      institutionNameMap.set(inst.id, inst.name);
+    }
+    const accountInstitutionMap = new Map<string, string>();
+    for (const acc of accounts) {
+      const instName = institutionNameMap.get(acc.institutionId) ?? acc.name;
+      accountInstitutionMap.set(acc.id, instName);
+    }
+
+    // 3. Auxiliary metadata resolution (Assets)
+    const referencedAssetIds = new Set<string>();
+    for (const pos of valuation.positions) {
+      if (pos.assetId) referencedAssetIds.add(pos.assetId);
+    }
+    for (const tx of ledger) {
+      if ('assetId' in tx && tx.assetId) referencedAssetIds.add(String(tx.assetId));
+    }
+    const assets = referencedAssetIds.size > 0
+      ? await this.assetRepository.findByIds(Array.from(referencedAssetIds))
+      : [];
+    const assetMap = new Map<string, { ticker: string; name?: string | null }>();
+    for (const asset of assets) {
+      assetMap.set(asset.id, { ticker: asset.ticker, name: asset.name });
+    }
+
+    // 4. Weight map from allocation
     const weightMap = new Map<string, string>();
     if (allocation.translatedAllocation?.byAsset) {
       for (const item of allocation.translatedAllocation.byAsset) {
@@ -113,22 +169,16 @@ export class ValuationController {
       }
     }
 
-    const exportRows: PortfolioPositionExportRow[] = valuation.positions.map((pos) => {
-      const ticker = pos.ticker || pos.assetId;
-      return {
-        ticker,
-        assetName: ticker,
-        assetClass: pos.assetType ?? 'OTHER',
-        quantity: pos.quantity,
-        averageCost: pos.averageCost?.amount ?? null,
-        investedAmount: pos.totalCost?.amount ?? null,
-        currentPrice: pos.quote?.price ?? null,
-        currentValue: pos.marketValue?.amount ?? null,
-        unrealizedResult: pos.unrealizedGainLoss?.amount ?? null,
-        unrealizedResultPercent: pos.unrealizedGainLossPercent ?? null,
-        portfolioWeight: weightMap.get(pos.assetId) ?? null,
-      };
-    });
+    const mappingContext: ExportMappingContext = {
+      assetMap,
+      accountInstitutionMap,
+      assetWeightMap: weightMap,
+    };
+
+    // 5. Map canonical DTOs to Export Rows
+    const positionsRows = mapValuationPositionsToExportRows(valuation.positions, mappingContext);
+    const incomesRows = mapLedgerTransactionsToExportIncomes(ledger, mappingContext);
+    const transactionsRows = mapLedgerTransactionsToExportTransactions(ledger, mappingContext);
 
     const asOfDate = valuation.asOf ?? new Date().toISOString().slice(0, 10);
     const payload: PortfolioExcelExportPayload = {
@@ -138,10 +188,12 @@ export class ValuationController {
         asOfDate,
         generatedAt: new Date().toISOString(),
       },
-      positions: exportRows,
+      positions: positionsRows,
+      incomes: incomesRows,
+      transactions: transactionsRows,
     };
 
-    const buffer = await exportPortfolioPositionsToExcelBuffer(payload);
+    const buffer = await exportPortfolioMultiSheetToExcelBuffer(payload);
     const filename = buildExportFileName(portfolio.name, asOfDate);
 
     res.setHeader(

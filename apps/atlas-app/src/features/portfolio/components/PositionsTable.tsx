@@ -104,7 +104,7 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
             onClick={handleExportExcel}
             disabled={isExporting}
             data-testid="export-excel-button"
-            title="Exportar posições consolidadas para planilha Excel (.xlsx)"
+            title="Exportar posições, proventos e movimentações para planilha Excel (.xlsx)"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
