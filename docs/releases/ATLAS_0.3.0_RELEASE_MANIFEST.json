@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "product": "Atlas Desktop",
+  "version": "0.3.0",
+  "channel": "stable",
+  "releaseDate": "2026-11-16T16:56:00-03:00",
+  "targetOS": "windows-x64",
+  "buildMetadata": {
+    "targetArchitecture": "x86_64-pc-windows-msvc",
+    "executableCommit": "72a1525d61b59ce93f2891c9b39fd128a39a50f6",
+    "gitTag": "v0.3.0",
+    "functionalFreezeCommit": "9cf3df98751f40d11884dc784077e327e79a1292",
+    "previousStableVersion": "0.2.0",
+    "previousStableCommit": "a7053c706de692e2c86dbd199029644c8326f336",
+    "schemaMigrations": 50,
+    "schemaStatus": "NO_SCHEMA_CHANGE"
+  },
+  "artifact": {
+    "fileName": "Atlas_0.3.0_x64-setup.exe",
+    "relativePath": "release/0.3.0/Atlas_0.3.0_x64-setup.exe",
+    "fileSizeBytes": 44017922,
+    "sha256": "FE118A677E7E51BDFB785889F9EF3097943416B3E136D4896F96B2F0FD8971E0",
+    "signingStatus": "UNSIGNED_CONTROLLED_RELEASE"
+  },
+  "capabilities": {
+    "multiSheetExcelExport": {
+      "status": "READY",
+      "sheets": ["Posições", "Proventos", "Movimentações"],
+      "formulaInjectionGuarded": true,
+      "format": "OpenXML (xlsx)"
+    },
+    "annualIrpfSupport": {
+      "status": "READY",
+      "deterministicReadModel": true,
+      "bensEDireitosCostValuation": "HISTORICAL_ACQUISITION_COST_ONLY",
+      "legalNoticePresent": true
+    },
+    "ergonomicsAndShortcuts": {
+      "status": "READY",
+      "globalShortcuts": ["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5", "Ctrl+E", "Esc"],
+      "inputSafetyGuard": true
+    }
+  },
+  "security": {
+    "loopbackOnly": true,
+    "apiEndpoint": "http://127.0.0.1:3001",
+    "dbPort": 5434,
+    "allowAnyInterface": false,
+    "piiMasking": true
+  },
+  "governance": {
+    "gitPushPolicy": "NOT_EXECUTED",
+    "localTagCreated": true
+  }
+}
