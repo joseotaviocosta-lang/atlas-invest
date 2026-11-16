@@ -1,10 +1,11 @@
-import { Controller, Get, Post, Body, Param, Inject, HttpCode, HttpStatus, Res, StreamableFile } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Query, Inject, HttpCode, HttpStatus, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 import {
   ApiTags,
   ApiOperation,
   ApiResponse,
   ApiParam,
+  ApiQuery,
   ApiBearerAuth,
   ApiBody,
 } from '@nestjs/swagger';
@@ -35,7 +36,11 @@ import {
   mapLedgerTransactionsToExportTransactions,
   type ExportMappingContext,
 } from './portfolio-export.mapper';
-import { UUIDParamPipe } from '../../common/pipes';
+import { UUIDParamPipe, ZodValidationPipe } from '../../common/pipes';
+import {
+  ExportExcelTemporalQuery,
+  ExportExcelTemporalQuerySchema,
+} from './dto/export-excel-temporal.dto';
 import { CurrentPrincipal, AuthenticatedPrincipal } from '../../auth';
 
 export class UpdateMarketDataDto {
@@ -103,13 +108,17 @@ export class ValuationController {
   }
 
   @Get(':portfolioId/export/excel')
-  @ApiOperation({ summary: 'Export canonical portfolio multi-sheet workbook (Posições, Proventos, Movimentações) to Excel (.xlsx)' })
+  @ApiOperation({ summary: 'Export canonical portfolio multi-sheet workbook (Posições, Proventos, Movimentações) to Excel (.xlsx) with optional temporal filtering' })
   @ApiParam({ name: 'portfolioId', description: 'UUID of the portfolio' })
+  @ApiQuery({ name: 'fromDate', required: false, description: 'Optional initial economic date (YYYY-MM-DD)' })
+  @ApiQuery({ name: 'toDate', required: false, description: 'Optional final economic date (YYYY-MM-DD)' })
   @ApiResponse({ status: 200, description: 'Excel spreadsheet binary' })
+  @ApiResponse({ status: 400, description: 'Invalid date format or range' })
   @ApiResponse({ status: 404, description: 'Portfolio not found or unauthorized' })
   @ApiResponse({ status: 422, description: 'Replay failure' })
   async exportExcel(
     @Param('portfolioId', UUIDParamPipe) portfolioId: string,
+    @Query(new ZodValidationPipe(ExportExcelTemporalQuerySchema)) query: ExportExcelTemporalQuery,
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Res({ passthrough: true }) res: Response,
   ) {
@@ -177,8 +186,26 @@ export class ValuationController {
 
     // 5. Map canonical DTOs to Export Rows
     const positionsRows = mapValuationPositionsToExportRows(valuation.positions, mappingContext);
-    const incomesRows = mapLedgerTransactionsToExportIncomes(ledger, mappingContext);
-    const transactionsRows = mapLedgerTransactionsToExportTransactions(ledger, mappingContext);
+    let incomesRows = mapLedgerTransactionsToExportIncomes(ledger, mappingContext);
+    let transactionsRows = mapLedgerTransactionsToExportTransactions(ledger, mappingContext);
+
+    // 6. Optional Deterministic Temporal Filtering on historical sheets (Proventos & Movimentações)
+    if (query.fromDate || query.toDate) {
+      const from = query.fromDate;
+      const to = query.toDate;
+
+      incomesRows = incomesRows.filter((inc) => {
+        if (from && inc.date < from) return false;
+        if (to && inc.date > to) return false;
+        return true;
+      });
+
+      transactionsRows = transactionsRows.filter((tx) => {
+        if (from && tx.tradeDate < from) return false;
+        if (to && tx.tradeDate > to) return false;
+        return true;
+      });
+    }
 
     const asOfDate = valuation.asOf ?? new Date().toISOString().slice(0, 10);
     const payload: PortfolioExcelExportPayload = {
@@ -194,7 +221,17 @@ export class ValuationController {
     };
 
     const buffer = await exportPortfolioMultiSheetToExcelBuffer(payload);
-    const filename = buildExportFileName(portfolio.name, asOfDate);
+
+    // Format filename optionally with temporal period if filtered
+    let dateSuffix = asOfDate;
+    if (query.fromDate && query.toDate) {
+      dateSuffix = `${query.fromDate}_a_${query.toDate}`;
+    } else if (query.fromDate) {
+      dateSuffix = `desde_${query.fromDate}`;
+    } else if (query.toDate) {
+      dateSuffix = `ate_${query.toDate}`;
+    }
+    const filename = buildExportFileName(portfolio.name, dateSuffix);
 
     res.setHeader(
       'Content-Type',

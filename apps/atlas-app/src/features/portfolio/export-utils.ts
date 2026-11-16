@@ -23,7 +23,7 @@ export function sanitizeExportFileName(name: string | null | undefined, fallback
  */
 export function buildExportFileName(portfolioName?: string | null, dateStr?: string | null): string {
   const safeName = sanitizeExportFileName(portfolioName, 'Carteira').replace(/\s+/g, '_');
-  const safeDate = dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
+  const safeDate = dateStr && /^[0-9a-zA-Z_-]+$/.test(dateStr)
     ? dateStr
     : new Date().toISOString().slice(0, 10);
   return `Atlas_Posicoes_${safeName}_${safeDate}.xlsx`;

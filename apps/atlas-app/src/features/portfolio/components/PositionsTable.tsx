@@ -26,15 +26,49 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportSuccessMessage, setExportSuccessMessage] = useState<string | null>(null);
 
+  const currentYear = new Date().getFullYear();
+  const [exportPeriod, setExportPeriod] = useState<'ALL' | 'CURRENT_YEAR' | 'PREVIOUS_YEAR' | 'CUSTOM'>('ALL');
+  const [customFromDate, setCustomFromDate] = useState<string>('');
+  const [customToDate, setCustomToDate] = useState<string>('');
+
   const handleExportExcel = async () => {
     if (!portfolioId || isExporting) return;
     setIsExporting(true);
     setExportError(null);
     setExportSuccessMessage(null);
 
+    let range: { fromDate?: string; toDate?: string } | undefined;
+    let dateSuffix: string | null = null;
+
+    if (exportPeriod === 'CURRENT_YEAR') {
+      range = { fromDate: `${currentYear}-01-01`, toDate: `${currentYear}-12-31` };
+      dateSuffix = `${currentYear}-01-01_a_${currentYear}-12-31`;
+    } else if (exportPeriod === 'PREVIOUS_YEAR') {
+      const prevYear = currentYear - 1;
+      range = { fromDate: `${prevYear}-01-01`, toDate: `${prevYear}-12-31` };
+      dateSuffix = `${prevYear}-01-01_a_${prevYear}-12-31`;
+    } else if (exportPeriod === 'CUSTOM') {
+      if (customFromDate && customToDate && customFromDate > customToDate) {
+        setExportError('A data inicial deve ser menor ou igual à data final.');
+        setIsExporting(false);
+        return;
+      }
+      range = {
+        fromDate: customFromDate || undefined,
+        toDate: customToDate || undefined,
+      };
+      if (customFromDate && customToDate) {
+        dateSuffix = `${customFromDate}_a_${customToDate}`;
+      } else if (customFromDate) {
+        dateSuffix = `desde_${customFromDate}`;
+      } else if (customToDate) {
+        dateSuffix = `ate_${customToDate}`;
+      }
+    }
+
     try {
-      const blob = await portfolioApi.exportPositionsExcel(portfolioId);
-      const filename = buildExportFileName(portfolioName);
+      const blob = await portfolioApi.exportPositionsExcel(portfolioId, range);
+      const filename = buildExportFileName(portfolioName, dateSuffix);
       downloadBlobAsFile(blob, filename);
       setExportSuccessMessage(`Arquivo ${filename} exportado com sucesso!`);
       setTimeout(() => setExportSuccessMessage(null), 5000);
@@ -99,46 +133,119 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
         </div>
 
         {portfolioId && positions.length > 0 && (
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            disabled={isExporting}
-            data-testid="export-excel-button"
-            title="Exportar posições, proventos e movimentações para planilha Excel (.xlsx) (Ctrl+E)"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
-              fontSize: '0.8125rem',
-              fontWeight: 600,
-              borderRadius: `${borderRadius.md}px`,
-              border: `1px solid ${colors.border}`,
-              backgroundColor: isExporting ? colors.surfaceElevated : colors.surface,
-              color: colors.textPrimary,
-              cursor: isExporting ? 'not-allowed' : 'pointer',
-              transition: 'all 0.15s ease',
-              minHeight: '34px',
-            }}
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke={colors.positive}
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {/* Period Selector */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <label
+                htmlFor="export-period-select"
+                style={{ fontSize: '0.75rem', color: colors.textSecondary, fontWeight: 600 }}
+              >
+                Período:
+              </label>
+              <select
+                id="export-period-select"
+                value={exportPeriod}
+                onChange={(e) => setExportPeriod(e.target.value as any)}
+                data-testid="export-period-select"
+                style={{
+                  padding: '5px 8px',
+                  borderRadius: `${borderRadius.sm}px`,
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: colors.surface,
+                  color: colors.textPrimary,
+                  fontSize: '0.75rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  minHeight: '34px',
+                }}
+              >
+                <option value="ALL">Todo o Histórico (padrão)</option>
+                <option value="CURRENT_YEAR">Ano Atual ({currentYear})</option>
+                <option value="PREVIOUS_YEAR">Ano Anterior ({currentYear - 1})</option>
+                <option value="CUSTOM">Personalizado...</option>
+              </select>
+            </div>
+
+            {/* Custom Date Inputs when CUSTOM is selected */}
+            {exportPeriod === 'CUSTOM' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <input
+                  type="date"
+                  value={customFromDate}
+                  onChange={(e) => setCustomFromDate(e.target.value)}
+                  data-testid="export-from-date"
+                  placeholder="De"
+                  style={{
+                    padding: '4px 6px',
+                    borderRadius: `${borderRadius.sm}px`,
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: colors.surface,
+                    color: colors.textPrimary,
+                    fontSize: '0.75rem',
+                    minHeight: '34px',
+                  }}
+                />
+                <span style={{ fontSize: '0.75rem', color: colors.textSecondary }}>até</span>
+                <input
+                  type="date"
+                  value={customToDate}
+                  onChange={(e) => setCustomToDate(e.target.value)}
+                  data-testid="export-to-date"
+                  placeholder="Até"
+                  style={{
+                    padding: '4px 6px',
+                    borderRadius: `${borderRadius.sm}px`,
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: colors.surface,
+                    color: colors.textPrimary,
+                    fontSize: '0.75rem',
+                    minHeight: '34px',
+                  }}
+                />
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              disabled={isExporting}
+              data-testid="export-excel-button"
+              title="Exportar posições, proventos e movimentações para planilha Excel (.xlsx) (Ctrl+E)"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 12px',
+                fontSize: '0.8125rem',
+                fontWeight: 600,
+                borderRadius: `${borderRadius.md}px`,
+                border: `1px solid ${colors.border}`,
+                backgroundColor: isExporting ? colors.surfaceElevated : colors.surface,
+                color: colors.textPrimary,
+                cursor: isExporting ? 'not-allowed' : 'pointer',
+                transition: 'all 0.15s ease',
+                minHeight: '34px',
+              }}
             >
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="8" y1="13" x2="16" y2="13" />
-              <line x1="8" y1="17" x2="16" y2="17" />
-              <polyline points="10 9 9 9 8 9" />
-            </svg>
-            <span>{isExporting ? 'Exportando...' : 'Exportar para Excel'}</span>
-          </button>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke={colors.positive}
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="8" y1="13" x2="16" y2="13" />
+                <line x1="8" y1="17" x2="16" y2="17" />
+                <polyline points="10 9 9 9 8 9" />
+              </svg>
+              <span>{isExporting ? 'Exportando...' : 'Exportar para Excel'}</span>
+            </button>
+          </div>
         )}
       </div>
 
