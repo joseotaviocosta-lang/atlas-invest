@@ -204,6 +204,8 @@ export const PortfolioRoute: React.FC = () => {
               positions={positions}
               isLoading={isLoadingValuation && !effectiveValuation}
               totalMarketValue={totalMarketValue}
+              portfolioId={selectedPortfolio?.id ?? selectedPortfolioId}
+              portfolioName={selectedPortfolio?.name}
             />
           </div>
         )}

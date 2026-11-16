@@ -1,6 +1,6 @@
 import React from 'react';
 import type { PositionValuationDto } from '../../portfolio/types';
-import { Card, Badge, EmptyState } from '../../../components/ui';
+import { Card, Badge, EmptyState, CopyTickerButton } from '../../../components/ui';
 import { colors, spacing, borderRadius, formatCurrency, formatDate } from '@atlas/ui';
 
 interface QuotesTableProps {
@@ -98,8 +98,11 @@ export const QuotesTable: React.FC<QuotesTableProps> = ({
                     }}
                   >
                     <td style={{ padding: '16px 20px' }}>
-                      <div style={{ fontWeight: 600, color: colors.textPrimary, fontSize: '0.9375rem' }}>
-                        {ticker}
+                      <div style={{ display: 'flex', alignItems: 'center' }}>
+                        <span style={{ fontWeight: 600, color: colors.textPrimary, fontSize: '0.9375rem' }}>
+                          {ticker}
+                        </span>
+                        <CopyTickerButton ticker={ticker} />
                       </div>
                     </td>
                     <td style={{ padding: '16px 16px', color: colors.textSecondary }}>
@@ -163,6 +166,7 @@ export const QuotesTable: React.FC<QuotesTableProps> = ({
                   <span style={{ fontWeight: 800, fontSize: '1.0625rem', color: colors.textPrimary }}>
                     {ticker}
                   </span>
+                  <CopyTickerButton ticker={ticker} />
                   {getStatusBadge(pos)}
                 </div>
                 <div style={{ fontSize: '0.75rem', color: colors.textSecondary, marginTop: '2px' }}>

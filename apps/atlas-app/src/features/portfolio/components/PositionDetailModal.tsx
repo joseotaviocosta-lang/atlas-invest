@@ -1,8 +1,32 @@
 import React, { useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { PositionValuationDto } from '../types';
-import { Modal, Badge, Button } from '../../../components/ui';
+import { Modal, Badge, Button, CopyTickerButton } from '../../../components/ui';
 import { colors, spacing, borderRadius, formatCurrency, formatQuantity, formatPercentage, formatDate } from '@atlas/ui';
 import { registerAndroidBackHandler } from '../../../hooks/useAndroidBackButton';
+import { marketApi } from '../../market/api';
+
+function formatRatio(val: string | null | undefined): string {
+  if (val === null || val === undefined || val === '' || val === '—') return '—';
+  const num = Number(val);
+  return Number.isFinite(num) ? num.toFixed(2).replace('.', ',') : '—';
+}
+
+function formatPercentVal(val: string | null | undefined): string {
+  if (val === null || val === undefined || val === '' || val === '—') return '—';
+  const num = Number(val);
+  return Number.isFinite(num) ? `${num.toFixed(2).replace('.', ',')}%` : '—';
+}
+
+function formatMarketCap(val: string | null | undefined): string {
+  if (val === null || val === undefined || val === '' || val === '—') return '—';
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return '—';
+  if (num >= 1e12) return `R$ ${(num / 1e12).toFixed(2).replace('.', ',')} T`;
+  if (num >= 1e9) return `R$ ${(num / 1e9).toFixed(2).replace('.', ',')} B`;
+  if (num >= 1e6) return `R$ ${(num / 1e6).toFixed(2).replace('.', ',')} M`;
+  return formatCurrency(val, 'BRL');
+}
 
 export interface PositionDetailModalProps {
   position: PositionValuationDto | null;
@@ -30,6 +54,38 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
   if (!position) return null;
 
   const ticker = position.ticker || position.assetId.slice(0, 8);
+  const isMarketAsset = !position.assetType || ['STOCK', 'FII', 'ETF', 'BDR'].includes(position.assetType);
+
+  const { data: fundamentalsRes, isLoading: isLoadingFundamentals } = useQuery({
+    queryKey: ['asset-fundamentals', ticker],
+    queryFn: () => marketApi.getAssetFundamentals(ticker),
+    enabled: isOpen && !!ticker && isMarketAsset,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const fundamentals = fundamentalsRes?.fundamentals;
+  const provenance = fundamentalsRes?.source;
+
+  const getFundamentalsBadge = () => {
+    if (!provenance) {
+      if (isLoadingFundamentals) {
+        return <Badge variant="neutral">Carregando...</Badge>;
+      }
+      return <Badge variant="neutral">INDISPONÍVEL</Badge>;
+    }
+    switch (provenance.status) {
+      case 'FRESH':
+        return <Badge variant="positive">PROVEDOR (BRAPI)</Badge>;
+      case 'CACHED':
+        return <Badge variant="neutral">CACHE ATIVO</Badge>;
+      case 'STALE':
+        return <Badge variant="warning">CACHE D-1+</Badge>;
+      case 'UNAVAILABLE':
+      default:
+        return <Badge variant="neutral">INDISPONÍVEL</Badge>;
+    }
+  };
+
   const isIncompleteCost = position.costBasisStatus === 'INCOMPLETE';
   const avgPriceFormatted = position.averageCost
     ? formatCurrency(position.averageCost.amount, position.averageCost.currency)
@@ -120,6 +176,7 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
               <span style={{ fontSize: '1.5rem', fontWeight: 800, color: colors.textPrimary }}>
                 {ticker}
               </span>
+              <CopyTickerButton ticker={ticker} size="md" />
               <Badge variant="neutral">{getAssetTypeLabel(position.assetType)}</Badge>
               {position.quote && (
                 <Badge variant={position.quote.freshness === 'FRESH' ? 'positive' : 'warning'}>
@@ -229,6 +286,141 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
             </span>
           </div>
         </div>
+
+        {/* Indicadores Fundamentalistas Section */}
+        {isMarketAsset && (
+          <div
+            data-testid="fundamentals-section"
+            style={{
+              padding: `${spacing.md}px`,
+              borderRadius: `${borderRadius.md}px`,
+              backgroundColor: colors.surfaceElevated,
+              border: `1px solid ${colors.border}`,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: `${spacing.sm}px`,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+              <div>
+                <span style={{ fontSize: '0.875rem', fontWeight: 700, color: colors.textPrimary }}>
+                  Indicadores Fundamentalistas
+                </span>
+                <span style={{ fontSize: '0.6875rem', color: colors.textSecondary, display: 'block', marginTop: '2px' }}>
+                  Métricas descritivas públicas de mercado. Caráter exclusivamente informativo.
+                </span>
+              </div>
+              <div data-testid="fundamentals-status-badge">
+                {getFundamentalsBadge()}
+              </div>
+            </div>
+
+            {/* 5 Indicators Grid */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(80px, 1fr))',
+                gap: `${spacing.sm}px`,
+                marginTop: '4px',
+              }}
+            >
+              <div
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: `${borderRadius.sm}px`,
+                  backgroundColor: colors.surface,
+                  border: `1px solid ${colors.border}60`,
+                }}
+              >
+                <span style={{ fontSize: '0.6875rem', color: colors.textSecondary, display: 'block', marginBottom: '2px' }}>
+                  P/L
+                </span>
+                <span
+                  data-testid="fundamental-pl"
+                  style={{ fontSize: '0.9375rem', fontWeight: 700, color: colors.textPrimary }}
+                >
+                  {isLoadingFundamentals ? '...' : formatRatio(fundamentals?.priceEarnings)}
+                </span>
+              </div>
+
+              <div
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: `${borderRadius.sm}px`,
+                  backgroundColor: colors.surface,
+                  border: `1px solid ${colors.border}60`,
+                }}
+              >
+                <span style={{ fontSize: '0.6875rem', color: colors.textSecondary, display: 'block', marginBottom: '2px' }}>
+                  P/VP
+                </span>
+                <span
+                  data-testid="fundamental-pvp"
+                  style={{ fontSize: '0.9375rem', fontWeight: 700, color: colors.textPrimary }}
+                >
+                  {isLoadingFundamentals ? '...' : formatRatio(fundamentals?.priceToBook)}
+                </span>
+              </div>
+
+              <div
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: `${borderRadius.sm}px`,
+                  backgroundColor: colors.surface,
+                  border: `1px solid ${colors.border}60`,
+                }}
+              >
+                <span style={{ fontSize: '0.6875rem', color: colors.textSecondary, display: 'block', marginBottom: '2px' }}>
+                  DY (12m)
+                </span>
+                <span
+                  data-testid="fundamental-dy"
+                  style={{ fontSize: '0.9375rem', fontWeight: 700, color: colors.textPrimary }}
+                >
+                  {isLoadingFundamentals ? '...' : formatPercentVal(fundamentals?.dividendYield)}
+                </span>
+              </div>
+
+              <div
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: `${borderRadius.sm}px`,
+                  backgroundColor: colors.surface,
+                  border: `1px solid ${colors.border}60`,
+                }}
+              >
+                <span style={{ fontSize: '0.6875rem', color: colors.textSecondary, display: 'block', marginBottom: '2px' }}>
+                  ROE
+                </span>
+                <span
+                  data-testid="fundamental-roe"
+                  style={{ fontSize: '0.9375rem', fontWeight: 700, color: colors.textPrimary }}
+                >
+                  {isLoadingFundamentals ? '...' : formatPercentVal(fundamentals?.returnOnEquity)}
+                </span>
+              </div>
+
+              <div
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: `${borderRadius.sm}px`,
+                  backgroundColor: colors.surface,
+                  border: `1px solid ${colors.border}60`,
+                }}
+              >
+                <span style={{ fontSize: '0.6875rem', color: colors.textSecondary, display: 'block', marginBottom: '2px' }}>
+                  Cap. Mercado
+                </span>
+                <span
+                  data-testid="fundamental-market-cap"
+                  style={{ fontSize: '0.9375rem', fontWeight: 700, color: colors.textPrimary }}
+                >
+                  {isLoadingFundamentals ? '...' : formatMarketCap(fundamentals?.marketCap)}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Cost Basis Status & Audit Note */}
         <div

@@ -1,21 +1,50 @@
 import React, { useState } from 'react';
 import type { PositionValuationDto } from '../types';
-import { Card, Badge, EmptyState } from '../../../components/ui';
+import { Card, Badge, EmptyState, CopyTickerButton } from '../../../components/ui';
 import { PositionDetailModal } from './PositionDetailModal';
 import { colors, spacing, borderRadius, formatCurrency, formatQuantity, formatPercentage } from '@atlas/ui';
+import { portfolioApi } from '../api';
+import { buildExportFileName, downloadBlobAsFile } from '../export-utils';
 
 interface PositionsTableProps {
   positions: PositionValuationDto[];
   isLoading?: boolean;
   totalMarketValue?: string | null;
+  portfolioId?: string | null;
+  portfolioName?: string | null;
 }
 
 export const PositionsTable: React.FC<PositionsTableProps> = ({
   positions,
   isLoading = false,
   totalMarketValue,
+  portfolioId,
+  portfolioName,
 }) => {
   const [selectedPosition, setSelectedPosition] = useState<PositionValuationDto | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportSuccessMessage, setExportSuccessMessage] = useState<string | null>(null);
+
+  const handleExportExcel = async () => {
+    if (!portfolioId || isExporting) return;
+    setIsExporting(true);
+    setExportError(null);
+    setExportSuccessMessage(null);
+
+    try {
+      const blob = await portfolioApi.exportPositionsExcel(portfolioId);
+      const filename = buildExportFileName(portfolioName);
+      downloadBlobAsFile(blob, filename);
+      setExportSuccessMessage(`Arquivo ${filename} exportado com sucesso!`);
+      setTimeout(() => setExportSuccessMessage(null), 5000);
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'Falha ao exportar posições para Excel.');
+      setTimeout(() => setExportError(null), 6000);
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   if (!isLoading && positions.length === 0) {
     return (
@@ -51,6 +80,111 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
 
   return (
     <div>
+      {/* Positions Header & Actions Toolbar */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: `${spacing.sm}px`,
+          flexWrap: 'wrap',
+          gap: `${spacing.sm}px`,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: colors.textPrimary }}>
+            Posições em Custódia
+          </h3>
+          <Badge variant="neutral">{positions.length}</Badge>
+        </div>
+
+        {portfolioId && positions.length > 0 && (
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={isExporting}
+            data-testid="export-excel-button"
+            title="Exportar posições consolidadas para planilha Excel (.xlsx)"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '6px 12px',
+              fontSize: '0.8125rem',
+              fontWeight: 600,
+              borderRadius: `${borderRadius.md}px`,
+              border: `1px solid ${colors.border}`,
+              backgroundColor: isExporting ? colors.surfaceElevated : colors.surface,
+              color: colors.textPrimary,
+              cursor: isExporting ? 'not-allowed' : 'pointer',
+              transition: 'all 0.15s ease',
+              minHeight: '34px',
+            }}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke={colors.positive}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="8" y1="13" x2="16" y2="13" />
+              <line x1="8" y1="17" x2="16" y2="17" />
+              <polyline points="10 9 9 9 8 9" />
+            </svg>
+            <span>{isExporting ? 'Exportando...' : 'Exportar para Excel'}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Export Feedback Messages */}
+      {exportSuccessMessage && (
+        <div
+          data-testid="export-excel-success-msg"
+          style={{
+            padding: '8px 14px',
+            marginBottom: `${spacing.sm}px`,
+            borderRadius: `${borderRadius.md}px`,
+            backgroundColor: `${colors.positive}15`,
+            border: `1px solid ${colors.positive}40`,
+            color: colors.positive,
+            fontSize: '0.8125rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <span>✓</span>
+          <span>{exportSuccessMessage}</span>
+        </div>
+      )}
+
+      {exportError && (
+        <div
+          data-testid="export-excel-error-msg"
+          style={{
+            padding: '8px 14px',
+            marginBottom: `${spacing.sm}px`,
+            borderRadius: `${borderRadius.md}px`,
+            backgroundColor: `${colors.negative}15`,
+            border: `1px solid ${colors.negative}40`,
+            color: colors.negative,
+            fontSize: '0.8125rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <span>⚠</span>
+          <span>{exportError}</span>
+        </div>
+      )}
+
       {/* Desktop Table View */}
       <Card className="desktop-only" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto', width: '100%' }}>
@@ -127,8 +261,11 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
                     }}
                   >
                     <td style={{ padding: '16px 20px' }}>
-                      <div style={{ fontWeight: 600, color: colors.textPrimary, fontSize: '0.9375rem' }}>
-                        {ticker}
+                      <div style={{ display: 'flex', alignItems: 'center' }}>
+                        <span style={{ fontWeight: 600, color: colors.textPrimary, fontSize: '0.9375rem' }}>
+                          {ticker}
+                        </span>
+                        <CopyTickerButton ticker={ticker} />
                       </div>
                     </td>
                     <td style={{ padding: '16px 16px' }}>
@@ -253,6 +390,7 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
                     <span style={{ fontWeight: 800, fontSize: '1.0625rem', color: colors.textPrimary }}>
                       {ticker}
                     </span>
+                    <CopyTickerButton ticker={ticker} />
                     <Badge variant="neutral">{getAssetTypeLabel(pos.assetType)}</Badge>
                     {pos.quote && (
                       <Badge variant={pos.quote.freshness === 'FRESH' ? 'positive' : 'warning'}>

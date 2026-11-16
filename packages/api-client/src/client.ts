@@ -126,6 +126,20 @@ export class ApiClient {
     const contentType = response.headers?.get?.('content-type') || '';
     const acceptHeader = (options.headers as Record<string, string> | undefined)?.['Accept'];
     if (
+      contentType.includes('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') ||
+      contentType.includes('application/octet-stream') ||
+      acceptHeader?.includes('spreadsheetml') ||
+      acceptHeader?.includes('application/octet-stream')
+    ) {
+      if (typeof response.blob === 'function') {
+        return (await response.blob()) as unknown as T;
+      }
+      if (typeof response.arrayBuffer === 'function') {
+        return (await response.arrayBuffer()) as unknown as T;
+      }
+    }
+
+    if (
       contentType.includes('text/csv') ||
       contentType.includes('text/plain') ||
       acceptHeader === 'text/csv' ||

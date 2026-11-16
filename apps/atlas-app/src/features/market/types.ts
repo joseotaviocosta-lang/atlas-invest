@@ -59,3 +59,28 @@ export interface MacroIndicatorCard {
   subValue: string;
   isPlaceholder: boolean;
 }
+
+export type FundamentalsSourceStatus = 'FRESH' | 'CACHED' | 'STALE' | 'UNAVAILABLE';
+
+export interface CanonicalAssetFundamentalsDto {
+  ticker: string;
+  priceEarnings: string | null;
+  priceToBook: string | null;
+  dividendYield: string | null;
+  returnOnEquity: string | null;
+  marketCap: string | null;
+}
+
+export interface FundamentalsProvenanceDto {
+  provider: string;
+  status: FundamentalsSourceStatus;
+  asOf: string;
+  cachedAt?: string | null;
+  isFallback?: boolean;
+}
+
+export interface AssetFundamentalsDto {
+  ticker: string;
+  fundamentals: CanonicalAssetFundamentalsDto;
+  source: FundamentalsProvenanceDto;
+}

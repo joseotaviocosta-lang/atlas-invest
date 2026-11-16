@@ -23,6 +23,14 @@ export const portfolioApi = {
     return apiClient.get<PortfolioAllocationResponse>(`/api/v1/portfolios/${portfolioId}/allocation`);
   },
 
+  async exportPositionsExcel(portfolioId: string): Promise<Blob> {
+    return apiClient.get<Blob>(`/api/v1/portfolios/${portfolioId}/export/excel`, {
+      headers: {
+        Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      },
+    });
+  },
+
   async getPerformance(
     portfolioId: string,
     startDate: string,
