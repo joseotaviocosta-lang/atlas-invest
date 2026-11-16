@@ -1,0 +1,36 @@
+{
+  "product": "Project Atlas",
+  "version": "0.3.0-rc.1",
+  "status": "RELEASE_CANDIDATE",
+  "buildDate": "2026-11-16",
+  "branch": "feature/0.3.0-reporting-expansion",
+  "executableCommit": "9cf3df98751f40d11884dc784077e327e79a1292",
+  "database": {
+    "migrationCount": 50,
+    "schemaStatus": "NO_SCHEMA_CHANGE"
+  },
+  "signing": "UNSIGNED_RELEASE_CANDIDATE",
+  "artifacts": [
+    {
+      "name": "Atlas_0.3.0-rc.1_x64-setup.exe",
+      "platform": "windows-x64",
+      "format": "nsis-setup",
+      "path": "release/0.3.0-rc.1/Atlas_0.3.0-rc.1_x64-setup.exe",
+      "sizeBytes": 44014658,
+      "sha256": "47F3AC482F55364D48C71F7D0A8DDF0ED292F734569D67BE9E7D72DDDEDFBF59"
+    }
+  ],
+  "verification": {
+    "typecheck": "PASS (0 errors across 29 packages)",
+    "domainTests": "PASS (87/87)",
+    "importEngineTests": "PASS (270/270)",
+    "taxEngineTests": "PASS (27/27)",
+    "appTests": "PASS (24/24)",
+    "apiTests": "PASS (7/7)",
+    "excelMultiSheet": "PASS (3 worksheets: Posições, Proventos, Movimentações)",
+    "annualIrpfReport": "PASS (Bens e Direitos, Rendimentos, COMPLETE/PARTIAL transparency)",
+    "globalKeyboardShortcuts": "PASS (Ctrl+1..5, Ctrl+E, Esc with input safety)",
+    "networkIsolation": "PASS (127.0.0.1:3001, 127.0.0.1:5434, zero 0.0.0.0 exposure)",
+    "offlineCapability": "PASS"
+  }
+}
