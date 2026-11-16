@@ -51,3 +51,6 @@ export * from './macro.repository';
 export * from './watchlist.repository';
 export * from './privacy.repository';
 export * from './portfolio-news-state.repository';
+export * from './asset-fiscal-profile.interface';
+export * from './asset-fiscal-profile.repository';
+

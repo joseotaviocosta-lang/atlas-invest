@@ -228,7 +228,7 @@ export async function createDatabaseBackup(options?: BackupOptions): Promise<Bac
     checksum,
     sizeBytes,
     timestamp: new Date().toISOString(),
-    schemaBaseline: 50,
+    schemaBaseline: 51,
   };
   fs.writeFileSync(metadataPath, JSON.stringify(metadataContent, null, 2), 'utf-8');
 
@@ -517,7 +517,7 @@ export async function runRestoreVerificationDrill(
 
     let invariants: RestoreInvariants;
     try {
-      // Invariant 1: Exactly 50 migrations applied (canonical count)
+      // Invariant 1: Exactly 51 migrations applied (canonical count in 0.4.0 line)
       const migrationRows = await tempPrisma.$queryRawUnsafe<{ count: string | number | bigint }[]>(
         'SELECT COUNT(*) as count FROM _prisma_migrations WHERE finished_at IS NOT NULL',
       );
@@ -640,7 +640,7 @@ export async function runRestoreVerificationDrill(
     const rtoMs = Date.now() - drillStartTime;
     const isSuccess =
       checksumResult.valid &&
-      invariants.migrationCount === 50 &&
+      invariants.migrationCount === 51 &&
       invariants.ledgerIntegrity &&
       invariants.notificationsIntact &&
       invariants.auditHistoryIntact &&

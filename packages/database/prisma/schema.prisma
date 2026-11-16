@@ -48,6 +48,7 @@ model User {
   legalDocumentAcceptances LegalDocumentAcceptance[]
   userConsents             UserConsent[]
   dataSubjectRequests      DataSubjectRequest[]
+  assetFiscalProfiles      AssetFiscalProfileRecord[]
 
   @@map("users")
 }
@@ -176,6 +177,7 @@ model Asset {
   costBasisEvidence       CostBasisEvidenceRecord[]
   marketQuotes            MarketQuoteRecord[]
   watchlistItems          WatchlistItem[]
+  fiscalProfiles          AssetFiscalProfileRecord[]
 
   @@unique([ticker, exchange])
   @@index([ticker])
@@ -1779,3 +1781,30 @@ model PortfolioNewsAlertHistoryRecord {
   @@index([portfolioId, ticker], map: "portfolio_news_alert_histories_portfolio_ticker_idx")
   @@map("portfolio_news_alert_histories")
 }
+
+/// APP-21C: Asset Fiscal Identity & Paying-Source Foundation
+/// Stores verified canonical regulatory identities (CVM/B3) and user-scoped overrides.
+/// Cardinality: 1 Asset -> N Fiscal Profiles (e.g. FII Fund vs. Administrator vs. Paying Source).
+model AssetFiscalProfileRecord {
+  id              String   @id @default(uuid()) @db.Uuid
+  assetId         String   @map("asset_id") @db.Uuid
+  entityRole      String   @map("entity_role") @db.VarChar(30)
+  taxId           String   @map("tax_id") @db.VarChar(14)
+  legalName       String   @map("legal_name") @db.VarChar(255)
+  source          String   @db.VarChar(30)
+  sourceReference String?  @map("source_reference") @db.VarChar(255)
+  userId          String?  @map("user_id") @db.Uuid
+  isConfirmed     Boolean  @default(true) @map("is_confirmed")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, entityRole, source, userId], map: "asset_fiscal_profile_unique_source_idx")
+  @@index([assetId, entityRole], map: "asset_fiscal_profile_asset_role_idx")
+  @@index([taxId], map: "asset_fiscal_profile_tax_id_idx")
+  @@index([userId], map: "asset_fiscal_profile_user_idx")
+  @@map("asset_fiscal_profiles")
+}
+

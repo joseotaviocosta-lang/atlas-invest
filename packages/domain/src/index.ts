@@ -26,3 +26,6 @@ export * from './ledger/cost-evidence';
 
 // Notifications
 export * from './notifications/types';
+
+// Fiscal & Paying-Source Identity (APP-21C)
+export * from './fiscal/asset-fiscal-identity';
