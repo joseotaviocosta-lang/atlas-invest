@@ -11,6 +11,7 @@ import { getRuntimeConfig } from '../config/runtime';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useAppLifecycle } from '../hooks/useAppLifecycle';
 import { useAndroidBackButton } from '../hooks/useAndroidBackButton';
+import { useGlobalKeyboardShortcuts } from '../hooks/useGlobalKeyboardShortcuts';
 
 export const AppLayout: React.FC = () => {
   const { user, logout } = useAuth();
@@ -20,9 +21,10 @@ export const AppLayout: React.FC = () => {
   const { data: pendingReviewsCount = 0 } = usePendingReviewsCount();
   const { isMobile } = useBreakpoint();
 
-  // Lifecycle & hardware back integration
+  // Lifecycle, hardware back & global keyboard shortcuts integration
   const { isOnline } = useAppLifecycle();
   useAndroidBackButton();
+  useGlobalKeyboardShortcuts();
 
   const handleLogout = async () => {
     await logout();
@@ -143,11 +145,11 @@ export const AppLayout: React.FC = () => {
           }}
         >
           {[
-            { id: 'today', path: '/today', label: 'Hoje' },
-            { id: 'portfolio', path: '/portfolio', label: 'Carteira' },
-            { id: 'import', path: '/import', label: 'Importar' },
-            { id: 'market', path: '/market', label: 'Mercado' },
-            { id: 'tax', path: '/tax', label: 'Fiscal' },
+            { id: 'today', path: '/today', label: 'Hoje', shortcut: 'Ctrl+1' },
+            { id: 'portfolio', path: '/portfolio', label: 'Carteira', shortcut: 'Ctrl+2' },
+            { id: 'import', path: '/import', label: 'Importar', shortcut: 'Ctrl+3' },
+            { id: 'market', path: '/market', label: 'Mercado', shortcut: 'Ctrl+4' },
+            { id: 'tax', path: '/tax', label: 'Fiscal', shortcut: 'Ctrl+5' },
             { id: 'ai', path: '/ai', label: 'IA' },
             { id: 'settings', path: '/settings', label: 'Configurações' },
           ].map((item) => {
@@ -158,6 +160,7 @@ export const AppLayout: React.FC = () => {
                 to={item.path}
                 aria-current={isActive ? 'page' : undefined}
                 data-testid={`desktop-nav-${item.id}`}
+                title={item.shortcut ? `${item.label} (${item.shortcut})` : item.label}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -176,6 +179,20 @@ export const AppLayout: React.FC = () => {
               >
                 <span>{getNavIcon(item.id)}</span>
                 <span style={{ flex: 1 }}>{item.label}</span>
+                {item.shortcut && (
+                  <span
+                    style={{
+                      fontSize: '0.6875rem',
+                      color: colors.textSecondary,
+                      padding: '2px 5px',
+                      borderRadius: `${borderRadius.sm}px`,
+                      backgroundColor: colors.surfaceElevated,
+                      opacity: 0.75,
+                    }}
+                  >
+                    {item.shortcut}
+                  </span>
+                )}
                 {item.id === 'import' && pendingReviewsCount > 0 && (
                   <Badge variant="warning">{pendingReviewsCount}</Badge>
                 )}

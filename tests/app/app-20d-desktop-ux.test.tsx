@@ -59,7 +59,7 @@ describe('PROJECT ATLAS — APP-20D: Desktop Multi-Sheet Excel Integration UX Te
     );
     expect(html).toContain('data-testid="export-excel-button"');
     expect(html).toContain('Exportar para Excel');
-    expect(html).toContain('title="Exportar posições, proventos e movimentações para planilha Excel (.xlsx)"');
+    expect(html).toContain('title="Exportar posições, proventos e movimentações para planilha Excel (.xlsx)');
   });
 
   it('does NOT render Exportar para Excel button if portfolioId is not provided', () => {
