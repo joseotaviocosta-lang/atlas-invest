@@ -150,12 +150,14 @@ describe('Atlas Android Portfolio Experience (APP-11)', () => {
   // 3. Posição selecionada (Position Detail Modal)
   it('3. Position Detail: renders complete read-only position attributes in detail modal', () => {
     const html = renderToString(
-      <PositionDetailModal
-        position={mockPosition}
-        isOpen={true}
-        onClose={vi.fn()}
-        totalMarketValue="3500.00"
-      />
+      <QueryClientProvider client={queryClient}>
+        <PositionDetailModal
+          position={mockPosition}
+          isOpen={true}
+          onClose={vi.fn()}
+          totalMarketValue="3500.00"
+        />
+      </QueryClientProvider>
     );
 
     expect(html).toContain('position-detail-modal');

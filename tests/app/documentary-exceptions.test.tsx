@@ -1,6 +1,8 @@
 import React from 'react';
 import { describe, it, expect } from 'vitest';
 import { renderToString } from 'react-dom/server';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from '../../apps/atlas-app/src/lib/react-query';
 import { DocumentaryExceptionsBanner } from '../../apps/atlas-app/src/features/portfolio/components/DocumentaryExceptionsBanner';
 import { DocumentaryExceptionsModal } from '../../apps/atlas-app/src/features/portfolio/components/DocumentaryExceptionsModal';
 import { PositionsTable } from '../../apps/atlas-app/src/features/portfolio/components/PositionsTable';
@@ -155,11 +157,13 @@ describe('Documentary Cost Exceptions & Owner Daily Use (APP-15I)', () => {
 
   it('renders PositionDetailModal explaining the documentary gap clearly', () => {
     const html = renderToString(
-      <PositionDetailModal
-        position={mockIncompletePositions[0]}
-        isOpen={true}
-        onClose={() => {}}
-      />,
+      <QueryClientProvider client={queryClient}>
+        <PositionDetailModal
+          position={mockIncompletePositions[0]}
+          isOpen={true}
+          onClose={() => {}}
+        />
+      </QueryClientProvider>,
     );
 
     expect(html).toContain('position-detail-modal');

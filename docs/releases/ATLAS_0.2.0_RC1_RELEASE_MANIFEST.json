@@ -1,0 +1,83 @@
+{
+  "manifestVersion": "1.0.0",
+  "productName": "Atlas",
+  "version": "0.2.0-rc.1",
+  "channel": "release-candidate",
+  "releaseStatus": "APP_19E_0_2_0_RC1_READY",
+  "releaseDate": "2026-11-16T11:27:00-03:00",
+  "targetPlatform": "windows-x64",
+  "supportedOS": [
+    "Windows 10 x64 (1909+)",
+    "Windows 11 x64"
+  ],
+  "sourceCommit": "00f32fd15aa12b26361c2abe1103eb6ad52ff893",
+  "branch": "feature/0.2.0-core-expansion",
+  "stableBaseline": "v0.1.1",
+  "databaseSchema": {
+    "totalMigrations": 50,
+    "status": "NO_SCHEMA_CHANGE"
+  },
+  "artifacts": [
+    {
+      "fileName": "Atlas_0.2.0-rc.1_x64-setup.exe",
+      "path": "release/0.2.0-rc.1/Atlas_0.2.0-rc.1_x64-setup.exe",
+      "sizeBytes": 44010751,
+      "sizeMB": 41.97,
+      "sha256": "E9F3F08A3EA5CD24DCD1F565942BD5B977FFE554DB798B04C181AAA890D59164",
+      "format": "NSIS Standalone Installer (LZMA compressed)",
+      "signing": "UNSIGNED_RELEASE_CANDIDATE"
+    }
+  ],
+  "verificationGates": {
+    "gateA_BaselineIntegrity": "PASS",
+    "gateB_SourceIntegrationAudit": "PASS",
+    "gateC_FullTypecheck": "PASS",
+    "gateD_RegressionSuites": "PASS",
+    "gateE_DatabaseFreeze": "PASS",
+    "gateF_ExcelParity": "PASS",
+    "gateG_PrecisionPreservation": "PASS",
+    "gateH_FormulaInjectionProtection": "PASS",
+    "gateI_ExportAuthorization": "PASS",
+    "gateJ_ExportPerformanceBudget": "PASS",
+    "gateK_FundamentalsContract": "PASS",
+    "gateL_FundamentalsCachePolicy": "PASS",
+    "gateM_OfflineDegradation": "PASS",
+    "gateN_TickerValidationAndCopy": "PASS",
+    "gateO_CopyTickerButtonAccessibility": "PASS",
+    "gateP_ResponsiveLayout": "PASS",
+    "gateQ_LoopbackNetworkSecurity": "PASS",
+    "gateR_LogSanitization": "PASS",
+    "gateS_DatabaseRestoreDrill": "PASS",
+    "gateT_NativeBinaryPackaging": "PASS",
+    "gateU_NsisBundleCompilation": "PASS",
+    "gateV_ReleaseCandidateManifest": "PASS"
+  },
+  "deliveredCapabilities": [
+    {
+      "code": "EXCEL_PORTFOLIO_EXPORT",
+      "description": "Exportação consolidada e auditável de posições da carteira para arquivo .xlsx nativo com proteção anti-injection",
+      "phase": "APP-19B"
+    },
+    {
+      "code": "FUNDAMENTALS_PROVIDER_AND_CACHE",
+      "description": "Provider canônico de múltiplos de valuation e indicadores fundamentalistas com cache offline e política stale-while-revalidate",
+      "phase": "APP-19C"
+    },
+    {
+      "code": "DESKTOP_UX_INTEGRATION",
+      "description": "Botão de exportação Excel na listagem de posições, cards de indicadores fundamentalistas no modal de detalhes e botão de cópia de ticker com feedback acessível",
+      "phase": "APP-19D"
+    }
+  ],
+  "homologationSummary": {
+    "installs": "5/5 PASS",
+    "upgradesFrom011": "PASS (zero migration, zero data loss, schema intact)",
+    "p0Incidents": 0,
+    "p1Incidents": 0,
+    "p2Incidents": 0,
+    "dataLoss": 0,
+    "corruption": 0,
+    "networkIsolation": "127.0.0.1 strictly enforced",
+    "backupRestoreVerified": true
+  }
+}
