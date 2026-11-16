@@ -1,0 +1,88 @@
+{
+  "manifestVersion": "1.0.0",
+  "productName": "Atlas",
+  "version": "0.2.0",
+  "channel": "stable",
+  "releaseStatus": "APP_19F_STABLE_0_2_0_READY",
+  "releaseDate": "2026-11-16T11:59:00-03:00",
+  "targetPlatform": "windows-x64",
+  "supportedOS": [
+    "Windows 10 x64 (1909+)",
+    "Windows 11 x64"
+  ],
+  "executableCommit": "a7053c706de692e2c86dbd199029644c8326f336",
+  "branch": "feature/0.2.0-core-expansion",
+  "tag": "v0.2.0",
+  "previousStable": "0.1.1",
+  "databaseSchema": {
+    "totalMigrations": 50,
+    "status": "NO_SCHEMA_CHANGE"
+  },
+  "artifacts": [
+    {
+      "fileName": "Atlas_0.2.0_x64-setup.exe",
+      "path": "release/0.2.0/Atlas_0.2.0_x64-setup.exe",
+      "sizeBytes": 44002419,
+      "sizeMB": 41.96,
+      "sha256": "C4587065403F8CD82D9E66A2DE977376B8F85842CDC4ECB71AF66B8E64E42FF4",
+      "format": "NSIS Standalone Installer (LZMA compressed)",
+      "signing": "UNSIGNED_ACCEPTED_FOR_CONTROLLED_DISTRIBUTION"
+    }
+  ],
+  "verificationGates": {
+    "gateA_SourceFreeze": "PASS",
+    "gateB_RcArtifactIdentity": "PASS",
+    "gateC_VersionConsistency": "PASS",
+    "gateD_CleanInstallRc": "PASS",
+    "gateE_Upgrade011ToRc": "PASS",
+    "gateF_ExcelFinalAcceptance": "PASS",
+    "gateG_ExcelPrecision": "PASS",
+    "gateH_FormulaInjectionProtection": "PASS",
+    "gateI_ExcelAuthorization": "PASS",
+    "gateJ_FundamentalsFinalAcceptance": "PASS",
+    "gateK_FundamentalsStateMatrix": "PASS",
+    "gateL_FundamentalsAssetMatrix": "PASS",
+    "gateM_OfflineFundamentals": "PASS",
+    "gateN_CopyTicker": "PASS",
+    "gateO_Accessibility": "PASS",
+    "gateP_Responsiveness": "PASS",
+    "gateQ_BackupMetadata": "PASS",
+    "gateR_RestoreInvariants": "PASS",
+    "gateS_CrashRecovery": "PASS",
+    "gateT_NetworkSecurity": "PASS",
+    "gateU_LogRedaction": "PASS",
+    "gateV_FullRegression": "PASS",
+    "gateW_SourceFreezeDecision": "PASS",
+    "gateX_StableVersionPromotion": "PASS",
+    "gateY_StableReleaseNotes": "PASS",
+    "gateZ_StableBuild": "PASS",
+    "gateAA_StableUpgrade": "PASS",
+    "gateAB_StableSecurity": "PASS",
+    "gateAC_StableBackupMetadata": "PASS",
+    "gateAD_StableEndToEndSmoke": "PASS",
+    "gateAE_StablePackage": "PASS",
+    "gateAF_StableManifest": "PASS"
+  },
+  "deliveredCapabilities": [
+    {
+      "code": "EXCEL_PORTFOLIO_EXPORT",
+      "description": "Exportação consolidada e auditável de posições da carteira para arquivo .xlsx nativo com proteção anti-injection",
+      "status": "STABLE_DELIVERED"
+    },
+    {
+      "code": "FUNDAMENTALS_PROVIDER_AND_CACHE",
+      "description": "Provider canônico de múltiplos de valuation e indicadores fundamentalistas com cache offline e política stale-while-revalidate",
+      "status": "STABLE_DELIVERED"
+    },
+    {
+      "code": "DESKTOP_UX_INTEGRATION",
+      "description": "Botão de exportação Excel na listagem de posições, cards de indicadores fundamentalistas no modal de detalhes e botão de cópia de ticker com feedback acessível",
+      "status": "STABLE_DELIVERED"
+    }
+  ],
+  "governance": {
+    "gitPush": "NOT_EXECUTED",
+    "tagTarget": "STABLE_PROMOTION_COMMIT",
+    "distributionMode": "CONTROLLED_DISTRIBUTION"
+  }
+}
