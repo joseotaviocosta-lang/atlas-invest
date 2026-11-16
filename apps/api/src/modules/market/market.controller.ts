@@ -19,7 +19,7 @@ import {
   ApiProperty,
 } from '@nestjs/swagger';
 import { CurrentPrincipal, AuthenticatedPrincipal } from '../../auth';
-import { UUIDParamPipe } from '../../common/pipes';
+import { UUIDParamPipe, TickerParamPipe } from '../../common/pipes';
 import { MarketService } from './market.service';
 import { MarketDataConfigService } from '../../market-data/market-data-config.service';
 
@@ -76,6 +76,18 @@ export class MarketController {
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
     const data = await this.marketService.getAssetDetail(assetId, principal.userId);
+    return { data };
+  }
+
+  @Get('assets/:ticker/fundamentals')
+  @ApiOperation({ summary: 'Get descriptive asset fundamentals from provider with cache resilience' })
+  @ApiParam({ name: 'ticker', description: 'Canonical ticker symbol of the asset (e.g. PETR4, HGLG11)' })
+  @ApiResponse({ status: 200, description: 'Descriptive asset fundamentals' })
+  @ApiResponse({ status: 400, description: 'Invalid ticker symbol' })
+  async getAssetFundamentals(
+    @Param('ticker', TickerParamPipe) ticker: string,
+  ) {
+    const data = await this.marketService.getAssetFundamentals(ticker);
     return { data };
   }
 }

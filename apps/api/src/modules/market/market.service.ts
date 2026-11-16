@@ -7,7 +7,11 @@ import {
   ITransactionRepository,
 } from '@atlas/database';
 import { replayPortfolio } from '@atlas/portfolio-engine';
-import { classifyEodQuoteFreshness } from '@atlas/market-data';
+import {
+  classifyEodQuoteFreshness,
+  AssetFundamentalsService,
+  AssetFundamentalsResult,
+} from '@atlas/market-data';
 import {
   ASSET_REPOSITORY,
   MARKET_QUOTE_REPOSITORY,
@@ -15,6 +19,7 @@ import {
   PORTFOLIO_REPOSITORY,
   TRANSACTION_REPOSITORY,
 } from '../../database/tokens';
+import { MarketDataConfigService } from '../../market-data/market-data-config.service';
 import {
   MarketAssetDetailDto,
   MarketAssetDetailQuoteDto,
@@ -23,6 +28,8 @@ import {
 
 @Injectable()
 export class MarketService {
+  private readonly fundamentalsService: AssetFundamentalsService;
+
   constructor(
     @Inject(ASSET_REPOSITORY)
     private readonly assetRepo: IAssetRepository,
@@ -34,7 +41,21 @@ export class MarketService {
     private readonly portfolioRepo: IPortfolioRepository,
     @Inject(TRANSACTION_REPOSITORY)
     private readonly transactionRepo: ITransactionRepository,
-  ) {}
+    @Inject(MarketDataConfigService)
+    private readonly configService: MarketDataConfigService,
+  ) {
+    this.fundamentalsService = new AssetFundamentalsService();
+  }
+
+  async getAssetFundamentals(ticker: string): Promise<AssetFundamentalsResult> {
+    const asset = await this.assetRepo.findByTicker(ticker);
+    const token = this.configService.getToken();
+    return this.fundamentalsService.getAssetFundamentals({
+      ticker,
+      assetType: asset?.type,
+      token,
+    });
+  }
 
   async getAssetDetail(assetId: string, userId: string): Promise<MarketAssetDetailDto> {
     const asset = await this.assetRepo.findById(assetId);

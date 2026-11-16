@@ -3237,3 +3237,9 @@ export class BrapiMacroBenchmarkProvider implements IMacroDataProvider {
 // Opportunity Radar (APP-16F)
 // ---------------------------------------------------------------------------
 export * from './opportunity-radar';
+
+// ---------------------------------------------------------------------------
+// Asset Fundamentals Foundation (APP-19C)
+// ---------------------------------------------------------------------------
+export * from './fundamentals';
+
