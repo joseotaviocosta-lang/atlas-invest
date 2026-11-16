@@ -1,10 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { IPortfolioRepository, ITransactionRepository, IAssetRepository } from '@atlas/database';
 import {
   PORTFOLIO_REPOSITORY,
   TRANSACTION_REPOSITORY,
   ASSET_REPOSITORY,
 } from '../../database/tokens';
+import { FiscalIdentityResolverService } from './fiscal-identity-resolver.service';
 import {
   buildAnnualInvestmentIncomeSummary,
   IncomeEventInputData,
@@ -37,6 +38,9 @@ export class GetAnnualInvestmentIncomeSummaryUseCase {
     private readonly transactionRepository: ITransactionRepository,
     @Inject(ASSET_REPOSITORY)
     private readonly assetRepository: IAssetRepository,
+    @Optional()
+    @Inject(FiscalIdentityResolverService)
+    private readonly fiscalResolver?: FiscalIdentityResolverService,
   ) {}
 
   async execute(
@@ -130,14 +134,29 @@ export class GetAnnualInvestmentIncomeSummaryUseCase {
       }
     }
 
+    let fiscalMap = new Map<string, { payerId?: string; payerName?: string }>();
+    if (this.fiscalResolver && incomeEvents.length > 0) {
+      const resolution = await this.fiscalResolver.resolveForIncomeEvents(
+        incomeEvents.map((evt) => ({
+          assetId: evt.assetId,
+          incomeType: evt.incomeType,
+          assetType: assetMap.get(evt.assetId)?.type,
+        })),
+        taxSubjectId,
+      );
+      fiscalMap = resolution;
+    }
+
     const enrichedEvents: IncomeEventInputData[] = incomeEvents.map((evt) => {
       const asset = assetMap.get(evt.assetId);
       const isFii = asset?.type === 'FII' || evt.incomeType === 'FII_INCOME';
+      const resolvedFiscal = fiscalMap.get(`${evt.assetId}:${evt.incomeType}`);
 
       return {
         ...evt,
-        payerId: asset?.ticker ?? evt.assetId,
-        payerDisplayName: asset?.name ?? asset?.ticker ?? evt.assetId,
+        // Zero fake CNPJs: uses resolved 14-digit canonical CNPJ if available, NEVER ticker!
+        payerId: resolvedFiscal?.payerId,
+        payerDisplayName: resolvedFiscal?.payerName,
         fiiEligibility: isFii
           ? {
               isListed: true,

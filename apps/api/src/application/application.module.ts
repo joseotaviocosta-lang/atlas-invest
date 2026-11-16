@@ -89,6 +89,7 @@ import { ConfirmAnnualOpeningPositionUseCase } from './fiscal/confirm-annual-ope
 import { GetAnnualTaxReadinessUseCase } from './fiscal/get-annual-tax-readiness.use-case';
 import { RecordTaxpayerConfirmationUseCase } from './fiscal/record-taxpayer-confirmation.use-case';
 import { GetAnnualTaxReportingPackageUseCase } from './fiscal/get-annual-tax-reporting-package.use-case';
+import { FiscalIdentityResolverService } from './fiscal/fiscal-identity-resolver.service';
 import { GetAnnualHighIncomeAssessmentUseCase } from './fiscal/get-annual-high-income-assessment.use-case';
 import { RecordHighIncomeEvidenceUseCase } from './fiscal/record-high-income-evidence.use-case';
 import { ResolveHighIncomeEvidenceUseCase } from './fiscal/resolve-high-income-evidence.use-case';
@@ -232,6 +233,7 @@ const USE_CASES = [
   GetAnnualTaxReadinessUseCase,
   RecordTaxpayerConfirmationUseCase,
   GetAnnualTaxReportingPackageUseCase,
+  FiscalIdentityResolverService,
   GetAnnualHighIncomeAssessmentUseCase,
   RecordHighIncomeEvidenceUseCase,
   ResolveHighIncomeEvidenceUseCase,

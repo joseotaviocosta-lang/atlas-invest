@@ -22,6 +22,8 @@ export interface ReportingPositionInput {
   readonly status?: string;
   readonly blockingReasons?: readonly string[];
   readonly isSoldOut?: boolean;
+  readonly payerId?: string;
+  readonly payerName?: string;
 }
 
 export interface ReportingAnnualPositionsInput {
@@ -160,11 +162,12 @@ export function buildAnnualTaxReportingPackage(
 
       const desc = `${pos.closingQuantity ? parseInt(pos.closingQuantity, 10) || pos.closingQuantity : '0'} ações/cotas de ${pos.ticker || pos.assetId}. Custo em 31/12/${calendarYear}: R$ ${pos.closingTotalCost ?? '0.00'}. Custo em 31/12/${calendarYear - 1}: R$ ${pos.openingTotalCost ?? '0.00'}.`;
 
-      const blockingReasons: string[] = isBlocked
-        ? pos.blockingReasons && pos.blockingReasons.length > 0
+      const blockingReasons: string[] =
+        pos.blockingReasons && pos.blockingReasons.length > 0
           ? [...pos.blockingReasons]
-          : ['OPENING_COST_BASIS_UNCONFIRMED']
-        : [];
+          : isBlocked
+            ? ['OPENING_COST_BASIS_UNCONFIRMED']
+            : [];
 
       const item: AnnualTaxReportingItem = {
         reportingItemId: `bd-${pos.assetId}`,
@@ -176,6 +179,8 @@ export function buildAnnualTaxReportingPackage(
         description: desc,
         assetId: pos.assetId,
         ticker: pos.ticker,
+        payerId: pos.payerId,
+        payerName: pos.payerName,
         costBasis: pos.closingTotalCost ?? '0.00',
         openingCostBasis: pos.openingTotalCost ?? '0.00',
         closingCostBasis: pos.closingTotalCost ?? '0.00',
@@ -218,13 +223,16 @@ export function buildAnnualTaxReportingPackage(
               : 'DIVIDENDOS_ISENTOS_ORDINARIOS';
           const rule = AnnualTaxReportingRuleRegistry.getRule(cat, calendarYear);
           const item: AnnualTaxReportingItem = {
-            reportingItemId: `inc-div-${p.assetId}-${p.payerDocument}`,
+            reportingItemId: `inc-div-${p.assetId}-${p.payerDocument ?? 'missing'}`,
             section: 'RENDIMENTOS_ISENTOS',
             category: cat,
             officialMappingCode: rule.officialCode,
             officialMappingLabel: rule.officialLabel,
             mappingStatus: rule.defaultStatus,
-            description: `Dividendos recebidos de ${p.payerName} (${p.payerDocument}) referente a ${p.ticker || p.assetId}. Total: R$ ${p.grossAmount}.`,
+            description:
+              p.payerName && p.payerDocument
+                ? `Dividendos recebidos de ${p.payerName} (${p.payerDocument}) referente a ${p.ticker || p.assetId}. Total: R$ ${p.grossAmount}.`
+                : `Dividendos recebidos referente a ${p.ticker || p.assetId}. Total: R$ ${p.grossAmount}.`,
             assetId: p.assetId,
             ticker: p.ticker,
             payerId: p.payerDocument,
@@ -249,13 +257,16 @@ export function buildAnnualTaxReportingPackage(
             calendarYear,
           );
           const item: AnnualTaxReportingItem = {
-            reportingItemId: `inc-div-trib-${p.assetId}-${p.payerDocument}`,
+            reportingItemId: `inc-div-trib-${p.assetId}-${p.payerDocument ?? 'missing'}`,
             section: 'RENDIMENTOS_EXCLUSIVOS',
             category: 'DIVIDENDOS_TRIBUTADOS_2026',
             officialMappingCode: rule.officialCode,
             officialMappingLabel: rule.officialLabel,
             mappingStatus: 'PROVISIONAL',
-            description: `Dividendos sujeitos à retenção na fonte (Lei nº 15.270/2025) recebidos de ${p.payerName} (${p.payerDocument}). Bruto: R$ ${p.grossAmount}, Retido: R$ ${p.withheldAmount}.`,
+            description:
+              p.payerName && p.payerDocument
+                ? `Dividendos sujeitos à retenção na fonte (Lei nº 15.270/2025) recebidos de ${p.payerName} (${p.payerDocument}). Bruto: R$ ${p.grossAmount}, Retido: R$ ${p.withheldAmount}.`
+                : `Dividendos sujeitos à retenção na fonte (Lei nº 15.270/2025). Bruto: R$ ${p.grossAmount}, Retido: R$ ${p.withheldAmount}.`,
             assetId: p.assetId,
             ticker: p.ticker,
             payerId: p.payerDocument,
@@ -281,13 +292,16 @@ export function buildAnnualTaxReportingPackage(
           calendarYear,
         );
         const item: AnnualTaxReportingItem = {
-          reportingItemId: `inc-jcp-${p.assetId}-${p.payerDocument}`,
+          reportingItemId: `inc-jcp-${p.assetId}-${p.payerDocument ?? 'missing'}`,
           section: 'RENDIMENTOS_EXCLUSIVOS',
           category: 'JCP_TRIBUTACAO_EXCLUSIVA',
           officialMappingCode: rule.officialCode,
           officialMappingLabel: rule.officialLabel,
           mappingStatus: rule.defaultStatus,
-          description: `Juros sobre Capital Próprio recebidos de ${p.payerName} (${p.payerDocument}). Bruto: R$ ${p.grossAmount}, Retido: R$ ${p.withheldAmount}.`,
+          description:
+            p.payerName && p.payerDocument
+              ? `Juros sobre Capital Próprio recebidos de ${p.payerName} (${p.payerDocument}). Bruto: R$ ${p.grossAmount}, Retido: R$ ${p.withheldAmount}.`
+              : `Juros sobre Capital Próprio recebidos referente a ${p.ticker || p.assetId}. Bruto: R$ ${p.grossAmount}, Retido: R$ ${p.withheldAmount}.`,
           assetId: p.assetId,
           ticker: p.ticker,
           payerId: p.payerDocument,
@@ -312,13 +326,16 @@ export function buildAnnualTaxReportingPackage(
           calendarYear,
         );
         const item: AnnualTaxReportingItem = {
-          reportingItemId: `inc-fii-${p.assetId}-${p.payerDocument}`,
+          reportingItemId: `inc-fii-${p.assetId}-${p.payerDocument ?? 'missing'}`,
           section: 'RENDIMENTOS_ISENTOS',
           category: 'FII_RENDIMENTOS_ISENTOS',
           officialMappingCode: rule.officialCode,
           officialMappingLabel: rule.officialLabel,
           mappingStatus: rule.defaultStatus,
-          description: `Rendimentos de FII Isentos recebidos de ${p.payerName} (${p.payerDocument}). Total: R$ ${p.grossAmount}.`,
+          description:
+            p.payerName && p.payerDocument
+              ? `Rendimentos de FII Isentos recebidos de ${p.payerName} (${p.payerDocument}). Total: R$ ${p.grossAmount}.`
+              : `Rendimentos de FII Isentos referente a ${p.ticker || p.assetId}. Total: R$ ${p.grossAmount}.`,
           assetId: p.assetId,
           ticker: p.ticker,
           payerId: p.payerDocument,

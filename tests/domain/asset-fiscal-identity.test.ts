@@ -7,6 +7,8 @@ import {
   InvalidCnpjError,
   AssetFiscalIdentity,
   resolveEffectiveFiscalIdentity,
+  resolveFiscalRolesForContext,
+  resolveEffectiveIdentityForContext,
 } from '../../packages/domain/src/fiscal/asset-fiscal-identity';
 
 describe('Asset Fiscal Identity & CNPJ Validation (APP-21C)', () => {
@@ -167,6 +169,91 @@ describe('Asset Fiscal Identity & CNPJ Validation (APP-21C)', () => {
 
       expect(resolvedFund?.taxId).toBe('11728688000147');
       expect(resolvedAdmin?.taxId).toBe('61532644000115');
+    });
+  });
+
+  describe('4. Role Resolution Matrix & Context Resolution (APP-21D)', () => {
+    const now = new Date();
+
+    it('resolves correct roles per asset class and reporting context', () => {
+      // Stock
+      expect(resolveFiscalRolesForContext('BENS_E_DIREITOS', 'STOCK')).toEqual(['ISSUER']);
+      expect(resolveFiscalRolesForContext('DIVIDEND', 'STOCK')).toEqual(['PAYING_SOURCE', 'ISSUER']);
+      expect(resolveFiscalRolesForContext('JCP', 'STOCK')).toEqual(['PAYING_SOURCE', 'ISSUER']);
+
+      // FII
+      expect(resolveFiscalRolesForContext('BENS_E_DIREITOS', 'FII')).toEqual(['FUND', 'ISSUER']);
+      expect(resolveFiscalRolesForContext('FII_INCOME', 'FII')).toEqual([
+        'PAYING_SOURCE',
+        'FUND_ADMINISTRATOR',
+      ]);
+      // Critical invariant: FII_INCOME must never fall back to FUND
+      expect(resolveFiscalRolesForContext('FII_INCOME', 'FII')).not.toContain('FUND');
+
+      // BDR
+      expect(resolveFiscalRolesForContext('BENS_E_DIREITOS', 'BDR')).toEqual([
+        'BRAZILIAN_CUSTODIAN',
+        'ISSUER',
+      ]);
+      expect(resolveFiscalRolesForContext('DIVIDEND', 'BDR')).toEqual([
+        'PAYING_SOURCE',
+        'BRAZILIAN_CUSTODIAN',
+        'ISSUER',
+      ]);
+
+      // Treasury
+      expect(resolveFiscalRolesForContext('BENS_E_DIREITOS', 'TREASURY')).toEqual([
+        'TREASURY_ENTITY',
+        'ISSUER',
+      ]);
+    });
+
+    it('resolves effective identity using fallback roles and context', () => {
+      const fundProfile = new AssetFiscalIdentity({
+        id: 'hglg-fund',
+        assetId: 'asset-hglg',
+        entityRole: 'FUND',
+        taxId: '11.728.688/0001-47',
+        legalName: 'PATRIA LOG FII',
+        source: 'CANONICAL_INTERNAL',
+        isConfirmed: true,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      const adminProfile = new AssetFiscalIdentity({
+        id: 'hglg-admin',
+        assetId: 'asset-hglg',
+        entityRole: 'FUND_ADMINISTRATOR',
+        taxId: '61.532.644/0001-15',
+        legalName: 'CREDIT SUISSE HEDGING-GRIFFO',
+        source: 'CANONICAL_INTERNAL',
+        isConfirmed: true,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      // Bens e Direitos for FII -> resolves FUND
+      const bdRes = resolveEffectiveIdentityForContext(
+        [fundProfile, adminProfile],
+        'BENS_E_DIREITOS',
+        'FII',
+      );
+      expect(bdRes.identity?.taxId).toBe('11728688000147');
+      expect(bdRes.resolvedRole).toBe('FUND');
+
+      // FII Income -> resolves FUND_ADMINISTRATOR (because PAYING_SOURCE is not defined, but FUND is skipped)
+      const incRes = resolveEffectiveIdentityForContext(
+        [fundProfile, adminProfile],
+        'FII_INCOME',
+        'FII',
+      );
+      expect(incRes.identity?.taxId).toBe('61532644000115');
+      expect(incRes.resolvedRole).toBe('FUND_ADMINISTRATOR');
+
+      // When only FUND is available, FII Income must NOT resolve FUND
+      const onlyFundRes = resolveEffectiveIdentityForContext([fundProfile], 'FII_INCOME', 'FII');
+      expect(onlyFundRes.identity).toBeNull();
     });
   });
 });

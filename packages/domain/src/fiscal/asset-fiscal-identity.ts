@@ -197,3 +197,82 @@ export function resolveEffectiveFiscalIdentity(
 
   return null;
 }
+
+/**
+ * Supported reporting contexts for fiscal identity role resolution (APP-21D).
+ */
+export type ReportingFiscalContext =
+  | 'BENS_E_DIREITOS'
+  | 'DIVIDEND'
+  | 'JCP'
+  | 'FII_INCOME';
+
+/**
+ * Pure Role Resolution Matrix mapping reporting context and asset class
+ * to an ordered list of acceptable FiscalEntityRoles with explicit fallback precedence.
+ */
+export function resolveFiscalRolesForContext(
+  context: ReportingFiscalContext,
+  assetType?: string,
+): readonly FiscalEntityRole[] {
+  const normType = (assetType ?? '').toUpperCase().trim();
+
+  switch (context) {
+    case 'BENS_E_DIREITOS':
+      if (normType === 'FII' || normType === 'REAL_ESTATE_FUND') {
+        return ['FUND', 'ISSUER'];
+      }
+      if (normType === 'ETF') {
+        return ['FUND', 'ISSUER'];
+      }
+      if (normType === 'BDR') {
+        return ['BRAZILIAN_CUSTODIAN', 'ISSUER'];
+      }
+      if (normType === 'TREASURY' || normType === 'GOVERNMENT_BOND') {
+        return ['TREASURY_ENTITY', 'ISSUER'];
+      }
+      // Equities and generic assets: primary is ISSUER
+      return ['ISSUER'];
+
+    case 'DIVIDEND':
+    case 'JCP':
+      if (normType === 'BDR') {
+        return ['PAYING_SOURCE', 'BRAZILIAN_CUSTODIAN', 'ISSUER'];
+      }
+      // Equities: primary is PAYING_SOURCE with explicit fallback to ISSUER
+      return ['PAYING_SOURCE', 'ISSUER'];
+
+    case 'FII_INCOME':
+      // FII income: primary is PAYING_SOURCE with explicit fallback to FUND_ADMINISTRATOR.
+      // Strict Invariant: NEVER use FUND as paying source for FII income distribution.
+      return ['PAYING_SOURCE', 'FUND_ADMINISTRATOR'];
+
+    default:
+      return ['PAYING_SOURCE', 'ISSUER'];
+  }
+}
+
+export interface EffectiveFiscalResolutionResult {
+  readonly identity: AssetFiscalIdentity | null;
+  readonly resolvedRole?: FiscalEntityRole;
+}
+
+/**
+ * Resolves the effective fiscal identity for a given reporting context and asset class,
+ * evaluating roles in fallback priority order and respecting tenant/provenance precedence.
+ */
+export function resolveEffectiveIdentityForContext(
+  identities: readonly AssetFiscalIdentity[],
+  context: ReportingFiscalContext,
+  assetType?: string,
+  currentUserId?: string,
+): EffectiveFiscalResolutionResult {
+  const candidateRoles = resolveFiscalRolesForContext(context, assetType);
+  for (const role of candidateRoles) {
+    const found = resolveEffectiveFiscalIdentity(identities, role, currentUserId);
+    if (found) {
+      return { identity: found, resolvedRole: role };
+    }
+  }
+  return { identity: null };
+}

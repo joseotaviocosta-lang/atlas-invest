@@ -1,11 +1,13 @@
-import { Inject, Injectable, BadRequestException } from '@nestjs/common';
+import { Inject, Injectable, BadRequestException, Optional } from '@nestjs/common';
 import { ITaxpayerConfirmationRepository, IPortfolioRepository } from '@atlas/database';
 import { TAXPAYER_CONFIRMATION_REPOSITORY, PORTFOLIO_REPOSITORY } from '../../database/tokens';
+import { isValidCnpj } from '@atlas/domain';
 import { buildAnnualTaxReportingPackage, isValidCalendarYear } from '@atlas/tax-engine';
 import { mapTaxpayerConfirmationRowToDomain } from './annual-tax-readiness.read-model';
 import { GetAnnualCapitalMarketSummaryUseCase } from './get-annual-capital-market-summary.use-case';
 import { GetAnnualInvestmentIncomeSummaryUseCase } from './get-annual-investment-income-summary.use-case';
 import { GetAnnualPositionReportUseCase } from './get-annual-position-report.use-case';
+import { FiscalIdentityResolverService, ResolvedFiscalIdentityDetail } from './fiscal-identity-resolver.service';
 import {
   AnnualTaxReportingReadModel,
   mapReportingPackageToReadModel,
@@ -29,6 +31,9 @@ export class GetAnnualTaxReportingPackageUseCase {
     private readonly investmentIncomeSummaryUseCase: GetAnnualInvestmentIncomeSummaryUseCase,
     @Inject(GetAnnualPositionReportUseCase)
     private readonly positionReportUseCase: GetAnnualPositionReportUseCase,
+    @Optional()
+    @Inject(FiscalIdentityResolverService)
+    private readonly fiscalResolver?: FiscalIdentityResolverService,
   ) {}
 
   async execute(query: GetAnnualTaxReportingQuery): Promise<AnnualTaxReportingReadModel> {
@@ -66,23 +71,44 @@ export class GetAnnualTaxReportingPackageUseCase {
       .filter((pr): pr is NonNullable<typeof pr> => Boolean(pr))
       .flatMap((pr) => pr.positions);
 
+    let positionFiscalMap = new Map<string, ResolvedFiscalIdentityDetail>();
+    if (this.fiscalResolver && allPositions.length > 0) {
+      positionFiscalMap = await this.fiscalResolver.resolveForPositions(
+        allPositions.map((p) => ({ assetId: p.assetId, assetType: p.assetCategory })),
+        taxSubjectId,
+      );
+    }
+
     const positionsInput =
       allPositions.length > 0
         ? {
-            positions: allPositions.map((p) => ({
-              assetId: p.assetId,
-              ticker: p.ticker,
-              assetType: p.assetCategory,
-              closingQuantity: p.quantity,
-              closingTotalCost: p.totalHistoricalCost ?? '0.00',
-              openingQuantity: p.quantity,
-              openingTotalCost: p.totalHistoricalCost ?? '0.00',
-              costBasisStatus: p.costBasisStatus,
-              isBlocked: p.completenessStatus === 'BLOCKED',
-              status: p.completenessStatus,
-              blockingReasons: p.blockingReasons,
-              isSoldOut: p.quantity === '0' || !p.quantity,
-            })),
+            positions: allPositions.map((p) => {
+              const fiscal = positionFiscalMap.get(p.assetId);
+              const isMissingFiscal = fiscal ? fiscal.isMissing : false;
+              const blockingReasons = [...(p.blockingReasons ?? [])];
+              if (isMissingFiscal) {
+                blockingReasons.push('MISSING_FISCAL_IDENTITY');
+              }
+
+              return {
+                assetId: p.assetId,
+                ticker: p.ticker,
+                assetType: p.assetCategory,
+                closingQuantity: p.quantity,
+                closingTotalCost: p.totalHistoricalCost ?? '0.00',
+                openingQuantity: p.quantity,
+                openingTotalCost: p.totalHistoricalCost ?? '0.00',
+                costBasisStatus: p.costBasisStatus,
+                isBlocked: p.completenessStatus === 'BLOCKED',
+                status: isMissingFiscal
+                  ? 'REQUIRES_CONFIRMATION'
+                  : p.completenessStatus,
+                blockingReasons,
+                isSoldOut: p.quantity === '0' || !p.quantity,
+                payerId: fiscal?.payerId,
+                payerName: fiscal?.payerName,
+              };
+            }),
             blockingReasons: positionReports
               .filter((pr): pr is NonNullable<typeof pr> => Boolean(pr))
               .flatMap((pr) =>
@@ -177,49 +203,54 @@ export class GetAnnualTaxReportingPackageUseCase {
             blockingReasons: investmentIncomeSummary.blockingReasons,
             payers: (investmentIncomeSummary.payers ?? []).flatMap((p) => {
               const items = [];
+              const hasValidCnpj = Boolean(p.payerId && isValidCnpj(p.payerId));
+              const payerDocument = hasValidCnpj ? p.payerId : undefined;
+              const payerName = hasValidCnpj ? p.payerDisplayName : undefined;
+              const isMissingFiscal = !hasValidCnpj;
+
               if (isNonZero(p.dividendGross)) {
                 const withheld = p.totalWithheld ?? '0.00';
                 const hasWithholding = isNonZero(withheld);
                 items.push({
                   assetId: p.payerId,
-                  ticker: p.payerDisplayName,
-                  payerName: p.payerDisplayName,
-                  payerDocument: p.payerId,
+                  ticker: undefined,
+                  payerName,
+                  payerDocument,
                   incomeType: 'DIVIDEND',
                   taxTreatment: hasWithholding ? 'EXCLUSIVE' : 'EXEMPT',
                   grossAmount: p.dividendGross,
                   withheldAmount: withheld,
                   netAmount: p.dividendGross,
-                  status: p.isComplete ? 'READY' : 'PARTIAL',
+                  status: isMissingFiscal ? 'REQUIRES_CONFIRMATION' : p.isComplete ? 'READY' : 'PARTIAL',
                 });
               }
               if (isNonZero(p.jcpGross)) {
                 const withheld = p.jcpWithheld ?? p.totalWithheld ?? '0.00';
                 items.push({
                   assetId: p.payerId,
-                  ticker: p.payerDisplayName,
-                  payerName: p.payerDisplayName,
-                  payerDocument: p.payerId,
+                  ticker: undefined,
+                  payerName,
+                  payerDocument,
                   incomeType: 'JCP',
                   taxTreatment: 'EXCLUSIVE',
                   grossAmount: p.jcpGross,
                   withheldAmount: withheld,
                   netAmount: p.jcpGross,
-                  status: p.isComplete ? 'READY' : 'PARTIAL',
+                  status: isMissingFiscal ? 'REQUIRES_CONFIRMATION' : p.isComplete ? 'READY' : 'PARTIAL',
                 });
               }
               if (isNonZero(p.fiiIncomeGross)) {
                 items.push({
                   assetId: p.payerId,
-                  ticker: p.payerDisplayName,
-                  payerName: p.payerDisplayName,
-                  payerDocument: p.payerId,
+                  ticker: undefined,
+                  payerName,
+                  payerDocument,
                   incomeType: 'FII_INCOME',
                   taxTreatment: 'EXEMPT',
                   grossAmount: p.fiiIncomeGross,
                   withheldAmount: '0.00',
                   netAmount: p.fiiIncomeGross,
-                  status: p.isComplete ? 'READY' : 'PARTIAL',
+                  status: isMissingFiscal ? 'REQUIRES_CONFIRMATION' : p.isComplete ? 'READY' : 'PARTIAL',
                 });
               }
               return items;

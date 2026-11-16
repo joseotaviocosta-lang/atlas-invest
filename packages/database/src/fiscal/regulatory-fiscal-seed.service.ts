@@ -26,7 +26,39 @@ export interface RegulatoryRegistryEntry {
   readonly cvmCode?: string;
   readonly fundIdentifier?: string;
   readonly source: string;
+  readonly administratorName?: string;
+  readonly administratorCnpj?: string;
 }
+
+export const KNOWN_FII_ADMINISTRATORS: Record<
+  string,
+  { readonly legalName: string; readonly cnpj: string }
+> = {
+  HGLG11: {
+    legalName: 'CREDIT SUISSE HEDGING-GRIFFO CORRETORA DE VALORES S.A.',
+    cnpj: '61.809.182/0001-30',
+  },
+  KNRI11: {
+    legalName: 'INTRAG DISTRIBUIDORA DE TITULOS E VALORES MOBILIARIOS LTDA.',
+    cnpj: '62.418.140/0001-31',
+  },
+  BRCR11: {
+    legalName: 'BTG PACTUAL SERVIÇOS FINANCEIROS S.A. DTVM',
+    cnpj: '59.281.253/0001-23',
+  },
+  MALL11: {
+    legalName: 'GENIAL INVESTIMENTOS CORRETORA DE VALORES MOBILIARIOS S.A.',
+    cnpj: '27.652.684/0001-62',
+  },
+  IRIM11: {
+    legalName: 'BANCO DAYCOVAL S.A.',
+    cnpj: '62.232.889/0001-90',
+  },
+  KCRE11: {
+    legalName: 'INTRAG DISTRIBUIDORA DE TITULOS E VALORES MOBILIARIOS LTDA.',
+    cnpj: '62.418.140/0001-31',
+  },
+};
 
 export interface FiscalSeedResult {
   readonly totalEvaluated: number;
@@ -130,6 +162,61 @@ export class RegulatoryFiscalSeedService {
           isConfirmed: true,
         });
         seededProfilesCount++;
+      }
+
+      // If FII, also upsert FUND_ADMINISTRATOR and PAYING_SOURCE if known
+      if (entry.assetType === 'FII') {
+        const adminData =
+          entry.administratorName && entry.administratorCnpj
+            ? { legalName: entry.administratorName, cnpj: entry.administratorCnpj }
+            : KNOWN_FII_ADMINISTRATORS[cleanTicker];
+
+        if (adminData) {
+          const cleanAdminCnpj = sanitizeCnpj(adminData.cnpj);
+          if (isValidCnpj(cleanAdminCnpj)) {
+            // FUND_ADMINISTRATOR
+            const hasAdminOverride = existing.some(
+              (i) => i.entityRole === 'FUND_ADMINISTRATOR' && i.source === 'USER_ENTERED',
+            );
+            if (hasAdminOverride) {
+              skippedUserOverridesCount++;
+            } else {
+              await this.repo.upsert({
+                id: randomUUID(),
+                assetId: asset.id,
+                entityRole: 'FUND_ADMINISTRATOR',
+                taxId: cleanAdminCnpj,
+                legalName: adminData.legalName.trim(),
+                source: 'CANONICAL_INTERNAL',
+                sourceReference: entry.source || 'FNET_B3_REGULATORY',
+                userId: undefined,
+                isConfirmed: true,
+              });
+              seededProfilesCount++;
+            }
+
+            // PAYING_SOURCE for FII income distribution
+            const hasPayingSourceOverride = existing.some(
+              (i) => i.entityRole === 'PAYING_SOURCE' && i.source === 'USER_ENTERED',
+            );
+            if (hasPayingSourceOverride) {
+              skippedUserOverridesCount++;
+            } else {
+              await this.repo.upsert({
+                id: randomUUID(),
+                assetId: asset.id,
+                entityRole: 'PAYING_SOURCE',
+                taxId: cleanAdminCnpj,
+                legalName: adminData.legalName.trim(),
+                source: 'CANONICAL_INTERNAL',
+                sourceReference: entry.source || 'FNET_B3_REGULATORY',
+                userId: undefined,
+                isConfirmed: true,
+              });
+              seededProfilesCount++;
+            }
+          }
+        }
       }
     }
 
