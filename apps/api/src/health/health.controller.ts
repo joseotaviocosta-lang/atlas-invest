@@ -71,7 +71,7 @@ export class HealthController {
       database: 'unknown',
       migrations: {
         applied: 0,
-        expected: 50,
+        expected: 51,
         status: 'mismatch',
       },
     };
@@ -90,7 +90,7 @@ export class HealthController {
         const appliedCount = migrationRows[0] ? Number(migrationRows[0].count) : 0;
         checks.migrations.applied = appliedCount;
 
-        if (appliedCount >= 50) {
+        if (appliedCount >= 51) {
           checks.migrations.status = 'up_to_date';
         } else {
           checks.migrations.status = 'mismatch';
@@ -98,7 +98,7 @@ export class HealthController {
           return {
             status: 'error',
             database: 'connected',
-            error: `Database migrations mismatch: ${appliedCount}/50 applied`,
+            error: `Database migrations mismatch: ${appliedCount}/51 applied`,
             checks,
             timestamp: new Date().toISOString(),
           };

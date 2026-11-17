@@ -6,7 +6,7 @@ use std::process::Command;
 
 pub const PG_PORT: u16 = 5434;
 pub const API_PORT: u16 = 3001;
-pub const SCHEMA_EXPECTED_MIGRATIONS: u32 = 50;
+pub const SCHEMA_EXPECTED_MIGRATIONS: u32 = 51;
 
 /// Single source of truth for local Desktop & closed-app monitor bootstrap constants.
 /// Eliminates duplication between `runtime.rs` and `atlas_news_monitor.rs`.

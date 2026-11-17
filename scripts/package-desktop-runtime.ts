@@ -69,7 +69,7 @@ const manifest = {
   atlasVersion: tauriVersion,
   monitorVersion,
   apiBundleVersion: tauriVersion,
-  schemaExpectedMigrations: 50,
+  schemaExpectedMigrations: 51,
   buildId: atlasBuildId,
   files: {
     monitorExeSha256: sha256File(monitorExeTarget),

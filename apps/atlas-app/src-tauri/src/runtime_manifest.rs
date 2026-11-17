@@ -351,7 +351,7 @@ mod tests {
             atlas_version: "0.1.0-pilot.1".to_string(),
             monitor_version: "0.1.0".to_string(),
             api_bundle_version: "0.1.0-pilot.1".to_string(),
-            schema_expected_migrations: 50,
+            schema_expected_migrations: 51,
             build_id: "0.1.0-pilot.1+abc".to_string(),
             files: RuntimeManifestFiles {
                 monitor_exe_sha256: sha256_bytes(b"monitor-bin-v1"),
