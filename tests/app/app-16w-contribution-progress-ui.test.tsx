@@ -204,9 +204,9 @@ describe('APP-16W UI: Contribution Plan Progress Tracking', () => {
     expect(html).toContain('Acompanhamento do aporte');
     expect(html).toContain('data-testid="contribution-progress-tracking-card"');
     expect(html).toContain('67.5');
-    expect(html).toContain('2000.00');
-    expect(html).toContain('1350.00');
-    expect(html).toContain('650.00');
+    expect(html).toContain('2.000,00');
+    expect(html).toContain('1.350,00');
+    expect(html).toContain('650,00');
 
     // Rows
     expect(html).toContain('data-testid="tracking-asset-row-BRAP4"');

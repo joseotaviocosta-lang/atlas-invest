@@ -215,13 +215,13 @@ describe('APP-16Y: Monthly Progress Timeline UI Component', () => {
     expect(html).toContain('2026-03');
     expect(html).toContain('meses');
     expect(html).toContain('Meta configurada');
-    expect(html).toContain('3000.00');
+    expect(html).toContain('3.000,00');
     expect(html).toContain('Total planejado');
-    expect(html).toContain('2000.00');
+    expect(html).toContain('2.000,00');
     expect(html).toContain('Total confirmado');
-    expect(html).toContain('1500.00');
+    expect(html).toContain('1.500,00');
     expect(html).toContain('Compras registradas');
-    expect(html).toContain('1800.00');
+    expect(html).toContain('1.800,00');
   });
 
   it('preserves empty months without activity (honest continuity)', () => {
@@ -259,10 +259,10 @@ describe('APP-16Y: Monthly Progress Timeline UI Component', () => {
       </QueryClientProvider>,
     );
 
-    expect(html).toContain('Integridade dos dados históricos');
-    expect(html).toContain('não possui valuation histórico suficiente');
-    expect(html).toContain('não possuem versionamento histórico no banco');
-    expect(html).toContain('origem do caixa (novo aporte vs. saldo pré-existente) não é inferida');
+    expect(html).toContain('Sobre o histórico');
+    expect(html).toContain('history-disclaimer-card');
+    expect(html).toContain('history-integrity-toggle');
+    expect(html).toContain('aria-expanded="false"');
   });
 
   it('renders current portfolio state in isolated present-state card', () => {
@@ -274,14 +274,14 @@ describe('APP-16Y: Monthly Progress Timeline UI Component', () => {
       </QueryClientProvider>,
     );
 
-    expect(html).toContain('Situação atual da carteira');
-    expect(html).toContain('Estado presente (não retroativo)');
-    expect(html).toContain('Patrimônio atual: R$');
-    expect(html).toContain('42500.00');
+    expect(html).toContain('Carteira atual');
+    expect(html).toContain('Estado atual');
+    expect(html).toContain('R$ 42.500,00');
+    expect(html).toContain('Não representa a composição histórica');
     expect(html).toContain('PETR4');
-    expect(html).toContain('60');
+    expect(html).toContain('60,0%');
     expect(html).toContain('VALE3');
-    expect(html).toContain('40');
+    expect(html).toContain('40,0%');
   });
 
   it('APP-16Y-R1: renders candidate amounts clearly labeled as Possíveis correspondências', () => {
@@ -294,7 +294,7 @@ describe('APP-16Y: Monthly Progress Timeline UI Component', () => {
     );
 
     expect(html).toContain('Possíveis correspondências: R$');
-    expect(html).toContain('100.00');
+    expect(html).toContain('100,00');
   });
 
   it('APP-16Y-R3: renders multi-currency values segregated without fake combined totals and includes multiCurrencyNote', () => {
@@ -424,16 +424,16 @@ describe('APP-16Y: Monthly Progress Timeline UI Component', () => {
     );
 
     // Separated currencies in summary banner
-    expect(html).toContain('R$ 800.00');
-    expect(html).toContain('US$ 400.00');
-    expect(html).toContain('R$ 900.00');
-    expect(html).toContain('US$ 450.00');
+    expect(html).toContain('R$ 800,00');
+    expect(html).toContain('US$ 400,00');
+    expect(html).toContain('R$ 900,00');
+    expect(html).toContain('US$ 450,00');
 
     // Never renders a fake combined total like 1200 or 1350
-    expect(html).not.toContain('R$ 1200.00');
-    expect(html).not.toContain('R$ 1350.00');
+    expect(html).not.toContain('R$ 1.200,00');
+    expect(html).not.toContain('R$ 1.350,00');
 
-    // Disclaimer includes safe copy
-    expect(html).toContain('Valores em moedas diferentes são apresentados separadamente');
+    // Disclaimer collapsed behind an explicit disclosure
+    expect(html).toContain('Sobre o histórico');
   });
 });

@@ -191,7 +191,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
       </QueryClientProvider>
     );
 
-    expect(html).toContain('Nenhum ativo da carteira atingiu a pontuação mínima');
+    expect(html).toContain('Nenhuma oportunidade destacada hoje');
   });
 
   it('renders OpportunityAnalysisModal with complete score breakdown and zero buy button', () => {
