@@ -235,7 +235,14 @@ describe('Atlas Desktop Auth & Shell Flow (APP-5)', () => {
         </AuthProvider>
       );
 
-      expect(html).toContain('Olá, <!-- -->Investidor<!-- -->!');
+      expect(html).toContain('Hoje');
+      expect(html).toContain('today-tabs');
+      expect(html).toContain('Resumo');
+      expect(html).toContain('Aportes');
+      expect(html).toContain('Histórico');
+      expect(html).toContain('Radar');
+      expect(html).toContain('Olá,');
+      expect(html).toContain('Investidor');
       expect(html).toContain('Contexto Macroeconômico Oficial');
       expect(html).toContain('Principais Posições em Custódia');
     });

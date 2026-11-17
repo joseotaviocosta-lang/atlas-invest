@@ -319,7 +319,7 @@ describe('Atlas Offline Read Cache, Fast Startup & Staleness (APP-12)', () => {
       </AuthProvider>
     );
 
-    expect(html).toContain('Patrimônio Total');
+    expect(html).toContain('Patrimônio atual');
     expect(html).toContain('3.500,00');
     expect(html).toContain('PETR4');
   });
@@ -404,7 +404,7 @@ describe('Atlas Offline Read Cache, Fast Startup & Staleness (APP-12)', () => {
 
     // If offline and no cache, informs to connect to the internet
     expect(html).toContain('Sem dados disponíveis offline');
-    expect(html).not.toContain('Patrimônio Total');
+    expect(html).not.toContain('Patrimônio atual');
   });
 
   // 19. mutation disabled offline

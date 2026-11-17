@@ -17,7 +17,7 @@
 | ID | Area | Action | Expected | Observed | Severity | Status |
 |---|---|---|---|---|---|---|
 | PILOT-000 | Runtime | Relançamento após restart do servidor | App inicia e `/ready` ok 51/51 | Processo novo ativo, `/ready` ok, migrations 51/51 up_to_date (3º boot consistente: drill, install, pós-restart) | — | OBSERVED |
-| — | — | — | — | — | — | NO_ENTRIES_YET |
+| PILOT-001 | UX | Hoje: dashboard compacto, hierárquico e navegável | 1º viewport responde estado/alertas/ações; detalhes sob demanda | Página excessivamente longa, conteúdo solto, histórico totalmente expandido, controles inconsistentes | P3 | READY_FOR_USER_HOMOLOGATION |
 
 ## Primeiro uso recomendado
 

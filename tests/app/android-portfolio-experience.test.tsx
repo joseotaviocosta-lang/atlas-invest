@@ -122,7 +122,7 @@ describe('Atlas Android Portfolio Experience (APP-11)', () => {
     );
 
     expect(html).toContain('pull-to-refresh-container');
-    expect(html).toContain('Patrimônio Total');
+    expect(html).toContain('Patrimônio atual');
     expect(html).toContain('3.500,00');
     expect(html).toContain('Principais Posições em Custódia');
     expect(html).toContain('PETR4');
