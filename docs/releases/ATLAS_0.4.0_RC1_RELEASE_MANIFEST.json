@@ -1,0 +1,36 @@
+{
+  "product": "Project Atlas",
+  "version": "0.4.0-rc.1",
+  "status": "RELEASE_CANDIDATE",
+  "buildDate": "2026-11-16",
+  "branch": "feature/0.4.0-fiscal-reporting-expansion",
+  "executableCommit": "ce6353baf430a1c9479b78f8dc8b1c0ad9f76c7c",
+  "database": {
+    "migrationCount": 51,
+    "schemaStatus": "UP_TO_DATE",
+    "lastMigration": "20261116174500_add_asset_fiscal_profiles"
+  },
+  "signing": "UNSIGNED_RELEASE_CANDIDATE",
+  "artifacts": [
+    {
+      "name": "Atlas_0.4.0-rc.1_x64-setup.exe",
+      "platform": "windows-x64",
+      "format": "nsis-setup",
+      "path": "release/0.4.0-rc.1/Atlas_0.4.0-rc.1_x64-setup.exe",
+      "sizeBytes": 44103826,
+      "sha256": "B59C67F3FAF478274CFCA2ADCA18CE5AC9F211276FF6B3CB0B4E45F957BB455A"
+    }
+  ],
+  "verification": {
+    "typecheck": "PASS (0 errors across 29 packages)",
+    "domainTests": "PASS (12/12 test suites, 100/100 tests)",
+    "taxEngineTests": "PASS (annual IRPF, competence, determinism, precision)",
+    "appTests": "PASS (42/42 test suites, 376/376 tests)",
+    "fiscalApiTests": "PASS (identity, completion, reporting, print layout)",
+    "upgradeMigrationProof": "PASS (3/3 tests passed, migration 50->51 clean)",
+    "excelMultiSheet": "PASS (3 worksheets: Posições, Proventos, Movimentações with temporal filtering)",
+    "annualIrpfReport": "PASS (Bens e Direitos, Rendimentos, paying source resolution, print layout)",
+    "networkIsolation": "PASS (127.0.0.1:3001, 127.0.0.1:5434, zero 0.0.0.0 exposure)",
+    "offlineCapability": "PASS"
+  }
+}
