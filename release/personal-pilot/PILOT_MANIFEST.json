@@ -1,0 +1,37 @@
+{
+  "product": "Project Atlas",
+  "artifactKind": "PERSONAL_PILOT",
+  "version": "0.4.0",
+  "status": "PERSONAL_PILOT_BUILD",
+  "releaseDate": "2026-11-17",
+  "branch": "feature/0.4.0-fiscal-reporting-expansion",
+  "sourceCommit": "c35b701cdd46f7347cede0d4be0500e4f1bdfbb0",
+  "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
+  "database": {
+    "migrationCount": 51,
+    "lastMigration": "20261116174500_add_asset_fiscal_profiles"
+  },
+  "signing": "UNSIGNED_PERSONAL_PILOT",
+  "artifacts": [
+    {
+      "name": "Atlas_0.4.0_personal-pilot_x64-setup.exe",
+      "platform": "windows-x64",
+      "format": "nsis-setup",
+      "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
+      "sizeBytes": 44112381,
+      "sha256": "E9E4390145C47BB55010200212AF00D759FF95049635D9E04B0E4F0C8327F2AD"
+    }
+  ],
+  "stableArtifact": {
+    "name": "Atlas_0.4.0_x64-setup.exe",
+    "path": "release/0.4.0/Atlas_0.4.0_x64-setup.exe",
+    "sizeBytes": 44117123,
+    "sha256": "5F65368ACA8BA71E73AA224F22712C614DB08E69AED762FBF6C2369E4CCF9898",
+    "integrity": "STABLE_ARTIFACT_UNTOUCHED"
+  },
+  "upgradeProvenance": {
+    "installedBaseline": "0.1.1",
+    "installedMigrations": 48,
+    "drill": "ISOLATED_0_1_1_TO_0_4_0_BOOT_PASS (recorded in APP_22B report)"
+  }
+}
