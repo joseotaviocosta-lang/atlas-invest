@@ -1,9 +1,13 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useMonthlyPortfolioProgress } from '../useDecisionBrief';
-import type { PortfolioMonthlyProgressEntryDto } from '../types';
+import type {
+  PortfolioMonthlyProgressEntryDto,
+} from '../types';
+import { Button } from '../../../components/ui';
 
 interface MonthlyProgressTimelineSectionProps {
   portfolioId: string | null | undefined;
+  defaultView?: 'cards' | 'table';
 }
 
 const MONTH_NAMES = [
@@ -56,10 +60,13 @@ function formatMoney(currency: string, amount: string): string {
   return `${sym} ${amount}`;
 }
 
-export function MonthlyProgressTimelineSection({ portfolioId }: MonthlyProgressTimelineSectionProps) {
+export function MonthlyProgressTimelineSection({
+  portfolioId,
+  defaultView = 'cards',
+}: MonthlyProgressTimelineSectionProps) {
   const { data: timeline, isLoading, error } = useMonthlyPortfolioProgress(portfolioId);
   const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({});
-  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>(defaultView);
 
   if (!portfolioId) return null;
 
@@ -114,14 +121,15 @@ export function MonthlyProgressTimelineSection({ portfolioId }: MonthlyProgressT
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => setViewMode(viewMode === 'cards' ? 'table' : 'cards')}
             data-testid="toggle-view-mode-btn"
-            className="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface)] min-h-[32px]"
+            style={{ minHeight: '44px' }}
           >
             {viewMode === 'cards' ? 'Ver como tabela' : 'Ver como cards'}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -464,8 +472,30 @@ export function MonthlyProgressTimelineSection({ portfolioId }: MonthlyProgressT
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
               {months.map((m) => (
-                <tr key={m.competence} className="hover:bg-[var(--surface-elevated)]">
+                <Fragment key={m.competence}>
+                <tr className="hover:bg-[var(--surface-elevated)]">
                   <td className="py-2.5 font-medium text-[var(--text-primary)]">
+                    <button
+                      type="button"
+                      aria-expanded={Boolean(expandedMonths[m.competence])}
+                      aria-label={expandedMonths[m.competence] ? `Recolher ${m.competence}` : `Expandir ${m.competence}`}
+                      data-testid={`month-expand-${m.competence}`}
+                      onClick={() =>
+                        setExpandedMonths((prev) => ({ ...prev, [m.competence]: !prev[m.competence] }))
+                      }
+                      style={{
+                        minWidth: '44px',
+                        minHeight: '44px',
+                        marginRight: '4px',
+                        background: 'transparent',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: 'var(--text-secondary)',
+                        fontSize: '0.75rem',
+                      }}
+                    >
+                      {expandedMonths[m.competence] ? '▾' : '▸'}
+                    </button>
                     {formatCompetence(m.competence)}
                   </td>
                   <td className="py-2.5 text-[var(--text-secondary)]">
@@ -508,6 +538,49 @@ export function MonthlyProgressTimelineSection({ portfolioId }: MonthlyProgressT
                     </span>
                   </td>
                 </tr>
+                {Boolean(expandedMonths[m.competence]) && (
+                  <tr key={`${m.competence}-detail`}>
+                    <td colSpan={7} className="pb-3">
+                      <div data-testid={`month-plans-${m.competence}`} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
+                        <div className="mb-2 text-[11px] font-semibold text-[var(--text-primary)]">
+                          Planos da competência ({m.plans.length})
+                        </div>
+                        {m.plans.length === 0 ? (
+                          <div className="text-[11px] text-[var(--text-secondary)]">
+                            Nenhum plano nesta competência.
+                          </div>
+                        ) : (
+                          <ul className="space-y-1.5">
+                            {m.plans.map((plan) => (
+                              <li
+                                key={plan.id}
+                                className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                              >
+                                <span className="text-[var(--text-primary)]">{plan.name}</span>
+                                <span className="text-[var(--text-secondary)]">
+                                  {plan.status} · planejado {formatMoney(plan.currency, plan.plannedAmount)} ·
+                                  confirmado {formatMoney(plan.currency, plan.confirmedAmount)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {!m.dataQuality.valuationHistoryAvailable && (
+                          <div className="mt-2">
+                            <span
+                              data-testid={`month-valuation-${m.competence}`}
+                              title="Não há valuation histórico auditável para esta competência."
+                              className="inline-block rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300"
+                            >
+                              Sem valuation
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

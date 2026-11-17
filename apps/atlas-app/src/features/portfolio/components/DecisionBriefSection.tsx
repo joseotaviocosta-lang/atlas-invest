@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useDecisionBrief, useContributionProgress, useContributionPlanReview } from '../useDecisionBrief';
+import { Button, Input } from '../../../components/ui';
 import type {
   DecisionTierDto,
   PortfolioDecisionPriorityItemDto,
@@ -1009,14 +1010,16 @@ export function DecisionBriefSection({ portfolioId }: DecisionBriefSectionProps)
           )}
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="sm"
           onClick={() => void refresh()}
           disabled={isRefreshing}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+          isLoading={isRefreshing}
+          style={{ minHeight: '44px' }}
         >
           {isRefreshing ? 'Atualizando...' : 'Atualizar análise'}
-        </button>
+        </Button>
       </div>
 
       {/* Data Quality Coverage */}
@@ -1061,7 +1064,8 @@ export function DecisionBriefSection({ portfolioId }: DecisionBriefSectionProps)
           <label htmlFor="simulate-contribution-input" className="sr-only">
             Simular aporte (R$)
           </label>
-          <input
+        <div style={{ width: '12rem' }}>
+          <Input
             id="simulate-contribution-input"
             data-testid="decision-brief-contribution-input"
             type="text"
@@ -1069,33 +1073,40 @@ export function DecisionBriefSection({ portfolioId }: DecisionBriefSectionProps)
             value={draftAmount}
             onChange={(e) => setDraftAmount(e.target.value)}
             placeholder="Simular aporte (ex: 1000.00)"
-            className="h-9 w-48 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]"
+            aria-label="Simular aporte (R$)"
           />
-          <button
+        </div>
+          <Button
             type="submit"
+            variant="primary"
+            size="sm"
             data-testid="decision-brief-simulate-button"
             disabled={isSimulating || isComparing}
-            className="h-9 rounded-lg bg-[var(--accent)] px-3 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            isLoading={isSimulating}
+            style={{ minHeight: '44px' }}
           >
             {isSimulating ? 'Simulando...' : 'Simular distribuição'}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             data-testid="decision-brief-compare-button"
             disabled={isSimulating || isComparing}
+            isLoading={isComparing}
             onClick={() => void handleCompareScenarios()}
-            className="h-9 rounded-lg border border-[var(--accent)] bg-transparent px-3 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)]/10 disabled:opacity-50"
+            style={{ minHeight: '44px' }}
           >
             {isComparing ? 'Comparando...' : 'Comparar cenários'}
-          </button>
+          </Button>
           {(appliedAmount || simulationResult || comparisonResult) && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={handleClearSimulation}
-              className="h-9 rounded-lg border border-[var(--border)] px-2.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              style={{ minHeight: '44px' }}
             >
               Limpar
-            </button>
+            </Button>
           )}
         </div>
         {inputError && (

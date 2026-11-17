@@ -14,3 +14,5 @@ export * from './OfflineBanner';
 export * from './ErrorBoundary';
 export * from './Select';
 export * from './CopyTickerButton';
+export * from './Tabs';
+export * from './Disclosure';
