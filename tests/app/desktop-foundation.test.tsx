@@ -16,7 +16,7 @@ describe('Atlas Desktop Foundation (APP-3)', () => {
   describe('Runtime Configuration', () => {
     it('provides default configuration with local API target and version', () => {
       const config = getRuntimeConfig();
-      expect(config.version).toBe('0.4.0-rc.1');
+      expect(config.version).toBe('0.4.0');
       expect(config.apiUrl).toContain('3001');
       expect(typeof config.isTauri).toBe('boolean');
     });
@@ -95,7 +95,7 @@ describe('Atlas Desktop Foundation (APP-3)', () => {
       expect(html).toContain('Atlas');
       expect(html).toContain('Desktop Foundation');
       expect(html).toContain('Windows Native');
-      expect(html).toContain('v0.4.0-rc.1');
+      expect(html).toContain('v0.4.0');
       expect(html).toContain(getRuntimeConfig().apiUrl);
     });
 

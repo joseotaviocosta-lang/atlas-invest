@@ -59,9 +59,9 @@ describe('Atlas Pilot Release Hardening & Diagnostics (APP-14)', () => {
   });
 
   describe('1. Versioning & Build Metadata (PARTE L & M)', () => {
-    it('formalizes SemVer candidate version 0.4.0-rc.1', () => {
+    it('formalizes SemVer candidate version 0.4.0', () => {
       const config = getRuntimeConfig();
-      expect(config.version).toBe('0.4.0-rc.1');
+      expect(config.version).toBe('0.4.0');
       expect(config.version).toMatch(/^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$/);
     });
 
@@ -144,7 +144,7 @@ describe('Atlas Pilot Release Hardening & Diagnostics (APP-14)', () => {
       });
 
       expect(pkg.app.name).toBe('Atlas');
-      expect(pkg.app.version).toBe('0.4.0-rc.1');
+      expect(pkg.app.version).toBe('0.4.0');
       expect(pkg.device.platform).toBeDefined();
       expect(pkg.session.isAuthenticated).toBe(true);
       expect(pkg.session.hasActivePortfolio).toBe(true);
@@ -158,7 +158,7 @@ describe('Atlas Pilot Release Hardening & Diagnostics (APP-14)', () => {
       expect(res.success).toBe(true);
       expect(['download', 'clipboard']).toContain(res.mode);
       const parsed = JSON.parse(res.content);
-      expect(parsed.app.version).toBe('0.4.0-rc.1');
+      expect(parsed.app.version).toBe('0.4.0');
       expect(parsed.app.commitSha).toBeDefined();
     });
   });
@@ -167,7 +167,7 @@ describe('Atlas Pilot Release Hardening & Diagnostics (APP-14)', () => {
     it('renders app version, build SHA, and environment in SettingsRoute', () => {
       const html = renderHtml(<SettingsRoute />);
 
-      expect(html).toContain('0.4.0-rc.1');
+      expect(html).toContain('0.4.0');
       expect(html).toContain('03dfe82');
       expect(html).toContain('Ambiente e Plataforma');
       expect(html).toContain('Exportar Diagnóstico Sanitizado');

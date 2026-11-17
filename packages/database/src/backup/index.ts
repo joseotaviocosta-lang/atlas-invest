@@ -222,7 +222,7 @@ export async function createDatabaseBackup(options?: BackupOptions): Promise<Bac
   fs.writeFileSync(checksumPath, `${checksum}  ${filename}\n`, 'utf-8');
   const metadataPath = `${filePath}.metadata.json`;
   const metadataContent = {
-    version: process.env.ATLAS_APP_VERSION || '0.4.0-rc.1',
+    version: process.env.ATLAS_APP_VERSION || '0.4.0',
     database: parsed.database,
     format: 'postgresql_plain_dump',
     checksum,
