@@ -377,16 +377,31 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
         <Card>
           <div
             style={{
-              padding: `${spacing.lg}px`,
+              padding: `${spacing.md}px`,
               textAlign: 'center',
               color: colors.textSecondary,
               fontSize: '0.875rem',
             }}
             data-testid="radar-empty"
           >
-            {activeTab === 'fii'
-              ? 'Nenhum FII da carteira atingiu a pontuação mínima ou dados insuficientes para análise no momento.'
-              : 'Nenhum ativo da carteira atingiu a pontuação mínima ou dados insuficientes para análise no momento.'}
+            <div style={{ fontSize: '1rem', fontWeight: 700, color: colors.textPrimary, marginBottom: '4px' }}>
+              Nenhuma oportunidade destacada hoje
+            </div>
+            <p style={{ margin: '0 0 12px 0' }}>
+              {activeTab === 'fii'
+                ? 'Nenhum FII atingiu os critérios mínimos no momento.'
+                : 'Os ativos monitorados ainda não atingiram os critérios mínimos de análise.'}
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              isLoading={isRefreshing}
+              style={{ minHeight: '44px' }}
+            >
+              {isRefreshing ? 'Atualizando...' : 'Atualizar análise'}
+            </Button>
           </div>
         </Card>
       )}

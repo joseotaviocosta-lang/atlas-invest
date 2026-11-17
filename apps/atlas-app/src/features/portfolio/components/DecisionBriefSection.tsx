@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useDecisionBrief, useContributionProgress, useContributionPlanReview } from '../useDecisionBrief';
 import { Button, Input } from '../../../components/ui';
+import { formatCurrency } from '@atlas/ui';
 import type {
   DecisionTierDto,
   PortfolioDecisionPriorityItemDto,
@@ -42,7 +43,7 @@ const QUALITY_STYLES: Record<'BOA' | 'PARCIAL' | 'LIMITADA', string> = {
 const QUALITY_LABELS: Record<'BOA' | 'PARCIAL' | 'LIMITADA', string> = {
   BOA: 'Qualidade boa',
   PARCIAL: 'Qualidade parcial',
-  LIMITADA: 'Qualidade limitada',
+  LIMITADA: 'Cobertura incompleta',
 };
 
 function isSafeHttpUrl(url?: string): url is string {
@@ -107,7 +108,7 @@ function ContributionProgressCard({
             {overall.completionPercent}%
           </div>
           <span className="text-[11px] text-[var(--text-secondary)]">
-            R$ {overall.actualAmount} / R$ {overall.plannedAmount}
+            {formatCurrency(overall.actualAmount, 'BRL')} / {formatCurrency(overall.plannedAmount, 'BRL')}
           </span>
         </div>
       </div>
@@ -137,25 +138,25 @@ function ContributionProgressCard({
         <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5">
           <span className="text-[10px] text-[var(--text-secondary)]">Planejado</span>
           <div className="text-sm font-semibold text-[var(--text-primary)]">
-            R$ {overall.plannedAmount}
+            {formatCurrency(overall.plannedAmount, 'BRL')}
           </div>
         </div>
         <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5">
           <span className="text-[10px] text-[var(--text-secondary)]">Compras registradas</span>
           <div className="text-sm font-semibold text-[var(--text-primary)]">
-            R$ {overall.actualAmount}
+            {formatCurrency(overall.actualAmount, 'BRL')}
           </div>
         </div>
         <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5">
           <span className="text-[10px] text-[var(--text-secondary)]">Restante do plano</span>
           <div className="text-sm font-semibold text-[var(--text-primary)]">
-            R$ {overall.remainingAmount}
+            {formatCurrency(overall.remainingAmount, 'BRL')}
           </div>
         </div>
         <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5">
           <span className="text-[10px] text-[var(--text-secondary)]">Acima do plano</span>
           <div className="text-sm font-semibold text-[var(--text-primary)]">
-            R$ {overall.overPlanAmount}
+            {formatCurrency(overall.overPlanAmount, 'BRL')}
           </div>
         </div>
       </div>
@@ -184,13 +185,13 @@ function ContributionProgressCard({
                       {asset.ticker}
                     </td>
                     <td className="p-2 text-right tabular-nums text-[var(--text-secondary)]">
-                      R$ {(asset.plannedCents / 100).toFixed(2)}
+                      {formatCurrency(asset.plannedCents / 100, 'BRL')}
                     </td>
                     <td className="p-2 text-right tabular-nums font-semibold text-[var(--text-primary)]">
-                      R$ {(asset.actualCents / 100).toFixed(2)}
+                      {formatCurrency(asset.actualCents / 100, 'BRL')}
                     </td>
                     <td className="p-2 text-right tabular-nums text-[var(--text-secondary)]">
-                      R$ {(asset.remainingCents / 100).toFixed(2)}
+                      {formatCurrency(asset.remainingCents / 100, 'BRL')}
                     </td>
                     <td className="p-2 text-center">
                       <span
@@ -326,13 +327,9 @@ function ContributionPlanMonthlyReviewModal({
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
         <div className="w-full max-w-xl rounded-xl border border-rose-500/30 bg-[var(--surface-elevated)] p-6 text-xs">
           <p className="text-rose-400">Erro ao carregar revisão do plano.</p>
-          <button
-            type="button"
-            onClick={onClose}
-            className="mt-4 rounded-lg border border-[var(--border)] px-3 py-1.5 min-h-[36px]"
-          >
+          <Button variant="secondary" size="sm" onClick={onClose} style={{ marginTop: '16px', minHeight: '44px' }}>
             Fechar
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -487,7 +484,7 @@ function ContributionPlanMonthlyReviewModal({
                     className="flex items-center justify-between rounded bg-[var(--surface)] px-2 py-1 text-[11px]"
                   >
                     <span>{tx.ticker || tx.category}</span>
-                    <span className="font-mono text-[var(--text-primary)]">R$ {tx.amount}</span>
+                    <span className="font-mono text-[var(--text-primary)]">{formatCurrency(tx.amount, tx.currency)}</span>
                   </div>
                 ))
               )}
@@ -511,7 +508,7 @@ function ContributionPlanMonthlyReviewModal({
                     className="flex items-center justify-between rounded bg-[var(--surface)] px-2 py-1 text-[11px]"
                   >
                     <span>{tx.ticker || tx.category}</span>
-                    <span className="font-mono text-[var(--text-primary)]">R$ {tx.amount}</span>
+                    <span className="font-mono text-[var(--text-primary)]">{formatCurrency(tx.amount, tx.currency)}</span>
                   </div>
                 ))
               )}
@@ -1026,8 +1023,9 @@ export function DecisionBriefSection({ portfolioId }: DecisionBriefSectionProps)
       <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>
-            {brief.dataQuality.sufficientCount} ativos com base suficiente ·{' '}
-            {brief.dataQuality.incompleteCount} com dados incompletos (de {brief.dataQuality.totalAssets})
+            {brief.dataQuality.totalAssets === 0
+              ? 'Nenhum ativo possui dados suficientes para análise neste momento.'
+              : `${brief.dataQuality.sufficientCount} ativos com base suficiente · ${brief.dataQuality.incompleteCount} com dados incompletos (de ${brief.dataQuality.totalAssets})`}
           </span>
           <span className="tabular-nums text-[var(--text-primary)]">
             Preços {brief.dataQuality.priceCoveragePercent}% · Fundamentos{' '}

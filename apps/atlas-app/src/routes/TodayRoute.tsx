@@ -271,7 +271,7 @@ export const TodayRoute: React.FC = () => {
             onOpenAlerts={() => setShowAlerts(true)}
           />
           <TodayQuickActions />
-          <TodayPortfolioHealth valuation={effectiveValuation} />
+          <TodayPortfolioHealth valuation={effectiveValuation} portfolioId={selectedPortfolioId} />
           <TodayContributionSummary
             portfolioId={selectedPortfolioId}
             onOpenAportes={() => handleTabChange('aportes')}
@@ -335,11 +335,27 @@ export const TodayRoute: React.FC = () => {
         </TabPanel>
 
         <TabPanel id="aportes" activeId={activeTab} forceMount={visitedTabs.aportes}>
+          <div style={{ marginBottom: '16px' }}>
+            <h2 style={{ margin: '0 0 4px 0', fontSize: '1.25rem', fontWeight: 700, color: colors.textPrimary }}>
+              Planejamento de aportes
+            </h2>
+            <p style={{ margin: 0, fontSize: '0.875rem', color: colors.textSecondary }}>
+              Acompanhe o que foi planejado, executado e o que ainda falta no mês.
+            </p>
+          </div>
           {/* APP-16S: Daily Portfolio Decision Brief (Top 3 Study Shortlist) */}
           <DecisionBriefSection portfolioId={selectedPortfolioId} />
         </TabPanel>
 
         <TabPanel id="historico" activeId={activeTab} forceMount={visitedTabs.historico}>
+          <div style={{ marginBottom: '16px' }}>
+            <h2 style={{ margin: '0 0 4px 0', fontSize: '1.25rem', fontWeight: 700, color: colors.textPrimary }}>
+              Histórico mensal
+            </h2>
+            <p style={{ margin: 0, fontSize: '0.875rem', color: colors.textSecondary }}>
+              Veja metas, planos e compras registradas nos últimos 12 meses.
+            </p>
+          </div>
           {/* APP-21H: compact table by default; cards toggle preserved */}
           <MonthlyProgressTimelineSection portfolioId={selectedPortfolioId} defaultView="table" />
 

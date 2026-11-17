@@ -282,7 +282,7 @@ export function HistoricalContributionInsightsSection({
                       </span>
                     </div>
                     <div className="flex justify-between border-t border-zinc-800/60 pt-1">
-                      <span>Compras totais no ledger:</span>
+                      <span>Compras totais registradas:</span>
                       <span className="font-medium text-[var(--text-primary)]">
                         {sym} {purchases}
                       </span>

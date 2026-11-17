@@ -1,9 +1,10 @@
 import { Fragment, useState } from 'react';
 import { useMonthlyPortfolioProgress } from '../useDecisionBrief';
-import type {
+import {
   PortfolioMonthlyProgressEntryDto,
 } from '../types';
-import { Button } from '../../../components/ui';
+import { Disclosure, SegmentedControl } from '../../../components/ui';
+import { formatCurrency, formatPercentage } from '@atlas/ui';
 
 interface MonthlyProgressTimelineSectionProps {
   portfolioId: string | null | undefined;
@@ -48,16 +49,13 @@ const STATUS_STYLES: Record<PortfolioMonthlyProgressEntryDto['monthStatus'], str
   MULTIPLE_PLANS: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30',
 };
 
-function formatCurrencySymbol(curr: string): string {
-  if (curr === 'BRL') return 'R$';
-  if (curr === 'USD') return 'US$';
-  if (curr === 'EUR') return '€';
-  return curr;
-}
-
-function formatMoney(currency: string, amount: string): string {
-  const sym = formatCurrencySymbol(currency);
-  return `${sym} ${amount}`;
+function formatMoney(currency: string, amount: string | null | undefined): string {
+  if (amount === null || amount === undefined || amount === '') return '—';
+  const grouped = formatCurrency(amount, 'BRL');
+  const numeric = grouped.replace(/^R\$ /, '');
+  if (numeric === '—') return numeric;
+  const sym = currency === 'BRL' ? 'R$' : currency === 'USD' ? 'US$' : currency === 'EUR' ? '€' : currency;
+  return `${sym} ${numeric}`;
 }
 
 export function MonthlyProgressTimelineSection({
@@ -97,6 +95,10 @@ export function MonthlyProgressTimelineSection({
 
   const { summary, months, currentPortfolioState, safeCopy } = timeline;
 
+  const sortedPositions = [...(currentPortfolioState?.currentPositions ?? [])].sort(
+    (a, b) => b.weightPercent - a.weightPercent,
+  );
+
   const toggleMonth = (comp: string) => {
     setExpandedMonths((prev) => ({ ...prev, [comp]: !prev[comp] }));
   };
@@ -116,20 +118,21 @@ export function MonthlyProgressTimelineSection({
             </span>
           </div>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Acompanhamento histórico comprovável de metas, planos de aporte e compras registradas no ledger.
+            Acompanhamento histórico comprovável de metas, planos de aporte e compras registradas.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setViewMode(viewMode === 'cards' ? 'table' : 'cards')}
-            data-testid="toggle-view-mode-btn"
-            style={{ minHeight: '44px' }}
-          >
-            {viewMode === 'cards' ? 'Ver como tabela' : 'Ver como cards'}
-          </Button>
+          <SegmentedControl
+            ariaLabel="Modo de visualização do histórico"
+            testId="history-view-toggle"
+            activeId={viewMode}
+            onChange={(id) => setViewMode(id as 'cards' | 'table')}
+            options={[
+              { id: 'cards', label: 'Cards', testId: 'history-view-cards-btn' },
+              { id: 'table', label: 'Tabela', testId: 'toggle-view-mode-btn' },
+            ]}
+          />
         </div>
       </div>
 
@@ -150,7 +153,7 @@ export function MonthlyProgressTimelineSection({
             </div>
           ) : (
             <div className="mt-1 text-sm font-bold text-[var(--text-primary)]">
-              {`${summary.monetaryCurrency ? formatCurrencySymbol(summary.monetaryCurrency) : 'R$'} ${summary.totalGoalAmount ?? '—'}`}
+              {formatMoney(summary.monetaryCurrency ?? 'BRL', summary.totalGoalAmount ?? '')}
             </div>
           )}
           <div className="text-[10px] text-[var(--text-secondary)]">
@@ -170,7 +173,7 @@ export function MonthlyProgressTimelineSection({
             </div>
           ) : (
             <div className="mt-1 text-sm font-bold text-[var(--text-primary)]">
-              {`${summary.monetaryCurrency ? formatCurrencySymbol(summary.monetaryCurrency) : 'R$'} ${summary.totalPlannedAmount ?? '—'}`}
+              {formatMoney(summary.monetaryCurrency ?? 'BRL', summary.totalPlannedAmount ?? '')}
             </div>
           )}
           <div className="text-[10px] text-[var(--text-secondary)]">
@@ -190,7 +193,7 @@ export function MonthlyProgressTimelineSection({
             </div>
           ) : (
             <div className="mt-1 text-sm font-bold text-emerald-400">
-              {`${summary.monetaryCurrency ? formatCurrencySymbol(summary.monetaryCurrency) : 'R$'} ${summary.totalConfirmedAmount ?? '—'}`}
+              {formatMoney(summary.monetaryCurrency ?? 'BRL', summary.totalConfirmedAmount ?? '')}
             </div>
           )}
           <div className="text-[10px] text-[var(--text-secondary)]">
@@ -210,11 +213,11 @@ export function MonthlyProgressTimelineSection({
             </div>
           ) : (
             <div className="mt-1 text-sm font-bold text-[var(--accent)]">
-              {`${summary.monetaryCurrency ? formatCurrencySymbol(summary.monetaryCurrency) : 'R$'} ${summary.totalPurchaseActivityAmount ?? '—'}`}
+              {formatMoney(summary.monetaryCurrency ?? 'BRL', summary.totalPurchaseActivityAmount ?? '')}
             </div>
           )}
           <div className="text-[10px] text-[var(--text-secondary)]">
-            operações BUY no ledger
+            operações BUY registradas · em {months.filter((m) => m.purchaseTransactionCount > 0).length} de {months.length} meses
           </div>
         </div>
       </div>
@@ -227,54 +230,73 @@ export function MonthlyProgressTimelineSection({
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-500/20 pb-2">
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-sky-300">Situação atual da carteira</span>
-              <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] text-sky-300">
-                Estado presente (não retroativo)
+              <span className="text-sm font-bold text-sky-200">Carteira atual</span>
+              <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
+                Estado atual
               </span>
             </div>
             {currentPortfolioState.totalEquity && (
-              <div className="font-bold text-sky-200">
-                Patrimônio atual: R$ {currentPortfolioState.totalEquity}
+              <div className="text-xl font-bold tabular-nums text-sky-100">
+                {formatCurrency(currentPortfolioState.totalEquity, 'BRL')}
               </div>
             )}
           </div>
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)]">
-            <span>
-              Posições com cotação: {currentPortfolioState.valuedPositions} de {currentPortfolioState.totalPositions}
-            </span>
-            <span className="mx-1">•</span>
-            <span>
-              Qualidade: {currentPortfolioState.valuationQuality === 'FULL_PORTFOLIO' ? 'Completa' : 'Apenas posições valorizadas'}
-            </span>
-          </div>
-          {currentPortfolioState.currentPositions.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {currentPortfolioState.currentPositions.map((pos) => (
-                <span
-                  key={pos.assetId}
-                  className="rounded-lg border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1 text-[11px]"
-                >
-                  <strong className="text-[var(--text-primary)]">{pos.ticker}:</strong>{' '}
-                  <span className="text-[var(--text-secondary)]">{pos.weightPercent}%</span>
-                </span>
-              ))}
+          <p className="mt-1.5 text-[11px] text-[var(--text-secondary)]">
+            {currentPortfolioState.totalPositions} posições · Não representa a composição histórica.
+          </p>
+          {sortedPositions.length > 0 && (
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-[11px]">
+                <thead>
+                  <tr className="border-b border-sky-500/20 text-[var(--text-secondary)]">
+                    <th className="pb-1.5 font-semibold">Ativo</th>
+                    <th className="pb-1.5 text-right font-semibold">Peso</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-sky-500/10">
+                  {sortedPositions.slice(0, 8).map((pos) => (
+                    <tr key={pos.assetId} data-testid={`current-position-row-${pos.ticker}`}>
+                      <td className="py-1.5 font-semibold text-[var(--text-primary)]">{pos.ticker}</td>
+                      <td className="py-1.5 text-right tabular-nums text-[var(--text-secondary)]">
+                        {formatPercentage(String(pos.weightPercent), { decimalPlaces: 1 })}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {sortedPositions.length > 8 && (
+                <div className="mt-2">
+                  <Disclosure title={`Ver todas as ${sortedPositions.length} posições`} testId="current-positions-all">
+                    <table className="w-full text-left text-[11px]">
+                      <tbody className="divide-y divide-sky-500/10">
+                        {sortedPositions.slice(8).map((pos) => (
+                          <tr key={pos.assetId} data-testid={`current-position-row-${pos.ticker}`}>
+                            <td className="py-1.5 font-semibold text-[var(--text-primary)]">{pos.ticker}</td>
+                            <td className="py-1.5 text-right tabular-nums text-[var(--text-secondary)]">
+                              {formatPercentage(String(pos.weightPercent), { decimalPlaces: 1 })}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </Disclosure>
+                </div>
+              )}
             </div>
           )}
         </div>
       )}
 
       {/* Safety & Honesty Warnings */}
-      <div
-        data-testid="history-disclaimer-card"
-        className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3.5 text-xs text-amber-300"
-      >
-        <div className="font-semibold text-amber-200">Integridade dos dados históricos</div>
-        <ul className="mt-1.5 list-inside list-disc space-y-1 text-[11px] text-amber-300/90">
-          <li>{safeCopy.historicalValuationNote}</li>
-          <li>{safeCopy.historicalTargetNote}</li>
-          <li>{safeCopy.cashSourceNote}</li>
-          {safeCopy.multiCurrencyNote && <li>{safeCopy.multiCurrencyNote}</li>}
-        </ul>
+      <div className="mt-4" data-testid="history-disclaimer-card">
+        <Disclosure title="Sobre o histórico" badge="Integridade" testId="history-integrity">
+          <ul className="list-inside list-disc space-y-1 text-[11px] text-[var(--text-secondary)]">
+            <li>{safeCopy.historicalValuationNote}</li>
+            <li>{safeCopy.historicalTargetNote}</li>
+            <li>{safeCopy.cashSourceNote}</li>
+            {safeCopy.multiCurrencyNote && <li>{safeCopy.multiCurrencyNote}</li>}
+          </ul>
+        </Disclosure>
       </div>
 
       {/* View Mode: Cards */}
@@ -341,7 +363,7 @@ export function MonthlyProgressTimelineSection({
                     ) : (
                       <div className="mt-0.5 font-semibold text-[var(--text-primary)]">
                         {m.totalPlannedCents && m.totalPlannedCents > 0
-                          ? `${formatCurrencySymbol(m.monetaryCurrency ?? 'BRL')} ${m.totalPlannedAmount}`
+                          ? formatMoney(m.monetaryCurrency ?? 'BRL', m.totalPlannedAmount ?? '')
                           : '—'}
                       </div>
                     )}
@@ -359,7 +381,7 @@ export function MonthlyProgressTimelineSection({
                       </div>
                     ) : (
                       <div className="mt-0.5 font-semibold text-emerald-400">
-                        {`${formatCurrencySymbol(m.monetaryCurrency ?? 'BRL')} ${m.totalConfirmedAmount ?? '0.00'}`}
+                        {formatMoney(m.monetaryCurrency ?? 'BRL', m.totalConfirmedAmount ?? '0.00')}
                       </div>
                     )}
                     {m.monetaryAggregateMode === 'MULTI_CURRENCY' && m.candidateByCurrency && Object.keys(m.candidateByCurrency).length > 0 ? (
@@ -374,7 +396,7 @@ export function MonthlyProgressTimelineSection({
                     ) : (
                       m.totalCandidateCents !== null && m.totalCandidateCents > 0 && (
                         <div className="text-[9px] text-amber-400" data-testid={`month-candidates-${m.competence}`}>
-                          {`Possíveis correspondências: ${formatCurrencySymbol(m.monetaryCurrency ?? 'BRL')} ${m.totalCandidateAmount}`}
+                          {`Possíveis correspondências: ${formatMoney(m.monetaryCurrency ?? 'BRL', m.totalCandidateAmount)}`}
                         </div>
                       )
                     )}
@@ -392,7 +414,7 @@ export function MonthlyProgressTimelineSection({
                       </div>
                     ) : (
                       <div className="mt-0.5 font-semibold text-[var(--accent)]">
-                        {`${formatCurrencySymbol(m.monetaryCurrency ?? 'BRL')} ${m.purchaseActivityAmount ?? '0.00'}`}
+                        {formatMoney(m.monetaryCurrency ?? 'BRL', m.purchaseActivityAmount ?? '0.00')}
                       </div>
                     )}
                     <div className="text-[9px] text-[var(--text-secondary)]">
@@ -465,7 +487,7 @@ export function MonthlyProgressTimelineSection({
                 <th className="pb-2 font-semibold">Meta</th>
                 <th className="pb-2 font-semibold">Planejado</th>
                 <th className="pb-2 font-semibold">Confirmado</th>
-                <th className="pb-2 font-semibold">Compras no Ledger</th>
+                <th className="pb-2 font-semibold">Compras registradas</th>
                 <th className="pb-2 font-semibold">Planos</th>
                 <th className="pb-2 font-semibold">Situação</th>
               </tr>
@@ -507,7 +529,7 @@ export function MonthlyProgressTimelineSection({
                           .map((i) => formatMoney(i.currency, i.amount))
                           .join(' / ')
                       : m.totalPlannedCents && m.totalPlannedCents > 0
-                      ? `${formatCurrencySymbol(m.monetaryCurrency ?? 'BRL')} ${m.totalPlannedAmount}`
+                      ? formatMoney(m.monetaryCurrency ?? 'BRL', m.totalPlannedAmount ?? '')
                       : '—'}
                   </td>
                   <td className="py-2.5 font-semibold text-emerald-400">
@@ -515,14 +537,14 @@ export function MonthlyProgressTimelineSection({
                       ? Object.values(m.confirmedByCurrency)
                           .map((i) => formatMoney(i.currency, i.amount))
                           .join(' / ')
-                      : `${formatCurrencySymbol(m.monetaryCurrency ?? 'BRL')} ${m.totalConfirmedAmount ?? '0.00'}`}
+                      : formatMoney(m.monetaryCurrency ?? 'BRL', m.totalConfirmedAmount ?? '0.00')}
                   </td>
                   <td className="py-2.5 text-[var(--text-primary)]">
                     {m.monetaryAggregateMode === 'MULTI_CURRENCY' && m.purchaseActivityByCurrency
                       ? Object.values(m.purchaseActivityByCurrency)
                           .map((i) => formatMoney(i.currency, i.amount))
                           .join(' / ')
-                      : `${formatCurrencySymbol(m.monetaryCurrency ?? 'BRL')} ${m.purchaseActivityAmount ?? '0.00'}`}{' '}
+                      : formatMoney(m.monetaryCurrency ?? 'BRL', m.purchaseActivityAmount ?? '0.00')}{' '}
                     ({m.purchaseTransactionCount})
                   </td>
                   <td className="py-2.5 text-[var(--text-secondary)]">
@@ -543,7 +565,7 @@ export function MonthlyProgressTimelineSection({
                     <td colSpan={7} className="pb-3">
                       <div data-testid={`month-plans-${m.competence}`} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
                         <div className="mb-2 text-[11px] font-semibold text-[var(--text-primary)]">
-                          Planos da competência ({m.plans.length})
+                          Planos de {formatCompetence(m.competence)} ({m.plans.length})
                         </div>
                         {m.plans.length === 0 ? (
                           <div className="text-[11px] text-[var(--text-secondary)]">
