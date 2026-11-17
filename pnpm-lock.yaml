@@ -758,6 +758,10 @@ importers:
         version: link:../config
 
   packages/ui:
+    dependencies:
+      '@atlas/domain':
+        specifier: workspace:*
+        version: link:../domain
     devDependencies:
       '@atlas/config':
         specifier: workspace:*

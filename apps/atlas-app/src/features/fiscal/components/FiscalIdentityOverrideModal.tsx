@@ -7,12 +7,14 @@ import {
   useRevokeAssetFiscalOverride,
 } from '../hooks';
 
+export type SupportedFiscalOverrideRole = 'ISSUER' | 'FUND' | 'FUND_ADMINISTRATOR' | 'PAYING_SOURCE';
+
 export interface FiscalIdentityOverrideModalProps {
   isOpen: boolean;
   onClose: () => void;
   assetId: string;
   ticker: string;
-  defaultRole?: 'ISSUER' | 'PAYING_SOURCE' | 'ADMINISTRATOR';
+  defaultRole?: SupportedFiscalOverrideRole;
   initialTaxId?: string | null;
   initialLegalName?: string | null;
   onSuccess?: () => void;
@@ -28,7 +30,7 @@ export const FiscalIdentityOverrideModal: React.FC<FiscalIdentityOverrideModalPr
   initialLegalName,
   onSuccess,
 }) => {
-  const [role, setRole] = useState<'ISSUER' | 'PAYING_SOURCE' | 'ADMINISTRATOR'>(defaultRole);
+  const [role, setRole] = useState<SupportedFiscalOverrideRole>(defaultRole);
   const [taxId, setTaxId] = useState<string>('');
   const [legalName, setLegalName] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
@@ -187,9 +189,10 @@ export const FiscalIdentityOverrideModal: React.FC<FiscalIdentityOverrideModalPr
                 fontSize: '0.875rem',
               }}
             >
-              <option value="ISSUER">Emissor / Empresa / Fundo (ISSUER)</option>
+              <option value="ISSUER">Emissor / Empresa (ISSUER)</option>
+              <option value="FUND">Fundo Imobiliário / Fundo (FUND)</option>
+              <option value="FUND_ADMINISTRATOR">Administradora Fiduciária (FUND_ADMINISTRATOR)</option>
               <option value="PAYING_SOURCE">Fonte Pagadora (PAYING_SOURCE)</option>
-              <option value="ADMINISTRATOR">Administradora (ADMINISTRATOR)</option>
             </select>
           </div>
 

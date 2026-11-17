@@ -11,6 +11,8 @@
  *    Number(value), parseFloat(value), +value for calculating amounts.
  */
 
+import { isValidCnpj as domainIsValidCnpj } from '@atlas/domain';
+
 export interface FormatCurrencyOptions {
   currencyCode?: string;
   decimalPlaces?: number;
@@ -298,32 +300,11 @@ export function formatQuantity(
 
 /**
  * Validates a CNPJ string according to official Receita Federal Modulo 11 check digits.
- * Re-exported from @atlas/ui formatters so frontend applications share the identical validation rule.
+ * Wraps canonical validator from @atlas/domain with null/undefined safety for presentation components.
  */
 export function isValidCnpj(input: string | null | undefined): boolean {
   if (!input) return false;
-  const clean = input.replace(/\D/g, '');
-  if (clean.length !== 14) return false;
-  if (/^(\d)\1{13}$/.test(clean)) return false;
-
-  const calcDigit = (sliceLen: number, initialWeight: number): number => {
-    let sum = 0;
-    let weight = initialWeight;
-    for (let i = 0; i < sliceLen; i++) {
-      sum += Number(clean[i]) * weight;
-      weight = weight === 2 ? 9 : weight - 1;
-    }
-    const remainder = sum % 11;
-    return remainder < 2 ? 0 : 11 - remainder;
-  };
-
-  const d1 = calcDigit(12, 5);
-  if (Number(clean[12]) !== d1) return false;
-
-  const d2 = calcDigit(13, 6);
-  if (Number(clean[13]) !== d2) return false;
-
-  return true;
+  return domainIsValidCnpj(input);
 }
 
 /**
