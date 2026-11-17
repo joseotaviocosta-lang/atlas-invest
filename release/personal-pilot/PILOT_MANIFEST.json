@@ -5,7 +5,7 @@
   "status": "PERSONAL_PILOT_BUILD",
   "releaseDate": "2026-11-17",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "391ff2c27636a9766aef0f23c35e6a29125a0977",
+  "sourceCommit": "068fcfa78f3b82dccc05ae61192f36f6eaac58d2",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 51,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44116227,
-      "sha256": "9E1AA91D7DEA908D00949F63860748EEFF7B993AB62337061BB3AF11F74B128B",
-      "buildId": "0.4.0+391ff2c27636",
-      "notes": "APP-22D Today information-architecture rework (tabs, hero cards, compact history table, standardized actions)"
+      "sizeBytes": 44127157,
+      "sha256": "2E0A405EA5BED3C17137820D36963F7D31076821C7EF39E83AA13512943F6318",
+      "buildId": "0.4.0+068fcfa78f3b",
+      "notes": "APP-22D-R1 Today visual polish (microcopy, density, hero cards, Carteira atual, compact tables, segmented control, grouped pt-BR currency)"
     }
   ],
   "stableArtifact": {
