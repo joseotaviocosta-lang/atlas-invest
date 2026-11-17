@@ -3,8 +3,20 @@
 > Uso pessoal real. Registrar apenas observações reais, sem inventar.
 > Formato: | ID | Area | Action | Expected | Observed | Severity | Status |
 
+## Status (APP-22C)
+
+- `ATLAS_SCOPE_VALIDATION = PASS`
+- `PERSONAL_PILOT_INSTALL = PASS`
+- `PERSONAL_PILOT_FIRST_BOOT = PASS`
+- `PERSONAL_USE = ACTIVE`
+- `PRODUCT_SCOPE_CONTAMINATION = NONE`
+- `PRE_EXISTING_TEST_DEBT = OPEN` (inventário em `docs/APP_22B_ATLAS_REVALIDATION_AND_PERSONAL_PILOT.md`, seção L; separado dos findings de uso)
+
+## Sessões de observação
+
 | ID | Area | Action | Expected | Observed | Severity | Status |
 |---|---|---|---|---|---|---|
+| PILOT-000 | Runtime | Relançamento após restart do servidor | App inicia e `/ready` ok 51/51 | Processo novo ativo, `/ready` ok, migrations 51/51 up_to_date (3º boot consistente: drill, install, pós-restart) | — | OBSERVED |
 | — | — | — | — | — | — | NO_ENTRIES_YET |
 
 ## Primeiro uso recomendado
