@@ -101,8 +101,8 @@ describe('Phase 5R-D: income intelligence boundaries', () => {
     const migrations = fs
       .readdirSync(path.join(rootDir, 'packages/database/prisma/migrations'))
       .filter((entry) => /^\d/.test(entry));
-    expect(migrations).toHaveLength(48);
-    expect(migrations[migrations.length - 1]).toContain('add_transaction_rectifications');
+    expect(migrations).toHaveLength(51);
+    expect(migrations[migrations.length - 1]).toContain('add_asset_fiscal_profiles');
   });
 
   it('no yield, forecast, score or advice language in the stack', () => {

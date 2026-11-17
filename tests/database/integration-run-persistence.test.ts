@@ -256,8 +256,11 @@ describe('Phase 5P-PRE: integration run persistence', () => {
     const second = await runs.listByPortfolio(PORTFOLIO, { limit: 2, cursor: first.rows[1]!.id });
     expect(second.rows.map((row) => row.fileName)).toEqual(['f0.csv']);
     expect(second.hasMore).toBe(false);
+    const genuineFirstId = ids[0]!;
+    const forgedCursor =
+      (genuineFirstId[0] === 'f' ? 'e' : 'f') + genuineFirstId.slice(1);
     await expect(
-      runs.listByPortfolio(PORTFOLIO, { limit: 2, cursor: ids[0]!.replace(/0/g, 'f') }),
+      runs.listByPortfolio(PORTFOLIO, { limit: 2, cursor: forgedCursor }),
     ).rejects.toThrow();
     expect(await runs.countByPortfolio(PORTFOLIO)).toBe(3);
   });

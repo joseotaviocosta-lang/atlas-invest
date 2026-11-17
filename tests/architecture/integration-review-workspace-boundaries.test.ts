@@ -59,8 +59,8 @@ describe('Phase 5S-B: reconciliation workspace boundaries', () => {
     const migrations = fs
       .readdirSync(path.join(rootDir, 'packages/database/prisma/migrations'))
       .filter((entry) => /^\d/.test(entry));
-    expect(migrations).toHaveLength(48);
-    expect(migrations[migrations.length - 1]).toContain('add_transaction_rectifications');
+    expect(migrations).toHaveLength(51);
+    expect(migrations[migrations.length - 1]).toContain('add_asset_fiscal_profiles');
     const schema = readSource('packages/database/prisma/schema.prisma');
     expect(schema).toContain('model ReconciliationDecisionRecord');
     expect(schema).not.toMatch(/model ReviewDecision|model ReviewAction/i);

@@ -19,7 +19,8 @@ describe('HealthController', () => {
 
   it('should return ok when database check succeeds', async () => {
     const mockPrisma = {
-      $queryRawUnsafe: async () => [{ '?column?': 1 }],
+      $queryRawUnsafe: async (sql: string) =>
+        String(sql).includes('COUNT(*)') ? [{ count: 51 }] : [{ '?column?': 1 }],
     } as unknown as AtlasPrismaClient;
     const controller = new HealthController(mockPrisma);
     const mockRes = { status: () => mockRes } as unknown as Response;

@@ -18,7 +18,7 @@ describe('Foundation: Packages Import & Version Contracts', () => {
   it('should import and verify versions across all 13 shared packages', () => {
     expect(CONFIG_VERSION).toBe('0.1.0');
     expect(DOMAIN_VERSION).toBe('0.1.0');
-    expect(DATABASE_VERSION).toBe('0.1.0');
+    expect(DATABASE_VERSION).toBe('0.2.0');
     expect(PORTFOLIO_ENGINE_VERSION).toBe('1.0.0-rc.1');
     expect(PERFORMANCE_ENGINE_VERSION).toBe('0.2.0');
     expect(RISK_ENGINE_VERSION).toBe('0.6.0');
@@ -28,7 +28,7 @@ describe('Foundation: Packages Import & Version Contracts', () => {
     expect(AI_ENGINE_VERSION).toBe('0.1.0');
     expect(VALIDATION_VERSION).toBe('0.1.0');
     expect(UI_VERSION).toBe('0.2.0');
-    expect(LOGGER_VERSION).toBe('0.1.0');
+    expect(LOGGER_VERSION).toBe('0.2.0');
     expect(TESTING_VERSION).toBe('0.1.0');
   });
 

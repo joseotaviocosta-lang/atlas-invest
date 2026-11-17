@@ -18,6 +18,8 @@ import {
   IPortfolioRepository,
   IAccountRepository,
   IAssetRepository,
+  ITransactionRectificationRepository,
+  TransactionRectificationRow,
 } from '@atlas/database';
 import {
   replayPortfolio,
@@ -113,11 +115,60 @@ class MockAssetRepository implements Partial<IAssetRepository> {
   }
 }
 
+class MockRectificationRepository implements Partial<ITransactionRectificationRepository> {
+  private links: TransactionRectificationRow[] = [];
+
+  constructor(private readonly txRepo: MockTransactionRepository) {}
+
+  async findByOriginalTransactionId(
+    originalTransactionId: string,
+    portfolioId: string,
+  ): Promise<TransactionRectificationRow | null> {
+    return (
+      this.links.find(
+        (l) => l.originalTransactionId === originalTransactionId && l.portfolioId === portfolioId,
+      ) ?? null
+    );
+  }
+
+  async resolveEffectiveTransactionId(
+    originalTransactionId: string,
+    portfolioId: string,
+  ): Promise<string> {
+    const link = await this.findByOriginalTransactionId(originalTransactionId, portfolioId);
+    return link?.replacementTransactionId ?? originalTransactionId;
+  }
+
+  async createWithTransactions(input: {
+    transactions: Transaction[];
+    link: {
+      portfolioId: string;
+      originalTransactionId: string;
+      compensatingTransactionId: string;
+      replacementTransactionId: string | null;
+      mode: 'RECTIFY' | 'CANCEL';
+      reason: string;
+      decidedByPrincipal: string;
+      decidedAt: Date;
+    };
+  }): Promise<{ transactions: Transaction[]; record: TransactionRectificationRow }> {
+    this.txRepo.transactions.push(...input.transactions);
+    const record: TransactionRectificationRow = {
+      id: `rect-${input.link.originalTransactionId}`,
+      createdAt: new Date(),
+      ...input.link,
+    };
+    this.links.push(record);
+    return { transactions: input.transactions, record };
+  }
+}
+
 describe('Phase 5B-R1.2: Canonical Append-Only Rectification Replay Proof', () => {
   let txRepo: MockTransactionRepository;
   let portfolioRepo: MockPortfolioRepository;
   let accountRepo: MockAccountRepository;
   let assetRepo: MockAssetRepository;
+  let rectificationsRepo: MockRectificationRepository;
   let useCase: RectifyPortfolioTransactionUseCase;
 
   beforeEach(() => {
@@ -125,8 +176,10 @@ describe('Phase 5B-R1.2: Canonical Append-Only Rectification Replay Proof', () =
     portfolioRepo = new MockPortfolioRepository();
     accountRepo = new MockAccountRepository();
     assetRepo = new MockAssetRepository();
+    rectificationsRepo = new MockRectificationRepository(txRepo);
     useCase = new RectifyPortfolioTransactionUseCase(
       txRepo as unknown as ITransactionRepository,
+      rectificationsRepo as unknown as ITransactionRectificationRepository,
       portfolioRepo as unknown as IPortfolioRepository,
       accountRepo as unknown as IAccountRepository,
       assetRepo as unknown as IAssetRepository,
