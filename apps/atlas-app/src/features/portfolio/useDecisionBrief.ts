@@ -50,7 +50,11 @@ export function useDecisionBrief(portfolioId: string | null | undefined, contrib
         decisionBriefQueryKey(portfolioId, contributionAmount),
         res.data,
       );
-      await queryClient.invalidateQueries({ queryKey: ['portfolios', portfolioId, 'opportunity-radar'] });
+      // APP-22E: invalidate the REAL radar/news keys. The previous key
+      // ['portfolios', portfolioId, 'opportunity-radar'] matched no query
+      // (radar uses ['opportunity-radar', ...]), so refresh never propagated.
+      await queryClient.invalidateQueries({ queryKey: ['opportunity-radar', portfolioId] });
+      await queryClient.invalidateQueries({ queryKey: ['portfolio-news', portfolioId] });
     } finally {
       setIsRefreshing(false);
     }

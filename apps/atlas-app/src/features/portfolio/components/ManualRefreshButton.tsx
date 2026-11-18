@@ -63,7 +63,11 @@ export const ManualRefreshButton: React.FC<{ variant?: 'primary' | 'secondary' |
         disabled={!selectedPortfolioId || updateMutation.isPending || !isOnline}
         onClick={handleRefresh}
         style={{ minHeight: '44px' }}
-        title={!isOnline ? 'Atualização indisponível offline' : 'Atualizar cotações de mercado agora'}
+        title={
+          !isOnline
+            ? 'Atualização indisponível offline'
+            : 'Importa as cotações mais recentes do mercado. Depois, use Atualizar análise no Radar para recalcular o ranking.'
+        }
         data-testid="manual-refresh-button"
       >
         <span style={{ marginRight: '4px' }} aria-hidden="true">🔄</span>

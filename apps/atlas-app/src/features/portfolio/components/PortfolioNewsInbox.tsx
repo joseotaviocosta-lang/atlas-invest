@@ -6,6 +6,8 @@ import {
   usePortfolioNews,
   useRefreshPortfolioNews,
 } from '../usePortfolioNews';
+import { useOpenExternalLink } from '../../../lib/useOpenExternalLink';
+import { usePortfolioValuation } from '../hooks';
 import { formatUpdateReasonsSummary } from '../newsStateUtils';
 import type { PortfolioNewsEventDto } from '../types';
 
@@ -44,20 +46,33 @@ function formatRelativeTime(isoString: string): string {
   }
 }
 
-function handleOpenLink(url?: string) {
-  if (!url) return;
-  try {
-    window.open(url, '_blank', 'noopener,noreferrer');
-  } catch {
-    // fallback
-  }
-}
-
 export const PortfolioNewsInbox: React.FC<PortfolioNewsInboxProps> = ({ portfolioId }) => {
   const { data: newsRes, isLoading, isError } = usePortfolioNews(portfolioId);
   const refreshNews = useRefreshPortfolioNews(portfolioId);
   const markSeen = useMarkPortfolioNewsSeen(portfolioId);
   const [activeFilter, setActiveFilter] = useState<FilterOption>('ALL');
+  // APP-22E PILOT-002: centralized safe external opener (never silent).
+  const { open: openExternal, copyFailedLink, status: linkStatus } = useOpenExternalLink();
+  // APP-22E §49: classify Ações/FIIs from canonical valuation assetTypes
+  // (ticker suffix `11` is only a fallback heuristic, never the authority).
+  const { data: valuationRes } = usePortfolioValuation(portfolioId ?? null);
+  const tickerTypeMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const pos of valuationRes?.data?.positions ?? []) {
+      if (pos.ticker && pos.assetType) {
+        map.set(pos.ticker.trim().toUpperCase(), pos.assetType.trim().toUpperCase());
+      }
+    }
+    return map;
+  }, [valuationRes?.data?.positions]);
+
+  const resolveIsFii = (assets: string[]): boolean =>
+    assets.some((asset) => {
+      const normalized = asset.trim().toUpperCase();
+      const known = tickerTypeMap.get(normalized);
+      if (known) return known === 'FII' || known === 'REAL_ESTATE_FUND';
+      return normalized.endsWith('11') || normalized.endsWith('11B');
+    });
 
   const inbox = newsRes?.data;
   const events = useMemo(() => inbox?.events || [], [inbox?.events]);
@@ -83,6 +98,13 @@ export const PortfolioNewsInbox: React.FC<PortfolioNewsInboxProps> = ({ portfoli
     }
   };
 
+  // APP-22E PILOT-002: mark seen, then open safely with inline failure feedback.
+  const handleOpenEventLink = (ev: PortfolioNewsEventDto, url?: string) => {
+    if (!url) return;
+    handleMarkEventSeen(ev);
+    void openExternal(url);
+  };
+
   const filteredEvents = useMemo(() => {
     return events.filter((ev: PortfolioNewsEventDto) => {
       if (activeFilter === 'NEW') {
@@ -104,14 +126,14 @@ export const PortfolioNewsInbox: React.FC<PortfolioNewsInboxProps> = ({ portfoli
         return ev.freshness === 'BREAKING' || ev.freshness === 'VERY_RECENT' || ev.freshness === 'RECENT';
       }
       if (activeFilter === 'STOCKS') {
-        return ev.assets.some((a) => !a.endsWith('11') && !a.endsWith('11B'));
+        return !resolveIsFii(ev.assets);
       }
       if (activeFilter === 'FIIS') {
-        return ev.assets.some((a) => a.endsWith('11') || a.endsWith('11B'));
+        return resolveIsFii(ev.assets);
       }
       return true;
     });
-  }, [events, activeFilter]);
+  }, [events, activeFilter, tickerTypeMap]);
 
   const providerLabel = useMemo(() => {
     if (!metrics) return 'Carregando provedor...';
@@ -350,14 +372,14 @@ export const PortfolioNewsInbox: React.FC<PortfolioNewsInboxProps> = ({ portfoli
                 <div
                   key={ev.id}
                   style={{
-                    padding: '14px 16px',
+                    padding: '10px 12px',
                     borderRadius: `${borderRadius.md}px`,
                     backgroundColor: colors.surfaceElevated,
                     border: `1px solid ${colors.border}`,
                     borderLeft: `4px solid ${borderLeftColor}`,
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '8px',
+                    gap: '6px',
                     transition: 'transform 0.1s ease',
                   }}
                 >
@@ -519,10 +541,7 @@ export const PortfolioNewsInbox: React.FC<PortfolioNewsInboxProps> = ({ portfoli
                   {/* Headline & Link */}
                   <div>
                     <h4
-                      onClick={() => {
-                        handleMarkEventSeen(ev);
-                        handleOpenLink(ev.sources[0]?.url);
-                      }}
+                      onClick={() => handleOpenEventLink(ev, ev.sources[0]?.url)}
                       style={{
                         margin: 0,
                         fontSize: '0.9375rem',
@@ -597,10 +616,7 @@ export const PortfolioNewsInbox: React.FC<PortfolioNewsInboxProps> = ({ portfoli
                             <button
                               key={idx}
                               type="button"
-                              onClick={() => {
-                                handleMarkEventSeen(ev);
-                                handleOpenLink(s.url);
-                              }}
+                              onClick={() => handleOpenEventLink(ev, s.url)}
                               disabled={!s.url}
                               style={{
                                 padding: '2px 8px',
@@ -638,6 +654,45 @@ export const PortfolioNewsInbox: React.FC<PortfolioNewsInboxProps> = ({ portfoli
                       </button>
                     )}
                   </div>
+
+                  {ev.sources.some((s) => linkStatus.failedUrl === s.url) && linkStatus.errorMessage && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        flexWrap: 'wrap',
+                        padding: '6px 10px',
+                        borderRadius: `${borderRadius.sm}px`,
+                        backgroundColor: `${colors.warning}15`,
+                        border: `1px solid ${colors.warning}`,
+                        fontSize: '0.75rem',
+                        color: colors.textPrimary,
+                        marginTop: '4px',
+                      }}
+                      role="alert"
+                    >
+                      <span>{linkStatus.errorMessage}</span>
+                      <button
+                        type="button"
+                        onClick={() => void copyFailedLink()}
+                        style={{
+                          background: 'none',
+                          border: `1px solid ${colors.border}`,
+                          borderRadius: `${borderRadius.sm}px`,
+                          color: colors.accent,
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          padding: '2px 8px',
+                          minHeight: '32px',
+                        }}
+                      >
+                        {linkStatus.justCopied ? 'Link copiado ✓' : 'Copiar link'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}

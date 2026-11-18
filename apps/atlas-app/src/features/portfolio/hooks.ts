@@ -111,6 +111,16 @@ export function usePortfolioHistory(portfolioId: string | null, limit = 50) {
 /**
  * Mutation for manual market data update trigger.
  * Invalidates valuation and allocation queries upon completion.
+ *
+ * APP-22E §55-§56 (button responsibilities):
+ * - "Atualizar Cotações" (this mutation) ingests fresh quotes into the
+ *   persisted EOD store. It does NOT recompute the radar by itself.
+ * - "Atualizar análise" (POST opportunity-radar/refresh) recomputes the
+ *   ranking from the latest ingested quotes.
+ * To keep the two coherent, a successful ingestion also busts the
+ * server-side radar cache via POST refresh and invalidates radar/news/
+ * decision-brief queries. Failures here are best-effort and never fail
+ * the ingestion receipt.
  */
 export function useUpdateMarketData(portfolioId: string | null) {
   const queryClient = useQueryClient();
@@ -120,12 +130,29 @@ export function useUpdateMarketData(portfolioId: string | null) {
       if (!portfolioId) throw new Error('Nenhuma carteira selecionada.');
       return portfolioApi.updateMarketData(portfolioId);
     },
-    onSuccess: () => {
-      if (portfolioId) {
-        queryClient.invalidateQueries({ queryKey: portfolioKeys.valuation(portfolioId) });
-        queryClient.invalidateQueries({ queryKey: portfolioKeys.allocation(portfolioId) });
-        queryClient.invalidateQueries({ queryKey: marketKeys.quotes(portfolioId) });
-      }
+    onSuccess: (receipt) => {
+      if (!portfolioId) return;
+      queryClient.invalidateQueries({ queryKey: portfolioKeys.valuation(portfolioId) });
+      queryClient.invalidateQueries({ queryKey: portfolioKeys.allocation(portfolioId) });
+      queryClient.invalidateQueries({ queryKey: marketKeys.quotes(portfolioId) });
+      if (receipt.status === 'FAILED') return;
+      // Bust server-side radar cache + refresh dependent read models.
+      void (async () => {
+        try {
+          const refreshed = await portfolioApi.refreshOpportunityRadar(portfolioId);
+          queryClient.setQueryData(['opportunity-radar', portfolioId], refreshed);
+        } catch {
+          queryClient.invalidateQueries({ queryKey: ['opportunity-radar', portfolioId] });
+        }
+        try {
+          const refreshedNoCalendar = await portfolioApi.refreshOpportunityRadar(portfolioId, 'NO_CALENDAR');
+          queryClient.setQueryData(['opportunity-radar', portfolioId, 'NO_CALENDAR'], refreshedNoCalendar);
+        } catch {
+          queryClient.invalidateQueries({ queryKey: ['opportunity-radar', portfolioId, 'NO_CALENDAR'] });
+        }
+        queryClient.invalidateQueries({ queryKey: ['portfolio-news', portfolioId] });
+        queryClient.invalidateQueries({ queryKey: ['portfolios', portfolioId, 'decision-brief'] });
+      })();
     },
   });
 }

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { colors, spacing, borderRadius, formatCurrency, formatPercentage } from '@atlas/ui';
 import { Card, Badge, Button } from '../../../components/ui';
 import { useOpportunityRadar } from '../useOpportunityRadar';
@@ -31,6 +32,7 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
   );
   const [selectedItem, setSelectedItem] = useState<OpportunityRadarItemDto | null>(null);
   const [activeTab, setActiveTab] = useState<'general' | 'fii'>(initialTab);
+  const queryClient = useQueryClient();
 
   if (!portfolioId) {
     return null;
@@ -65,13 +67,27 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
 
   const activeSubtitle =
     activeTab === 'general'
-      ? 'Ativos da sua carteira que merecem atenção para possível novo aporte • Fontes: BRAPI • B3 • RSS Financeiro'
-      : 'Fundos Imobiliários da sua carteira analisados por renda, valuation e qualidade patrimonial';
+      ? 'Ativos da sua carteira que merecem atenção para possível novo aporte • Fontes: BRAPI • fontes oficiais • notícias'
+      : 'Fundos Imobiliários da sua carteira analisados por renda, valuation e qualidade patrimonial • Fontes: BRAPI • fontes oficiais • notícias';
 
   const activeLowConfidenceItems =
     activeTab === 'general'
       ? (radar?.lowConfidenceItems ?? [])
       : (radar?.lowConfidenceItems ?? []).filter((i) => i.assetType === 'FII');
+
+  // APP-22E §22: three visually distinct states.
+  const evaluatedItems = radar?.allEvaluatedItems ?? [];
+  const totalEligible = radar?.totalEligible ?? evaluatedItems.length;
+  const evaluatedWithData = evaluatedItems.length;
+  const staleCount = evaluatedItems.filter((i) => i.dataFreshness === 'STALE').length;
+  const allStale = evaluatedWithData > 0 && staleCount === evaluatedWithData;
+  const someStale = staleCount > 0 && !allStale;
+  const providerStatus = radar?.newsProviderStatus;
+  const providersDown =
+    Boolean(providerStatus) &&
+    providerStatus?.brapiNewsStatus === 'BRAPI_NEWS_PRO_UNAVAILABLE' &&
+    (providerStatus?.officialStatus === 'OFFICIAL_PROVIDER_UNAVAILABLE' ||
+      providerStatus?.officialStatus === undefined);
 
   // Format updated time
   const updatedTime = React.useMemo(() => {
@@ -89,6 +105,8 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
     try {
       setRefreshError(null);
       await refresh();
+      // APP-22E §55: keep the news digest coherent with the recomputed analysis.
+      await queryClient.invalidateQueries({ queryKey: ['portfolio-news', portfolioId] });
     } catch (err) {
       console.error('Failed to refresh opportunity radar:', err);
       setRefreshError('Não foi possível atualizar a análise. Exibindo último resultado disponível.');
@@ -162,6 +180,7 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
             onClick={handleRefresh}
             disabled={isRefreshing}
             data-testid="refresh-opportunity-radar-btn"
+            title="Recalcula o ranking a partir das últimas cotações importadas. Para buscar preços novos, use Atualizar Cotações."
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '36px' }}
           >
             <span
@@ -372,8 +391,48 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
         </Card>
       )}
 
-      {/* Empty State */}
-      {!isLoading && currentItems.length === 0 && (
+      {/* Provider outage banner (APP-22E §53): analysis could not run, not "no opportunities" */}
+      {!isLoading && providersDown && evaluatedWithData === 0 && (
+        <div
+          data-testid="radar-providers-down"
+          style={{
+            padding: '8px 12px',
+            backgroundColor: `${colors.warning}15`,
+            borderRadius: `${borderRadius.sm}px`,
+            border: `1px solid ${colors.warning}`,
+            color: colors.textPrimary,
+            fontSize: '0.8125rem',
+            marginBottom: `${spacing.sm}px`,
+          }}
+        >
+          Dados temporariamente indisponíveis — os provedores de mercado e notícias não responderam nesta
+          execução. As posições e o patrimônio da carteira não foram afetados. Tente atualizar a análise em
+          alguns minutos.
+        </div>
+      )}
+
+      {/* Stale-data banner (APP-22E §54): analysis ran on desatualizada quotes */}
+      {!isLoading && !providersDown && evaluatedWithData > 0 && (allStale || someStale) && (
+        <div
+          data-testid="radar-stale-banner"
+          style={{
+            padding: '8px 12px',
+            backgroundColor: colors.surfaceElevated,
+            borderRadius: `${borderRadius.sm}px`,
+            border: `1px solid ${colors.border}`,
+            color: colors.textSecondary,
+            fontSize: '0.8125rem',
+            marginBottom: `${spacing.sm}px`,
+          }}
+        >
+          {allStale
+            ? 'Dados desatualizados (D-1): nenhuma cotação nova desde o último pregão. A análise abaixo usa os últimos preços conhecidos.'
+            : `${staleCount} de ${evaluatedWithData} ativos com cotação desatualizada (D-1). Preços marcados com • D-1.`}
+        </div>
+      )}
+
+      {/* Empty State A — no price-bearing positions at all (APP-22E §22) */}
+      {!isLoading && currentItems.length === 0 && totalEligible === 0 && !providersDown && (
         <Card>
           <div
             style={{
@@ -382,15 +441,49 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
               color: colors.textSecondary,
               fontSize: '0.875rem',
             }}
-            data-testid="radar-empty"
+            data-testid="radar-empty-no-data"
           >
             <div style={{ fontSize: '1rem', fontWeight: 700, color: colors.textPrimary, marginBottom: '4px' }}>
-              Nenhuma oportunidade destacada hoje
+              Sem dados suficientes para o Radar
+            </div>
+            <p style={{ margin: '0 0 12px 0' }}>
+              Nenhuma posição da carteira possui cotação utilizável no momento. Use{' '}
+              <strong>Atualizar Cotações</strong> para importar os preços e depois{' '}
+              <strong>Atualizar análise</strong> para recalcular o ranking.
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              isLoading={isRefreshing}
+              style={{ minHeight: '44px' }}
+            >
+              {isRefreshing ? 'Atualizando...' : 'Atualizar análise'}
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      {/* Empty State B — data available, nothing above the quality floor (APP-22E §22) */}
+      {!isLoading && currentItems.length === 0 && totalEligible > 0 && !providersDown && (
+        <Card>
+          <div
+            style={{
+              padding: `${spacing.md}px`,
+              textAlign: 'center',
+              color: colors.textSecondary,
+              fontSize: '0.875rem',
+            }}
+            data-testid="radar-empty-below-threshold"
+          >
+            <div style={{ fontSize: '1rem', fontWeight: 700, color: colors.textPrimary, marginBottom: '4px' }}>
+              Nenhuma oportunidade acima do critério hoje
             </div>
             <p style={{ margin: '0 0 12px 0' }}>
               {activeTab === 'fii'
-                ? 'Nenhum FII atingiu os critérios mínimos no momento.'
-                : 'Os ativos monitorados ainda não atingiram os critérios mínimos de análise.'}
+                ? `Nenhum FII atingiu convicção média ou alta nesta análise.`
+                : `${totalEligible} ${totalEligible === 1 ? 'ativo avaliado' : 'ativos avaliados'} com dados disponíveis, mas nenhum atingiu os critérios mínimos de convicção. Isso não é um erro — o ranking nunca é preenchido artificialmente.`}
             </p>
             <Button
               variant="secondary"
@@ -615,6 +708,9 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
                           <div style={{ color: colors.textSecondary }}>Preço</div>
                           <div style={{ fontWeight: 600, color: colors.textPrimary }}>
                             {formattedPrice}
+                            {item.dataFreshness === 'STALE' && (
+                              <span style={{ fontWeight: 400, color: colors.textSecondary }}> • D-1</span>
+                            )}
                           </div>
                         </div>
                         <div>

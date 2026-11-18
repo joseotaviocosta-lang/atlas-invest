@@ -154,10 +154,8 @@ describe('PROJECT ATLAS — APP-16L: Daily News Digest & Materiality (Frontend C
     expect(html).toContain('Alta Relevância');
     expect(html).toContain('Fato Relevante');
     expect(html).toContain('CVM');
-    expect(html).toContain('Por que importa:');
-    expect(html).toContain('Impacto no Radar:');
-    expect(html).toContain('Positivo');
-    expect(html).toContain('Acessar documento oficial');
+    expect(html).toContain('Por que isso importa?');
+    expect(html).toContain('Abrir documento');
     expect(html).toContain('Ver todas as notícias (2)');
   });
 

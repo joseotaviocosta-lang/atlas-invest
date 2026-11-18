@@ -174,7 +174,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
     expect(html).toContain('Calculando ranking do Radar de Oportunidades');
   });
 
-  it('renders empty state when no items meet criteria', () => {
+  it('renders below-criteria empty state when assets evaluated but none rank (state B)', () => {
     queryClient.setQueryData(['opportunity-radar', portfolioId], {
       data: {
         ...mockRadarResponse,
@@ -191,7 +191,32 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
       </QueryClientProvider>
     );
 
-    expect(html).toContain('Nenhuma oportunidade destacada hoje');
+    expect(html).toContain('Nenhuma oportunidade acima do critério hoje');
+  });
+
+  it('renders no-data empty state when no price-bearing positions exist (state A)', () => {
+    queryClient.setQueryData(['opportunity-radar', portfolioId], {
+      data: {
+        ...mockRadarResponse,
+        items: [],
+        totalRanked: 0,
+        totalEligible: 0,
+        overallCoveragePercent: 0,
+        allEvaluatedItems: [],
+        lowConfidenceItems: [],
+      },
+    });
+
+    const html = renderToString(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <OpportunityRadarSection portfolioId={portfolioId} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(html).toContain('Sem dados suficientes para o Radar');
+    expect(html).toContain('Atualizar Cotações');
   });
 
   it('renders OpportunityAnalysisModal with complete score breakdown and zero buy button', () => {

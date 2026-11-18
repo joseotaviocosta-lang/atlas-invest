@@ -570,7 +570,11 @@ export interface OpportunityRadarResponseDto {
   allRecentPaidSources?: FiiCashSourceEventDto[];
   dividendCalendarStrategyEnabled?: boolean;
   lowConfidenceItems?: OpportunityRadarItemDto[];
+  /** Full evaluated universe (all confidences) for honest empty-state semantics. */
+  allEvaluatedItems?: OpportunityRadarItemDto[];
   overallCoveragePercent?: number;
+  /** Provider health snapshot attached when news fetch degraded/failed. */
+  newsProviderStatus?: PortfolioNewsInboxMetricsDto['providerStatus'];
   disclaimer: string;
 }
 

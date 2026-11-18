@@ -4,10 +4,8 @@ import { usePortfolio } from '../providers/PortfolioProvider';
 import { usePortfolioValuation } from '../features/portfolio/hooks';
 import { DocumentaryExceptionsBanner } from '../features/portfolio/components/DocumentaryExceptionsBanner';
 import { DecisionBriefSection } from '../features/portfolio/components/DecisionBriefSection';
-import { MonthlyProgressTimelineSection } from '../features/portfolio/components/MonthlyProgressTimelineSection';
 import { HistoricalContributionInsightsSection } from '../features/portfolio/components/HistoricalContributionInsightsSection';
-import { OpportunityRadarSection } from '../features/portfolio/components/OpportunityRadarSection';
-import { DailyNewsDigestSection } from '../features/portfolio/components/DailyNewsDigestSection';
+import { MonthlyProgressTimelineSection } from '../features/portfolio/components/MonthlyProgressTimelineSection';
 import { PositionsTable } from '../features/portfolio/components/PositionsTable';
 import { TodayHeroCards } from '../features/portfolio/components/TodayHeroCards';
 import { TodayQuickActions } from '../features/portfolio/components/TodayQuickActions';
@@ -15,6 +13,7 @@ import { TodayPortfolioHealth } from '../features/portfolio/components/TodayPort
 import { TodayContributionSummary } from '../features/portfolio/components/TodayContributionSummary';
 import { TodayOpportunitiesPreview } from '../features/portfolio/components/TodayOpportunitiesPreview';
 import { ManualRefreshButton } from '../features/portfolio/components/ManualRefreshButton';
+import { RadarSection } from '../features/portfolio/components/RadarSection';
 import { MacroIndicatorsGrid } from '../features/market/components/MacroIndicatorsGrid';
 import { NotificationCenterModal } from '../features/notifications/components/NotificationCenterModal';
 import { Card, EmptyState, Badge, Button, PullToRefresh, OfflineBanner, Tabs, TabPanel } from '../components/ui';
@@ -364,11 +363,8 @@ export const TodayRoute: React.FC = () => {
         </TabPanel>
 
         <TabPanel id="radar" activeId={activeTab} forceMount={visitedTabs.radar}>
-          {/* APP-16F: Daily Opportunity Radar (Top 5 Ações & FIIs) */}
-          <OpportunityRadarSection portfolioId={selectedPortfolioId} />
-
-          {/* APP-16L: Daily News Intelligence & Material Event Prioritization */}
-          <DailyNewsDigestSection portfolioId={selectedPortfolioId} />
+          {/* APP-22E: Radar sub-navigation (Oportunidades | Notícias) */}
+          <RadarSection portfolioId={selectedPortfolioId} />
         </TabPanel>
 
         <NotificationCenterModal isOpen={showAlerts} onClose={() => setShowAlerts(false)} />

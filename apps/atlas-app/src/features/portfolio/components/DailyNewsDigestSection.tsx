@@ -11,6 +11,7 @@ import type { DailyNewsDigestItemDto } from '../types';
 import { PortfolioNewsInbox } from './PortfolioNewsInbox';
 import { AlertHistoryModal } from './AlertHistoryModal';
 import { useNotifications } from '../../notifications/NotificationProvider';
+import { useOpenExternalLink } from '../../../lib/useOpenExternalLink';
 
 interface DailyNewsDigestSectionProps {
   portfolioId: string | null | undefined;
@@ -34,14 +35,67 @@ function formatRelativeTime(isoString: string): string {
   }
 }
 
-function handleOpenLink(url?: string) {
-  if (!url) return;
-  try {
-    window.open(url, '_blank', 'noopener,noreferrer');
-  } catch {
-    // fallback
-  }
-}
+/**
+ * Collapsible "Por que isso importa" explainer (APP-22E §44: compact by default).
+ */
+const WhyItMatters: React.FC<{
+  reason: string;
+  radarImpact?: DailyNewsDigestItemDto['radarImpact'];
+}> = ({ reason, radarImpact }) => {
+  const [expanded, setExpanded] = React.useState(false);
+  return (
+    <div
+      style={{
+        padding: '6px 10px',
+        borderRadius: `${borderRadius.sm}px`,
+        backgroundColor: `${colors.background}`,
+        fontSize: '0.8125rem',
+        color: colors.textSecondary,
+        lineHeight: 1.4,
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        aria-expanded={expanded}
+        style={{
+          background: 'none',
+          border: 'none',
+          padding: 0,
+          color: colors.textPrimary,
+          fontSize: '0.8125rem',
+          fontWeight: 600,
+          cursor: 'pointer',
+        }}
+      >
+        {expanded ? 'Por que isso importa? ▲' : 'Por que isso importa? ▼'}
+      </button>
+      {expanded && (
+        <div style={{ marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <div>{reason}</div>
+          {radarImpact && (
+            <div style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
+              Impacto no Radar:{' '}
+              <span
+                style={{
+                  fontWeight: 600,
+                  color:
+                    radarImpact === 'POSITIVE'
+                      ? colors.positive
+                      : radarImpact === 'NEGATIVE'
+                      ? colors.negative
+                      : colors.textSecondary,
+                }}
+              >
+                {radarImpact === 'POSITIVE' ? 'Positivo' : radarImpact === 'NEGATIVE' ? 'Negativo' : 'Neutro'}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const DailyNewsDigestSection: React.FC<DailyNewsDigestSectionProps> = ({ portfolioId }) => {
   const { data: newsRes, isLoading, isError } = usePortfolioNews(portfolioId);
@@ -54,6 +108,9 @@ export const DailyNewsDigestSection: React.FC<DailyNewsDigestSectionProps> = ({ 
   } = useNotifications();
   const [showFullInbox, setShowFullInbox] = useState(false);
   const [showAlertHistory, setShowAlertHistory] = useState(false);
+  // APP-22E §48: simple local filters for a dense digest (no new API surface).
+  const [digestFilter, setDigestFilter] = useState<'ALL' | 'UNSEEN' | 'MATERIAL'>('ALL');
+  const { open: openExternal, copyFailedLink, status: linkStatus } = useOpenExternalLink();
 
   const inbox = newsRes?.data;
   const digest = inbox?.digest;
@@ -140,6 +197,26 @@ export const DailyNewsDigestSection: React.FC<DailyNewsDigestSectionProps> = ({ 
       markSeen.mutate({ canonicalEventIds: [targetId] });
     }
   };
+
+  // APP-22E PILOT-002: centralized safe opener with mandatory user feedback.
+  // Marks the item seen first, then opens; failures render an inline error
+  // with a "Copiar link" recovery action (never a silent no-op).
+  const handleOpenDocument = (item: DailyNewsDigestItemDto) => {
+    handleMarkItemSeen(item);
+    if (item.canonicalUrl) {
+      void openExternal(item.canonicalUrl);
+    }
+  };
+
+  const visibleItems = React.useMemo(() => {
+    if (digestFilter === 'UNSEEN') {
+      return items.filter((item) => item.state === 'NEW' || item.state === 'UPDATED');
+    }
+    if (digestFilter === 'MATERIAL') {
+      return items.filter((item) => item.materiality === 'CRITICAL' || item.materiality === 'HIGH');
+    }
+    return items;
+  }, [items, digestFilter]);
 
   const providerLabel = React.useMemo(() => {
     if (!metrics) return 'Carregando...';
@@ -322,9 +399,59 @@ export const DailyNewsDigestSection: React.FC<DailyNewsDigestSectionProps> = ({ 
             </div>
           </div>
         ) : (
-          /* Digest Items List */
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {items.map((item: DailyNewsDigestItemDto) => {
+          /* Digest Items List (APP-22E §48: simple local filters) */
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}
+              role="tablist"
+              aria-label="Filtros do resumo de notícias"
+            >
+              {(
+                [
+                  { id: 'ALL', label: `Todas (${items.length})` },
+                  { id: 'UNSEEN', label: `Não vistas (${unseenTotal})` },
+                  { id: 'MATERIAL', label: `Alta relevância (${newMaterialCount})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={digestFilter === tab.id}
+                  onClick={() => setDigestFilter(tab.id)}
+                  style={{
+                    padding: '4px 12px',
+                    borderRadius: `${borderRadius.full}px`,
+                    border: digestFilter === tab.id ? `1px solid ${colors.accent}` : `1px solid ${colors.border}`,
+                    backgroundColor: digestFilter === tab.id ? `${colors.accent}15` : colors.surfaceElevated,
+                    color: digestFilter === tab.id ? colors.accent : colors.textSecondary,
+                    fontSize: '0.75rem',
+                    fontWeight: digestFilter === tab.id ? 600 : 400,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    minHeight: '32px',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            {visibleItems.length === 0 && (
+              <div
+                style={{
+                  padding: '16px',
+                  textAlign: 'center',
+                  backgroundColor: colors.surfaceElevated,
+                  borderRadius: `${borderRadius.md}px`,
+                  border: `1px solid ${colors.border}`,
+                  color: colors.textSecondary,
+                  fontSize: '0.8125rem',
+                }}
+              >
+                Nenhum item neste filtro. Todos os ativos continuam sendo monitorados.
+              </div>
+            )}
+            {visibleItems.map((item: DailyNewsDigestItemDto) => {
               const borderLeftColor =
                 item.materiality === 'CRITICAL'
                   ? colors.negative
@@ -340,14 +467,14 @@ export const DailyNewsDigestSection: React.FC<DailyNewsDigestSectionProps> = ({ 
                 <div
                   key={item.id}
                   style={{
-                    padding: '14px 16px',
+                    padding: '10px 12px',
                     borderRadius: `${borderRadius.md}px`,
                     backgroundColor: colors.surfaceElevated,
                     border: `1px solid ${colors.border}`,
                     borderLeft: `4px solid ${borderLeftColor}`,
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '8px',
+                    gap: '6px',
                   }}
                 >
                   {/* Top Bar: Ticker, Badges, Recency */}
@@ -494,60 +621,20 @@ export const DailyNewsDigestSection: React.FC<DailyNewsDigestSectionProps> = ({ 
                     </div>
                   </div>
 
-                  {/* Headline */}
+                  {/* Headline (APP-22E §45: title is the primary visual element) */}
                   <div
                     style={{
-                      fontSize: '0.9375rem',
-                      fontWeight: 600,
+                      fontSize: '1rem',
+                      fontWeight: 700,
                       color: colors.textPrimary,
-                      lineHeight: 1.4,
+                      lineHeight: 1.35,
                     }}
                   >
                     {item.headline}
                   </div>
 
-                  {/* Why it Matters (Explainability) */}
-                  <div
-                    style={{
-                      padding: '8px 12px',
-                      borderRadius: `${borderRadius.sm}px`,
-                      backgroundColor: `${colors.background}`,
-                      fontSize: '0.8125rem',
-                      color: colors.textSecondary,
-                      lineHeight: 1.4,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '4px',
-                    }}
-                  >
-                    <div>
-                      <strong style={{ color: colors.textPrimary }}>Por que importa: </strong>
-                      {item.materialityReason}
-                    </div>
-
-                    {item.radarImpact && (
-                      <div style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
-                        Impacto no Radar:{' '}
-                        <span
-                          style={{
-                            fontWeight: 600,
-                            color:
-                              item.radarImpact === 'POSITIVE'
-                                ? colors.positive
-                                : item.radarImpact === 'NEGATIVE'
-                                ? colors.negative
-                                : colors.textSecondary,
-                          }}
-                        >
-                          {item.radarImpact === 'POSITIVE'
-                            ? 'Positivo'
-                            : item.radarImpact === 'NEGATIVE'
-                            ? 'Negativo'
-                            : 'Neutro'}
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                  {/* Why it Matters (APP-22E §44: collapsed by default) */}
+                  <WhyItMatters reason={item.materialityReason} radarImpact={item.radarImpact} />
 
                   {/* Update Reason Context (when UPDATED) */}
                   {item.state === 'UPDATED' && formatUpdateReasonsSummary(item.updateReasons) && (
@@ -562,7 +649,7 @@ export const DailyNewsDigestSection: React.FC<DailyNewsDigestSectionProps> = ({ 
                     </div>
                   )}
 
-                  {/* Footer: Mark Seen & Official Link */}
+                  {/* Footer: Mark Seen & Official Link (APP-22E §46 + PILOT-002 fix) */}
                   {(item.canonicalUrl || item.state === 'NEW' || item.state === 'UPDATED') && (
                     <div
                       style={{
@@ -587,18 +674,16 @@ export const DailyNewsDigestSection: React.FC<DailyNewsDigestSectionProps> = ({ 
                             fontWeight: 500,
                             cursor: 'pointer',
                             padding: '2px 8px',
+                            minHeight: '32px',
                           }}
                         >
-                          ✓ Marcar como visto
+                          Marcar como visto
                         </button>
                       )}
                       {item.canonicalUrl && (
                         <button
                           type="button"
-                          onClick={() => {
-                            handleMarkItemSeen(item);
-                            handleOpenLink(item.canonicalUrl);
-                          }}
+                          onClick={() => handleOpenDocument(item)}
                           style={{
                             background: 'none',
                             border: 'none',
@@ -608,11 +693,49 @@ export const DailyNewsDigestSection: React.FC<DailyNewsDigestSectionProps> = ({ 
                             cursor: 'pointer',
                             padding: 0,
                             textDecoration: 'underline',
+                            minHeight: '32px',
                           }}
                         >
-                          {item.official ? 'Acessar documento oficial ↗' : 'Acessar matéria original ↗'}
+                          {item.official ? 'Abrir documento' : 'Abrir matéria'}
                         </button>
                       )}
+                    </div>
+                  )}
+                  {linkStatus.failedUrl === item.canonicalUrl && linkStatus.errorMessage && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        flexWrap: 'wrap',
+                        padding: '6px 10px',
+                        borderRadius: `${borderRadius.sm}px`,
+                        backgroundColor: `${colors.warning}15`,
+                        border: `1px solid ${colors.warning}`,
+                        fontSize: '0.75rem',
+                        color: colors.textPrimary,
+                      }}
+                      role="alert"
+                    >
+                      <span>{linkStatus.errorMessage}</span>
+                      <button
+                        type="button"
+                        onClick={() => void copyFailedLink()}
+                        style={{
+                          background: 'none',
+                          border: `1px solid ${colors.border}`,
+                          borderRadius: `${borderRadius.sm}px`,
+                          color: colors.accent,
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          padding: '2px 8px',
+                          minHeight: '32px',
+                        }}
+                      >
+                        {linkStatus.justCopied ? 'Link copiado ✓' : 'Copiar link'}
+                      </button>
                     </div>
                   )}
                 </div>

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useDecisionBrief, useContributionProgress, useContributionPlanReview } from '../useDecisionBrief';
 import { Button, Input } from '../../../components/ui';
 import { formatCurrency } from '@atlas/ui';
+import { isSafeExternalUrl } from '../../../lib/openExternalUrl';
+import { useOpenExternalLink } from '../../../lib/useOpenExternalLink';
 import type {
   DecisionTierDto,
   PortfolioDecisionPriorityItemDto,
@@ -46,9 +48,37 @@ const QUALITY_LABELS: Record<'BOA' | 'PARCIAL' | 'LIMITADA', string> = {
   LIMITADA: 'Cobertura incompleta',
 };
 
-function isSafeHttpUrl(url?: string): url is string {
-  if (!url) return false;
-  return url.startsWith('https://') || url.startsWith('http://');
+/**
+ * News/document link button with mandatory failure feedback (APP-22E PILOT-002).
+ * Plain `<a target="_blank">` is a silent no-op inside the Tauri WebView.
+ */
+function NewsLinkButton({ url, label }: { url?: string | null; label: string }) {
+  const { open, copyFailedLink, status } = useOpenExternalLink();
+  if (!isSafeExternalUrl(url)) return null;
+  const failed = status.failedUrl === url && status.errorMessage;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <button
+        type="button"
+        onClick={() => void open(url)}
+        className="inline-flex min-h-[32px] items-center gap-1 font-medium text-[var(--accent)] hover:underline"
+      >
+        {label}
+      </button>
+      {failed ? (
+        <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)]" role="alert">
+          <span>{status.errorMessage}</span>
+          <button
+            type="button"
+            onClick={() => void copyFailedLink()}
+            className="inline-flex min-h-[32px] items-center rounded border border-[var(--border)] px-1.5 font-medium text-[var(--accent)]"
+          >
+            {status.justCopied ? 'Link copiado ✓' : 'Copiar link'}
+          </button>
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
 function ContributionProgressCard({
@@ -749,16 +779,7 @@ function PriorityCard({
                 {item.recentChanges.map((change, idx) => (
                   <li key={idx} className="flex flex-wrap items-center justify-between gap-2">
                     <span>{change.label}</span>
-                    {isSafeHttpUrl(change.canonicalUrl) && (
-                      <a
-                        href={change.canonicalUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline"
-                      >
-                        Ver notícia ↗
-                      </a>
-                    )}
+                    <NewsLinkButton url={change.canonicalUrl} label="Ver notícia" />
                   </li>
                 ))}
               </ul>
@@ -777,16 +798,7 @@ function PriorityCard({
                   )}
                   {item.newsContext.headline}
                 </span>
-                {isSafeHttpUrl(item.newsContext.canonicalUrl) && (
-                  <a
-                    href={item.newsContext.canonicalUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline"
-                  >
-                    Ver notícia ↗
-                  </a>
-                )}
+                <NewsLinkButton url={item.newsContext.canonicalUrl} label="Ver notícia" />
               </div>
             </div>
           )}
@@ -1028,7 +1040,7 @@ export function DecisionBriefSection({ portfolioId }: DecisionBriefSectionProps)
               : `${brief.dataQuality.sufficientCount} ativos com base suficiente · ${brief.dataQuality.incompleteCount} com dados incompletos (de ${brief.dataQuality.totalAssets})`}
           </span>
           <span className="tabular-nums text-[var(--text-primary)]">
-            Preços {brief.dataQuality.priceCoveragePercent}% · Fundamentos{' '}
+            Preços atualizados {brief.dataQuality.priceCoveragePercent}% · Fundamentos{' '}
             {brief.dataQuality.fundamentalsCoveragePercent}% · Notícias{' '}
             {brief.dataQuality.newsCoveragePercent}%
           </span>
@@ -1836,16 +1848,7 @@ export function DecisionBriefSection({ portfolioId }: DecisionBriefSectionProps)
                       <strong className="text-[var(--text-primary)]">{chg.ticker}:</strong>{' '}
                       {chg.label}
                     </span>
-                    {isSafeHttpUrl(chg.canonicalUrl) && (
-                      <a
-                        href={chg.canonicalUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline"
-                      >
-                        Ver notícia ↗
-                      </a>
-                    )}
+                    <NewsLinkButton url={chg.canonicalUrl} label="Ver notícia" />
                   </li>
                 ))}
               </ul>
