@@ -11,10 +11,14 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'apps/atlas-app/src'),
-      'react': path.resolve(__dirname, 'apps/atlas-app/node_modules/react'),
+      react: path.resolve(__dirname, 'apps/atlas-app/node_modules/react'),
       'react-dom': path.resolve(__dirname, 'apps/atlas-app/node_modules/react-dom'),
       'react-router-dom': path.resolve(__dirname, 'apps/atlas-app/node_modules/react-router-dom'),
-      '@tanstack/react-query': path.resolve(__dirname, 'apps/atlas-app/node_modules/@tanstack/react-query'),
+      '@tanstack/react-query': path.resolve(
+        __dirname,
+        'apps/atlas-app/node_modules/@tanstack/react-query',
+      ),
+      '@tauri-apps/api': path.resolve(__dirname, 'apps/atlas-app/node_modules/@tauri-apps/api'),
       '@atlas/ui': path.resolve(__dirname, 'packages/ui/src/index.ts'),
       '@atlas/api-client': path.resolve(__dirname, 'packages/api-client/src/index.ts'),
     },
