@@ -444,7 +444,7 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
           </div>
           <span style={{ fontSize: '0.75rem', color: colors.textSecondary, lineHeight: 1.5 }}>
             {isIncompleteCost
-              ? 'Aquisição original anterior a 28/11/2019 pendente de comprovação documental (ex: DIRPF 2020 ou notas de corretagem da época). Custódia, proventos e cotações operam normalmente.'
+              ? 'Aquisição original anterior a 28/11/2019 pendente de comprovação documental (ex: nota de corretagem, extrato da corretora, declaração de IR ou documento de transferência da época). Custódia, proventos e cotações operam normalmente.'
               : 'Posição calculada matematicamente sob demanda a partir do histórico imutável de transações. Modo estritamente de consulta (read-only).'}
           </span>
         </div>
