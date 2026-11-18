@@ -1,7 +1,4 @@
-import type {
-  LocalNotification,
-  NotificationPreferences,
-} from './types';
+import type { LocalNotification, NotificationPreferences } from './types';
 import type {
   ComplianceObligationItem,
   CostAssessmentDto,
@@ -41,7 +38,7 @@ export interface NotificationEvaluationContext {
  * ZERO SIDE EFFECTS.
  */
 export function deriveNotificationCandidates(
-  context: NotificationEvaluationContext
+  context: NotificationEvaluationContext,
 ): LocalNotification[] {
   const {
     userId,
@@ -65,8 +62,7 @@ export function deriveNotificationCandidates(
   // RULE 1: Blocked Fiscal Calculation (High Priority)
   // When calculation is blocked, do not notify DARF payment values; notify blockage
   const isFiscalBlocked = Boolean(
-    taxInputReadiness?.liabilityStatus === 'BLOCKED' ||
-    taxLiability?.isBlocked
+    taxInputReadiness?.liabilityStatus === 'BLOCKED' || taxLiability?.isBlocked,
   );
 
   if (isFiscalBlocked && preferences.fiscalReminders) {
@@ -95,7 +91,7 @@ export function deriveNotificationCandidates(
     const pendingDarfs = complianceTimeline.filter(
       (item) =>
         (item.type === 'MONTHLY_TAX_PAYMENT' || item.type.includes('DARF')) &&
-        (item.status === 'PENDING' || item.status === 'OVERDUE')
+        (item.status === 'PENDING' || item.status === 'OVERDUE'),
     );
 
     for (const darf of pendingDarfs) {
@@ -134,12 +130,18 @@ export function deriveNotificationCandidates(
   }
 
   // RULE 3: Cost Basis / Acquisition Evidence Needed (Normal Priority)
+  // A missing custody assessment counts as pending; any fiscal disposal with
+  // remaining quantity also counts (APP-22F: custody vs historical split).
   if (preferences.costEvidenceAlerts) {
     const hasIncompleteCost =
       costAssessments.some(
-        (a) => a.status === 'MISSING' || a.status === 'PARTIAL' || !a.isComplete
-      ) ||
-      costEvidences.some((e) => e.status === 'PENDING');
+        (a) =>
+          !a.custody ||
+          a.custody.status === 'PARTIAL' ||
+          a.custody.status === 'INCOMPLETE' ||
+          a.custody.status === 'BLOCKED' ||
+          a.disposals.some((d) => d.missingQuantity !== '0'),
+      ) || costEvidences.some((e) => e.status === 'PENDING');
 
     if (hasIncompleteCost) {
       const key = buildNotificationKey({
@@ -220,7 +222,7 @@ export function deriveNotificationCandidates(
  * noise budget, sanitization, and dispatches to the notification service.
  */
 export async function evaluateAndScheduleNotifications(
-  context: NotificationEvaluationContext
+  context: NotificationEvaluationContext,
 ): Promise<{ dispatched: LocalNotification[]; suppressed: string[] }> {
   const candidates = deriveNotificationCandidates(context);
   const { userId, preferences, now = Date.now() } = context;

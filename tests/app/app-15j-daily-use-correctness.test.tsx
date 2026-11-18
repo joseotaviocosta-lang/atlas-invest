@@ -12,8 +12,14 @@ import { PortfolioSummaryCards } from '../../apps/atlas-app/src/features/portfol
 import { AllocationSection } from '../../apps/atlas-app/src/features/portfolio/components/AllocationSection';
 import { MacroIndicatorsGrid } from '../../apps/atlas-app/src/features/market/components/MacroIndicatorsGrid';
 import { QuotesTable } from '../../apps/atlas-app/src/features/market/components/QuotesTable';
-import type { MonthlyTaxLiabilityViewModel, FiscalMonthlyViewModel } from '../../apps/atlas-app/src/features/fiscal/types';
-import type { PortfolioValuationData, PositionValuationDto } from '../../apps/atlas-app/src/features/portfolio/types';
+import type {
+  MonthlyTaxLiabilityViewModel,
+  FiscalMonthlyViewModel,
+} from '../../apps/atlas-app/src/features/fiscal/types';
+import type {
+  PortfolioValuationData,
+  PositionValuationDto,
+} from '../../apps/atlas-app/src/features/portfolio/types';
 
 describe('APP-15J: Daily Use Correctness & Honest States', () => {
   const queryClient = new QueryClient({
@@ -105,7 +111,7 @@ describe('APP-15J: Daily Use Correctness & Honest States', () => {
           liability={blockedLiability}
           inputReadiness={null}
           affectedTickers={['ITSA4', 'JHSF3', 'SAPR4']}
-        />
+        />,
       );
 
       expect(html).toContain('Cálculo de DARF Bloqueado');
@@ -118,7 +124,7 @@ describe('APP-15J: Daily Use Correctness & Honest States', () => {
 
     it('DarfGuidanceCard: without ticker context stays generic instead of hardcoding assets', () => {
       const html = renderToString(
-        <DarfGuidanceCard liability={blockedLiability} inputReadiness={null} />
+        <DarfGuidanceCard liability={blockedLiability} inputReadiness={null} />,
       );
 
       expect(html).toContain('Ativos afetados:');
@@ -133,7 +139,7 @@ describe('APP-15J: Daily Use Correctness & Honest States', () => {
           inputReadiness={null}
           totalPositionsCount={36}
           incompleteCostCount={3}
-        />
+        />,
       );
 
       expect(html).toContain('Bloqueado');
@@ -150,11 +156,11 @@ describe('APP-15J: Daily Use Correctness & Honest States', () => {
           inputReadiness={null}
           totalPositionsCount={36}
           incompleteCostCount={3}
-        />
+        />,
       );
 
-      // Part C: 33 de 36 auditadas = 91,7%
-      expect(html).toContain('91,7% comprovado');
+      // Part C: 33 de 36 auditadas = 91,7% da custódia
+      expect(html).toContain('91,7% da custódia');
       expect(html).toContain('33 de 36 posições auditadas (3 pendentes)');
       expect(html).not.toContain('100% Auditada');
 
@@ -164,7 +170,7 @@ describe('APP-15J: Daily Use Correctness & Honest States', () => {
 
     it('MonthlyAssessmentSection: blocked categories render dashes and fail-closed badge', () => {
       const html = renderToString(
-        <MonthlyAssessmentSection liability={blockedLiability} fiscalMonthly={blockedMonthly} />
+        <MonthlyAssessmentSection liability={blockedLiability} fiscalMonthly={blockedMonthly} />,
       );
 
       expect(html).toContain('Apuração Bloqueada (Fail-Closed)');
@@ -217,7 +223,7 @@ describe('APP-15J: Daily Use Correctness & Honest States', () => {
 
     it('formats raw 20-digit coverage percentage to "2,78%" without overflow', () => {
       const html = renderToString(
-        <PortfolioSummaryCards valuation={partialValuation} isLoading={false} />
+        <PortfolioSummaryCards valuation={partialValuation} isLoading={false} />,
       );
 
       expect(html).toContain('2,78%');
@@ -226,7 +232,7 @@ describe('APP-15J: Daily Use Correctness & Honest States', () => {
 
     it('renders partial valuation semantics: "Patrimônio Precificado" and "1 de 36"', () => {
       const html = renderToString(
-        <PortfolioSummaryCards valuation={partialValuation} isLoading={false} />
+        <PortfolioSummaryCards valuation={partialValuation} isLoading={false} />,
       );
 
       expect(html).toContain('Patrimônio Precificado');
@@ -273,7 +279,7 @@ describe('APP-15J: Daily Use Correctness & Honest States', () => {
               <AllocationSection />
             </PortfolioProvider>
           </MemoryRouter>
-        </QueryClientProvider>
+        </QueryClientProvider>,
       );
 
       expect(html).toContain('Distribuição das Posições Precificadas');
@@ -295,7 +301,7 @@ describe('APP-15J: Daily Use Correctness & Honest States', () => {
           <MemoryRouter>
             <MacroIndicatorsGrid />
           </MemoryRouter>
-        </QueryClientProvider>
+        </QueryClientProvider>,
       );
 
       expect(html).toContain('IBOVESPA');
@@ -321,9 +327,7 @@ describe('APP-15J: Daily Use Correctness & Honest States', () => {
         quoteStatus: 'UNAVAILABLE',
       };
 
-      const html = renderToString(
-        <QuotesTable positions={[unquotedPosition]} isLoading={false} />
-      );
+      const html = renderToString(<QuotesTable positions={[unquotedPosition]} isLoading={false} />);
 
       expect(html).toContain('ITSA4');
       expect(html).toContain('REQUER AUTENTICAÇÃO');

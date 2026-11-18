@@ -37,7 +37,7 @@ export const COST_EVIDENCE_ASSESSMENT_LABELS: Record<string, string> = {
 };
 
 export const COST_EVIDENCE_FAIL_CLOSED_DISCLOSURE =
-  'Princípio Fail-Closed: O registro de uma comprovação não desbloqueia imediatamente a apuração de DARF. Apenas a validação definitiva da evidência com cobertura integral da posição habilita o cálculo seguro de ganhos tributáveis.';
+  'Princípio Fail-Closed: registrar uma comprovação não desbloqueia a apuração na hora. O desbloqueio exige validação da evidência com cobertura integral da posição correspondente — incluindo as quantidades já vendidas quando houver pendência fiscal histórica.';
 
 const DECIMAL_RE = /^\d+(\.\d+)?$/;
 const CIVIL_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -166,7 +166,7 @@ export function buildCostEvidencePayload(
   draft: CostEvidenceDraft,
   accountId: string,
   assetId: string,
-  status: 'DRAFT' | 'REVIEW_REQUIRED' = 'REVIEW_REQUIRED'
+  status: 'DRAFT' | 'REVIEW_REQUIRED' = 'REVIEW_REQUIRED',
 ) {
   const normUnit = normalizeDecimalField(draft.unitCost);
   const normTotal = normalizeDecimalField(draft.totalCost);

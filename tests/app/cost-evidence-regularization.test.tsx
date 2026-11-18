@@ -106,7 +106,11 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
     it('renders CostEvidenceSection with selected asset pre-selected from navigation without manual search', () => {
       const html = renderToString(
         <QueryClientProvider client={queryClient}>
-          <MemoryRouter initialEntries={['/tax?tab=evidence&assetId=45fdffad-c00e-4ee0-a35f-447cac367a9d&ticker=ITSA4&action=regularize']}>
+          <MemoryRouter
+            initialEntries={[
+              '/tax?tab=evidence&assetId=45fdffad-c00e-4ee0-a35f-447cac367a9d&ticker=ITSA4&action=regularize',
+            ]}
+          >
             <CostEvidenceSection
               portfolioId="00000000-0000-4000-8000-000000000002"
               positions={mockPositions}
@@ -115,7 +119,7 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
               onNavigateBack={() => {}}
             />
           </MemoryRouter>
-        </QueryClientProvider>
+        </QueryClientProvider>,
       );
 
       expect(html).toContain('cost-evidence-section');
@@ -141,14 +145,14 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
               onNavigateBack={() => {}}
             />
           </MemoryRouter>
-        </QueryClientProvider>
+        </QueryClientProvider>,
       );
 
       expect(html).toContain('evidence-back-btn');
       expect(html).toContain('← Voltar');
     });
 
-    it('identifies exact documentary gap (acquisitions prior to 28/11/2019) in guidance panel', () => {
+    it('identifies the documentary gap with B3-history-aware guidance (no hard cutoff claim)', () => {
       const html = renderToString(
         <QueryClientProvider client={queryClient}>
           <MemoryRouter>
@@ -158,14 +162,14 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
               selectedAssetId="45fdffad-c00e-4ee0-a35f-447cac367a9d"
             />
           </MemoryRouter>
-        </QueryClientProvider>
+        </QueryClientProvider>,
       );
 
       expect(html).toContain('cost-evidence-guidance-card');
       expect(html).toContain('Origem das Pendências &amp; Orientações Fiscais');
-      expect(html).toContain('28/11/2019');
-      expect(html).toContain('DIRPF 2020');
-      expect(html).toContain('Bens e Direitos');
+      expect(html).toContain('histórico importado da B3');
+      expect(html).toContain('nota de corretagem');
+      expect(html).toContain('extrato da corretora');
     });
   });
 
@@ -189,7 +193,9 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
         sourceReference: 'DIRPF 2020',
       };
       const errQty = validateCostEvidenceDraft(draftMissingQty);
-      expect(errQty).toBe('Informe a quantidade comprovada (valor numérico positivo maior que zero).');
+      expect(errQty).toBe(
+        'Informe a quantidade comprovada (valor numérico positivo maior que zero).',
+      );
     });
 
     it('rejects invalid or malformed dates', () => {
@@ -208,7 +214,9 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
         totalCost: '7650.00',
         sourceReference: 'DIRPF 2020',
       };
-      expect(validateCostEvidenceDraft(draftMalformed)).toBe('Informe a data de aquisição original no formato AAAA-MM-DD.');
+      expect(validateCostEvidenceDraft(draftMalformed)).toBe(
+        'Informe a data de aquisição original no formato AAAA-MM-DD.',
+      );
     });
 
     it('rejects zero or negative quantities', () => {
@@ -220,7 +228,7 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
         sourceReference: 'DIRPF 2020',
       };
       expect(validateCostEvidenceDraft(draftZero)).toBe(
-        'Informe a quantidade comprovada (valor numérico positivo maior que zero).'
+        'Informe a quantidade comprovada (valor numérico positivo maior que zero).',
       );
     });
 
@@ -234,7 +242,7 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
         sourceReference: 'DIRPF 2020',
       };
       expect(validateCostEvidenceDraft(draftNoCost)).toBe(
-        'Informe o preço unitário ou o valor total de aquisição comprovado.'
+        'Informe o preço unitário ou o valor total de aquisição comprovado.',
       );
     });
 
@@ -247,7 +255,7 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
         sourceReference: '',
       };
       expect(validateCostEvidenceDraft(draftNoRef)).toBe(
-        'Informe a origem ou referência do documento (ex: número da nota, DIRPF 2020 bens e direitos).'
+        'Informe a origem ou referência do documento (ex: número da nota, DIRPF 2020 bens e direitos).',
       );
     });
 
@@ -271,7 +279,7 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
         draft,
         'acc-custodia-1',
         '45fdffad-c00e-4ee0-a35f-447cac367a9d',
-        'REVIEW_REQUIRED'
+        'REVIEW_REQUIRED',
       );
 
       expect(payload).toEqual({
@@ -294,24 +302,24 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
   describe('3. Projeção Prévia (Preview) & Status Distinction', () => {
     it('renders CostAssessmentCard displaying current position custody, covered, and uncovered gap', () => {
       const assessment: CostAssessmentDto = {
-        status: 'INCOMPLETE',
-        positionQuantity: '900',
-        ledgerKnownQuantity: '0',
-        evidenceCoveredQuantity: '0',
-        totalCoveredQuantity: '0',
-        uncoveredQuantity: '900',
-        coveragePercent: '0.00',
-        verifiedKnownCost: [],
-        averageKnownCostForCoveredQuantity: null,
-        appliedEvidenceIds: [],
+        custody: {
+          status: 'INCOMPLETE',
+          positionQuantity: '900',
+          ledgerKnownQuantity: '0',
+          evidenceCoveredQuantity: '0',
+          totalCoveredQuantity: '0',
+          uncoveredQuantity: '900',
+          coveragePercent: '0.00',
+          verifiedKnownCost: [],
+          averageKnownCostForCoveredQuantity: null,
+          appliedEvidenceIds: [],
+        },
+        disposals: [],
+        taxCost: null,
       };
 
       const html = renderToString(
-        <CostAssessmentCard
-          assessment={assessment}
-          activeTicker="ITSA4"
-          positionQuantity="900"
-        />
+        <CostAssessmentCard assessment={assessment} activeTicker="ITSA4" positionQuantity="900" />,
       );
 
       expect(html).toContain('cost-assessment-card');
@@ -338,16 +346,20 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
       };
 
       const assessment: CostAssessmentDto = {
-        status: 'COMPLETE',
-        positionQuantity: '900',
-        ledgerKnownQuantity: '0',
-        evidenceCoveredQuantity: '900',
-        totalCoveredQuantity: '900',
-        uncoveredQuantity: '0',
-        coveragePercent: '100.00',
-        verifiedKnownCost: [{ amount: '7650.00', currency: 'BRL' }],
-        averageKnownCostForCoveredQuantity: { amount: '8.50', currency: 'BRL' },
-        appliedEvidenceIds: ['evid-1'],
+        custody: {
+          status: 'COMPLETE',
+          positionQuantity: '900',
+          ledgerKnownQuantity: '0',
+          evidenceCoveredQuantity: '900',
+          totalCoveredQuantity: '900',
+          uncoveredQuantity: '0',
+          coveragePercent: '100.00',
+          verifiedKnownCost: [{ amount: '7650.00', currency: 'BRL' }],
+          averageKnownCostForCoveredQuantity: { amount: '8.50', currency: 'BRL' },
+          appliedEvidenceIds: ['evid-1'],
+        },
+        disposals: [],
+        taxCost: null,
       };
 
       const html = renderToString(
@@ -356,12 +368,12 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
           preview={preview}
           activeTicker="ITSA4"
           positionQuantity="900"
-        />
+        />,
       );
 
       expect(html).toContain('100.00');
       expect(html).toContain('coberto');
-      expect(html).toContain('Posição com custo histórico 100% auditado');
+      expect(html).toContain('O custo da posição atualmente em carteira está completo');
     });
 
     it('distinguishes evidence lifecycle states: DRAFT, REVIEW_REQUIRED, VERIFIED, REJECTED', () => {
@@ -431,7 +443,7 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
       });
 
       const remainingIncomplete = positionsAfterItsa4Regularized.filter(
-        (p) => p.costBasisStatus === 'INCOMPLETE'
+        (p) => p.costBasisStatus === 'INCOMPLETE',
       );
 
       // Exactly 2 assets remain incomplete (JHSF3 and SAPR4)
@@ -446,11 +458,7 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
 
     it('preserves Fail-Closed fiscal protection: CostEvidenceBanner remains blocked when unverified evidence exists', () => {
       const html = renderToString(
-        <CostEvidenceBanner
-          isBlocked={true}
-          missingCount={3}
-          onGoToEvidence={() => {}}
-        />
+        <CostEvidenceBanner isBlocked={true} missingCount={3} onGoToEvidence={() => {}} />,
       );
 
       expect(html).toContain('cost-evidence-banner');
@@ -466,7 +474,7 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
       const canUnlockPosition = (
         evidenceStatus: string,
         coveredQty: string,
-        positionQty: string
+        positionQty: string,
       ): boolean => {
         if (evidenceStatus !== 'VERIFIED') return false;
         return Number(coveredQty) >= Number(positionQty);
@@ -489,9 +497,8 @@ describe('Project Atlas — UX de Regularização de Pendências de Custo Histó
     });
 
     it('normalizes Brazilian decimal input variations unambiguously', async () => {
-      const { normalizeDecimalField, isDecimal, isPositiveDecimal } = await import(
-        '../../apps/atlas-app/src/features/fiscal/cost-evidence-entry'
-      );
+      const { normalizeDecimalField, isDecimal, isPositiveDecimal } =
+        await import('../../apps/atlas-app/src/features/fiscal/cost-evidence-entry');
 
       // 1.234,56 (Brazilian thousands dot + decimal comma)
       expect(normalizeDecimalField('1.234,56')).toBe('1234.56');

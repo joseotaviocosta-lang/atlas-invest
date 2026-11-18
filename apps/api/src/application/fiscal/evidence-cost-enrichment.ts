@@ -1,8 +1,5 @@
 import type { CanonicalRealizedResult } from '@atlas/tax-engine';
-import {
-  Money,
-  type Transaction,
-} from '@atlas/domain';
+import { Money, type Transaction } from '@atlas/domain';
 import { replayPortfolio } from '@atlas/portfolio-engine';
 import {
   resolveTaxCost,
@@ -25,9 +22,7 @@ import type { CostBasisEvidenceRow } from '@atlas/database';
  *   reused read-only for as-of position quantities.
  */
 
-export function isTaxCostEvidenceEnrichmentEnabled(
-  env: NodeJS.ProcessEnv = process.env,
-): boolean {
+export function isTaxCostEvidenceEnrichmentEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.TAX_COST_EVIDENCE_ENRICHMENT_ENABLED === 'true';
 }
 
@@ -39,7 +34,9 @@ export function isTaxCostEvidenceEnrichmentEnabled(
 export function previousCivilDate(isoDate: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
   if (!match) throw new Error(`Invalid civil date '${isoDate}'`);
-  const prev = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) - 86400000);
+  const prev = new Date(
+    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) - 86400000,
+  );
   const y = prev.getUTCFullYear();
   const m = String(prev.getUTCMonth() + 1).padStart(2, '0');
   const d = String(prev.getUTCDate()).padStart(2, '0');
@@ -68,6 +65,14 @@ export interface EvidenceCostTrace {
   readonly ledgerKnownQuantity?: string;
   readonly evidenceKnownQuantity?: string;
   readonly resolvedCost?: string;
+  /**
+   * Pre-sale position quantity and still-unresolved remainder, attached only
+   * when the tax-cost resolution actually ran (APP-22F). Powers the
+   * human-readable "faltam X ações" recovery UX from the exact same numbers
+   * the gate used — never recomputed client-side.
+   */
+  readonly requiredQuantity?: string;
+  readonly missingQuantity?: string;
   readonly evidenceSources: readonly EvidenceCostTraceSourceRef[];
 }
 
@@ -133,7 +138,9 @@ export function enrichCanonicalRealizedWithEvidence(
   const out = new Map<string, CanonicalRealizedResult>(input.canonicalMap);
   const trace: EvidenceCostTrace[] = [];
   const sellsById = new Map<string, Transaction>();
-  for (const tx of input.transactions as unknown as Array<Transaction & { id?: unknown; type?: string }>) {
+  for (const tx of input.transactions as unknown as Array<
+    Transaction & { id?: unknown; type?: string }
+  >) {
     if (tx.type === 'SELL') sellsById.set(String(tx.id), tx);
   }
 
@@ -149,14 +156,27 @@ export function enrichCanonicalRealizedWithEvidence(
     };
     const accountId = String(sellAny.accountId ?? '');
     const assetId = String(sellAny.assetId ?? '');
-    const tradeDate = typeof sellAny.tradeDate === 'string' ? sellAny.tradeDate : sellAny.tradeDate?.toString?.() ?? '';
+    const tradeDate =
+      typeof sellAny.tradeDate === 'string'
+        ? sellAny.tradeDate
+        : (sellAny.tradeDate?.toString?.() ?? '');
     const context = { transactionId: txId, assetId, tradeDate };
     if (entry.status === 'KNOWN') {
-      trace.push({ ...context, source: 'CANONICAL_LEDGER', resolutionStatus: 'COMPLETE_LEDGER_ONLY', evidenceSources: [] });
+      trace.push({
+        ...context,
+        source: 'CANONICAL_LEDGER',
+        resolutionStatus: 'COMPLETE_LEDGER_ONLY',
+        evidenceSources: [],
+      });
       continue;
     }
     if (!input.enabled) {
-      trace.push({ ...context, source: 'UNKNOWN', resolutionStatus: 'NOT_EVALUATED', evidenceSources: [] });
+      trace.push({
+        ...context,
+        source: 'UNKNOWN',
+        resolutionStatus: 'NOT_EVALUATED',
+        evidenceSources: [],
+      });
       continue;
     }
     const sellQty = String(sellAny.quantity?.value ?? '');
@@ -183,7 +203,12 @@ export function enrichCanonicalRealizedWithEvidence(
       const pos = replayed.state.accounts.get(accountId)?.assets.get(assetId);
       if (pos) positionQty = pos.quantity.value;
     } catch {
-      trace.push({ ...context, source: 'UNKNOWN', resolutionStatus: 'UNKNOWN', evidenceSources: [] });
+      trace.push({
+        ...context,
+        source: 'UNKNOWN',
+        resolutionStatus: 'UNKNOWN',
+        evidenceSources: [],
+      });
       continue;
     }
 
@@ -198,11 +223,16 @@ export function enrichCanonicalRealizedWithEvidence(
       asOfDate: tradeDate,
     });
 
-    if (resolution.status !== 'COMPLETE_WITH_VERIFIED_EVIDENCE' || !resolution.resolvedAverageCost) {
+    if (
+      resolution.status !== 'COMPLETE_WITH_VERIFIED_EVIDENCE' ||
+      !resolution.resolvedAverageCost
+    ) {
       trace.push({
         ...context,
         source: 'UNKNOWN',
         resolutionStatus: resolution.status,
+        requiredQuantity: positionQty,
+        missingQuantity: resolution.uncoveredQuantity,
         evidenceSources: [],
       });
       continue;
@@ -216,9 +246,12 @@ export function enrichCanonicalRealizedWithEvidence(
       });
       continue;
     }
-    const costBasisRemoved = Money.from(resolution.resolvedAverageCost, currency).multiply(sellQty).amount;
-    const realizedGainLoss = Money.from(entry.netProceeds, currency)
-      .subtract(Money.from(costBasisRemoved, currency)).amount;
+    const costBasisRemoved = Money.from(resolution.resolvedAverageCost, currency).multiply(
+      sellQty,
+    ).amount;
+    const realizedGainLoss = Money.from(entry.netProceeds, currency).subtract(
+      Money.from(costBasisRemoved, currency),
+    ).amount;
     out.set(txId, {
       netProceeds: entry.netProceeds,
       costBasisRemoved,
@@ -232,11 +265,15 @@ export function enrichCanonicalRealizedWithEvidence(
       resolutionStatus: resolution.status,
       ledgerKnownQuantity: resolution.ledgerKnownQuantity,
       evidenceKnownQuantity: resolution.evidenceKnownQuantity,
+      requiredQuantity: positionQty,
+      missingQuantity: resolution.uncoveredQuantity,
       resolvedCost: resolution.resolvedCost ?? undefined,
       evidenceSources: traceSourceRefs(
         scopeRows.filter((row) =>
           resolution.lots.some(
-            (lot) => lot.sourceKind === 'VERIFIED_EVIDENCE' && (lot as { evidenceId?: string }).evidenceId === row.id,
+            (lot) =>
+              lot.sourceKind === 'VERIFIED_EVIDENCE' &&
+              (lot as { evidenceId?: string }).evidenceId === row.id,
           ),
         ),
       ),
@@ -245,4 +282,3 @@ export function enrichCanonicalRealizedWithEvidence(
 
   return { map: out, trace: Object.freeze(trace) };
 }
-

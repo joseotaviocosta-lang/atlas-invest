@@ -26,6 +26,19 @@ export interface CostEvidenceSectionProps {
   selectedAssetId?: string | null;
   autoOpenRegularize?: boolean;
   onNavigateBack?: () => void;
+  /** Ticker lookup for assets possibly absent from positions (e.g. fully sold). */
+  assetTickerById?: Record<string, string>;
+  /** Deep-link to a specific sale pendency (?saleId=). */
+  selectedSaleId?: string | null;
+  /** Per-asset missing quantities from the monthly fiscal blockers (canonical, server-computed). */
+  fiscalMissingByAsset?: Record<string, string>;
+}
+
+export interface SaleRegularizationContext {
+  transactionId: string;
+  tradeDate: string;
+  soldQuantity: string;
+  missingQuantity: string;
 }
 
 export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
@@ -34,15 +47,22 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
   selectedAssetId: initialAssetId,
   autoOpenRegularize = false,
   onNavigateBack,
+  assetTickerById,
+  selectedSaleId,
+  fiscalMissingByAsset,
 }) => {
   // 1. Identify incomplete positions
   const incompletePositions = positions.filter((p) => p.costBasisStatus === 'INCOMPLETE');
 
-  // 2. Default to initialAssetId or first incomplete position or first available
+  const resolveTicker = (assetId: string, fallback?: string | null): string =>
+    assetTickerById?.[assetId] ||
+    positions.find((p) => p.assetId === assetId)?.ticker ||
+    fallback ||
+    `${assetId.slice(0, 8)}…`;
+
+  // 2. Default to initialAssetId (positions or fiscal highlight) or first incomplete position or first available
   const [activeAssetId, setActiveAssetId] = useState<string>(() => {
-    if (initialAssetId && positions.some((p) => p.assetId === initialAssetId)) {
-      return initialAssetId;
-    }
+    if (initialAssetId) return initialAssetId;
     if (incompletePositions.length > 0 && incompletePositions[0]?.assetId) {
       return incompletePositions[0].assetId;
     }
@@ -50,28 +70,20 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
   });
 
   useEffect(() => {
-    if (initialAssetId && positions.some((p) => p.assetId === initialAssetId)) {
+    if (initialAssetId) {
       setActiveAssetId(initialAssetId);
     }
-  }, [initialAssetId, positions]);
+  }, [initialAssetId]);
 
   const activePosition = positions.find((p) => p.assetId === activeAssetId);
-  const activeTicker = activePosition?.ticker || activePosition?.assetId.slice(0, 6) || 'Ativo';
+  const activeTicker = activePosition?.ticker || resolveTicker(activeAssetId, 'Ativo');
 
   // 3. Accounts query
   const { data: accounts = [], isLoading: isLoadingAccounts } = usePortfolioAccounts(portfolioId);
   const activeAccountId = accounts[0]?.id || '';
 
-  // 4. Modal state
-  const [isModalOpen, setIsModalOpen] = useState(autoOpenRegularize);
-
-  useEffect(() => {
-    if (autoOpenRegularize && activeAssetId) {
-      setIsModalOpen(true);
-    }
-  }, [autoOpenRegularize, activeAssetId]);
-
-  // 5. Cost evidence list & assessment queries
+  // 4. Cost evidence list & assessment queries (declared before modal state
+  // so deep-link initialization can read the cached assessment synchronously)
   const {
     data: evidenceRows = [],
     isLoading: isLoadingList,
@@ -85,11 +97,77 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
     data: assessment,
     isLoading: isLoadingAssessment,
     refetch: refetchAssessment,
-  } = useCostEvidenceAssessment(
-    portfolioId,
-    activeAccountId || null,
-    activeAssetId || null
+  } = useCostEvidenceAssessment(portfolioId, activeAccountId || null, activeAssetId || null);
+
+  const deepLinkedDisposal = React.useMemo(() => {
+    if (!selectedSaleId) return null;
+    const target = assessment?.disposals?.find((d) => d.transactionId === selectedSaleId);
+    return target && target.missingQuantity !== '0' ? target : null;
+  }, [selectedSaleId, assessment]);
+
+  // 5. Modal state (+ optional sale-specific regularization context)
+  const [isModalOpen, setIsModalOpen] = useState(
+    () => autoOpenRegularize || Boolean(deepLinkedDisposal),
   );
+  const [saleContext, setSaleContext] = useState<SaleRegularizationContext | null>(() =>
+    deepLinkedDisposal
+      ? {
+          transactionId: deepLinkedDisposal.transactionId,
+          tradeDate: deepLinkedDisposal.tradeDate,
+          soldQuantity: deepLinkedDisposal.soldQuantity,
+          missingQuantity: deepLinkedDisposal.missingQuantity,
+        }
+      : null,
+  );
+
+  useEffect(() => {
+    if (autoOpenRegularize && activeAssetId) {
+      setIsModalOpen(true);
+    }
+  }, [autoOpenRegularize, activeAssetId]);
+
+  // Async arrival: open once the assessment loads after mount.
+  useEffect(() => {
+    if (!selectedSaleId || !assessment?.disposals || isModalOpen) return;
+    const target = assessment.disposals.find((d) => d.transactionId === selectedSaleId);
+    if (target && target.missingQuantity && target.missingQuantity !== '0') {
+      openRegularizeSale(target);
+    }
+    // Intentionally keyed on the sale id + assessment presence only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSaleId, Boolean(assessment?.disposals)]);
+
+  const saleContextKey = saleContext
+    ? `${saleContext.transactionId}:${saleContext.missingQuantity}`
+    : '';
+  const modalInitialDraft = React.useMemo(
+    () => (saleContext ? { quantityCovered: saleContext.missingQuantity } : undefined),
+    // Stable per targeted sale; identity must not churn while the user types.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [saleContextKey],
+  );
+
+  const openRegularizeSale = (disposal: {
+    transactionId: string;
+    tradeDate: string;
+    soldQuantity: string;
+    missingQuantity: string;
+  }) => {
+    setSaleContext({
+      transactionId: disposal.transactionId,
+      tradeDate: disposal.tradeDate,
+      soldQuantity: disposal.soldQuantity,
+      missingQuantity: disposal.missingQuantity,
+    });
+    setActionError(null);
+    setActionSuccess(null);
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setSaleContext(null);
+  };
 
   // 6. Action mutations
   const submitMutation = useSubmitCostEvidence(portfolioId);
@@ -146,6 +224,19 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
     }
   };
 
+  // APP-22F: fiscal pendencies derived from the monthly gate (canonical,
+  // server-computed). Shown ahead of raw custody positions.
+  const fiscalPendingEntries = React.useMemo(() => {
+    if (!fiscalMissingByAsset) return [];
+    return Object.entries(fiscalMissingByAsset)
+      .filter(([, qty]) => qty !== '0')
+      .map(([assetId, missingQuantity]) => ({
+        assetId,
+        missingQuantity,
+        ticker: resolveTicker(assetId, null),
+      }));
+  }, [fiscalMissingByAsset, positions, assetTickerById]);
+
   const assetOptions = positions.map((p) => ({
     value: p.assetId,
     label: `${p.ticker || p.assetId.slice(0, 8)} (${p.costBasisStatus === 'INCOMPLETE' ? '⚠️ Custo Pendente' : 'Auditado'})`,
@@ -161,7 +252,15 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
       }}
     >
       {/* Header with Navigation Breadcrumb */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: `${spacing.md}px` }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: `${spacing.md}px`,
+        }}
+      >
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             {onNavigateBack && (
@@ -194,15 +293,15 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
               lineHeight: 1.5,
             }}
           >
-            Auditoria, regularização e histórico de documentos de aquisição anterior a 28/11/2019.
+            Auditoria e regularização do custo de aquisição: custódia atual e histórico de vendas.
           </p>
         </div>
 
         {/* Global Protection Badge */}
         <Badge variant={incompletePositions.length > 0 ? 'warning' : 'positive'}>
           {incompletePositions.length > 0
-            ? `${incompletePositions.length} pendências documentais`
-            : '100% dos ativos regularizados'}
+            ? `${incompletePositions.length} pendências documentais (custódia)`
+            : 'Custódia 100% regularizada'}
         </Badge>
       </div>
 
@@ -255,13 +354,80 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
             Origem das Pendências &amp; Orientações Fiscais
           </span>
         </div>
-        <p style={{ margin: 0, fontSize: '0.8125rem', color: colors.textSecondary, lineHeight: 1.6 }}>
-          Para ativos com compras anteriores a <strong>28/11/2019</strong>, o custo histórico não consta no arquivo oficial inicial da B3.
-          Comprove a aquisição original utilizando sua <strong>DIRPF 2020 (Ano-calendário 2019 — Bens e Direitos)</strong> ou nota de corretagem original.
+        <p
+          style={{ margin: 0, fontSize: '0.8125rem', color: colors.textSecondary, lineHeight: 1.6 }}
+        >
+          Para operações anteriores ao início do histórico importado da B3, o custo de aquisição
+          pode não constar nos arquivos disponíveis no Atlas. Comprove a aquisição original com
+          documento idôneo da época: nota de corretagem, extrato da corretora, declaração anterior
+          (ex.: DIRPF), documento de transferência ou outro comprovante compatível.
         </p>
       </div>
 
-      {/* Pending Items Fast-Selector */}
+      {/* APP-22F: fiscal sale pendencies come first (they block apuração even when custody is covered) */}
+      {fiscalPendingEntries.length > 0 && (
+        <div
+          data-testid="fiscal-pending-chips"
+          style={{
+            backgroundColor: `${colors.negative}08`,
+            border: `1px solid ${colors.negative}30`,
+            borderRadius: `${borderRadius.lg}px`,
+            padding: `${spacing.md}px`,
+          }}
+        >
+          <div
+            style={{
+              fontSize: '0.75rem',
+              fontWeight: 700,
+              color: colors.textSecondary,
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
+              marginBottom: `${spacing.sm}px`,
+            }}
+          >
+            Pendências fiscais em vendas ({fiscalPendingEntries.length})
+          </div>
+
+          <div style={{ display: 'flex', gap: `${spacing.sm}px`, flexWrap: 'wrap' }}>
+            {fiscalPendingEntries.map((entry) => {
+              const isSelected = entry.assetId === activeAssetId;
+              return (
+                <button
+                  key={entry.assetId}
+                  type="button"
+                  data-testid={`fiscal-pending-chip-${entry.ticker}`}
+                  onClick={() => {
+                    setActiveAssetId(entry.assetId);
+                    setActionError(null);
+                    setActionSuccess(null);
+                  }}
+                  style={{
+                    backgroundColor: isSelected ? `${colors.negative}20` : colors.surface,
+                    border: `1px solid ${isSelected ? colors.negative : colors.border}`,
+                    borderRadius: `${borderRadius.md}px`,
+                    padding: `${spacing.xs}px ${spacing.md}px`,
+                    color: isSelected ? colors.negative : colors.textPrimary,
+                    fontWeight: isSelected ? 700 : 500,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    fontSize: '0.8125rem',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <span>⚠️ {entry.ticker}</span>
+                  <span style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
+                    ({formatQuantity(entry.missingQuantity)} ações pendentes)
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Pending Items Fast-Selector (current custody positions) */}
       {incompletePositions.length > 0 && (
         <div
           data-testid="incomplete-assets-chips"
@@ -339,18 +505,24 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
         />
       </div>
 
-      {/* Main Assessment Card */}
+      {/* Main Assessment Card (custody + fiscal history split) */}
       {isLoadingAssessment || isLoadingAccounts ? (
         <Skeleton height={200} />
-      ) : activePosition ? (
+      ) : assessment ? (
         <CostAssessmentCard
-          assessment={assessment ?? null}
+          assessment={assessment}
           activeTicker={activeTicker}
           accountName={accounts[0]?.name || 'Custódia Principal'}
-          positionQuantity={activePosition.quantity}
+          positionQuantity={activePosition?.quantity}
           onOpenRegularize={() => setIsModalOpen(true)}
+          onRegularizeSale={(disposal) => openRegularizeSale(disposal)}
         />
-      ) : null}
+      ) : (
+        <EmptyState
+          title="Sem dados de base de custo para este ativo"
+          description="Selecione um ativo com posição ou uma pendência fiscal acima."
+        />
+      )}
 
       {/* Evidence Table */}
       <Card
@@ -423,22 +595,39 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
                         opacity: viewState.isCurrent ? 1 : 0.6,
                       }}
                     >
-                      <td style={{ padding: `${spacing.sm}px`, fontWeight: 700, color: colors.textPrimary }}>
+                      <td
+                        style={{
+                          padding: `${spacing.sm}px`,
+                          fontWeight: 700,
+                          color: colors.textPrimary,
+                        }}
+                      >
                         v{ev.version}
                       </td>
                       <td style={{ padding: `${spacing.sm}px`, color: colors.textPrimary }}>
                         {COST_EVIDENCE_TYPE_LABELS[ev.evidenceType] || ev.evidenceType}
                       </td>
-                      <td style={{ padding: `${spacing.sm}px`, textAlign: 'right', fontWeight: 600 }}>
+                      <td
+                        style={{ padding: `${spacing.sm}px`, textAlign: 'right', fontWeight: 600 }}
+                      >
                         {formatQuantity(ev.quantityCovered)}
                       </td>
-                      <td style={{ padding: `${spacing.sm}px`, textAlign: 'right', fontWeight: 600 }}>
+                      <td
+                        style={{ padding: `${spacing.sm}px`, textAlign: 'right', fontWeight: 600 }}
+                      >
                         {ev.totalCost ? formatCurrency(ev.totalCost, ev.currency || 'BRL') : '—'}
                       </td>
                       <td style={{ padding: `${spacing.sm}px`, color: colors.textSecondary }}>
                         {ev.acquisitionDate}
                       </td>
-                      <td style={{ padding: `${spacing.sm}px`, color: colors.textSecondary, maxWidth: '200px', wordBreak: 'break-word' }}>
+                      <td
+                        style={{
+                          padding: `${spacing.sm}px`,
+                          color: colors.textSecondary,
+                          maxWidth: '200px',
+                          wordBreak: 'break-word',
+                        }}
+                      >
                         {ev.sourceReference}
                       </td>
                       <td style={{ padding: `${spacing.sm}px` }}>
@@ -465,7 +654,13 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
                           {COST_EVIDENCE_STATUS_LABELS[ev.status] || ev.status}
                         </span>
                         {viewState.historicalLabel && (
-                          <div style={{ fontSize: '0.6875rem', color: colors.textSecondary, marginTop: '2px' }}>
+                          <div
+                            style={{
+                              fontSize: '0.6875rem',
+                              color: colors.textSecondary,
+                              marginTop: '2px',
+                            }}
+                          >
                             {viewState.historicalLabel}
                           </div>
                         )}
@@ -503,7 +698,12 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
                                 size="sm"
                                 data-testid={`reject-evidence-${ev.id}`}
                                 onClick={() => setRejectingId(ev.id)}
-                                style={{ fontSize: '0.6875rem', padding: '3px 8px', borderColor: colors.negative, color: colors.negative }}
+                                style={{
+                                  fontSize: '0.6875rem',
+                                  padding: '3px 8px',
+                                  borderColor: colors.negative,
+                                  color: colors.negative,
+                                }}
                               >
                                 Rejeitar
                               </Button>
@@ -512,7 +712,14 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
                         </div>
 
                         {rejectingId === ev.id && (
-                          <div style={{ marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <div
+                            style={{
+                              marginTop: '6px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '4px',
+                            }}
+                          >
                             <input
                               type="text"
                               placeholder="Motivo da rejeição"
@@ -527,7 +734,9 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
                                 borderRadius: `${borderRadius.sm}px`,
                               }}
                             />
-                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '4px' }}>
+                            <div
+                              style={{ display: 'flex', justifyContent: 'flex-end', gap: '4px' }}
+                            >
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -541,7 +750,11 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
                                 size="sm"
                                 onClick={() => handleRejectConfirm(ev.id)}
                                 disabled={rejectMutation.isPending}
-                                style={{ fontSize: '0.6875rem', padding: '2px 6px', backgroundColor: colors.negative }}
+                                style={{
+                                  fontSize: '0.6875rem',
+                                  padding: '2px 6px',
+                                  backgroundColor: colors.negative,
+                                }}
                               >
                                 Confirmar Rejeição
                               </Button>
@@ -573,16 +786,18 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
         🛡️ <strong>Garantia de Segurança Tributária:</strong> {COST_EVIDENCE_FAIL_CLOSED_DISCLOSURE}
       </div>
 
-      {/* The Regularization Form Modal */}
+      {/* The Regularization Form Modal (supports sale-specific regularization) */}
       {isModalOpen && (
         <CostEvidenceModal
           isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
+          onClose={closeModal}
           portfolioId={portfolioId}
           accountId={activeAccountId}
           assetId={activeAssetId}
           assetTicker={activeTicker}
           positionQuantity={activePosition?.quantity}
+          saleContext={saleContext}
+          initialDraft={modalInitialDraft}
           onSuccess={() => {
             refetchList();
             refetchAssessment();

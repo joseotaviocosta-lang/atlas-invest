@@ -138,6 +138,8 @@ describe('APP-22F: monthly liability cost-basis blockers', () => {
       tradeDate: '2026-10-08',
       competence: '2026-10',
       resolutionStatus: 'PARTIAL',
+      requiredQuantity: '1200.54',
+      missingQuantity: '200',
     });
     // Equity production path keeps failing closed on the unresolved sale.
     const normal = res.equity.normal;
@@ -172,9 +174,13 @@ describe('APP-22F: monthly liability cost-basis blockers', () => {
       expect(Object.keys(b).sort()).toEqual([
         'assetId',
         'competence',
+        'missingQuantity',
+        'requiredQuantity',
         'resolutionStatus',
         'tradeDate',
+        'transactionId',
       ]);
+      expect(b).toMatchObject({ requiredQuantity: '1200.54', missingQuantity: '200' });
     }
   });
 });

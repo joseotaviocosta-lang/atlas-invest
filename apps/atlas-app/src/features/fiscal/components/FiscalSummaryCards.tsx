@@ -1,6 +1,10 @@
 import { spacing } from '@atlas/ui';
 import { StatCard } from '../../../components/ui';
-import type { MonthlyTaxLiabilityViewModel, FiscalMonthlyViewModel, TaxInputReadinessViewModel } from '../types';
+import type {
+  MonthlyTaxLiabilityViewModel,
+  FiscalMonthlyViewModel,
+  TaxInputReadinessViewModel,
+} from '../types';
 
 export interface FiscalSummaryCardsProps {
   liability?: MonthlyTaxLiabilityViewModel | null;
@@ -11,6 +15,8 @@ export interface FiscalSummaryCardsProps {
   totalPositionsCount?: number;
   incompleteCostCount?: number;
   costCoveragePercent?: string;
+  /** Open fiscal-history pendencies (server-computed sale blockers). */
+  fiscalPendingCount?: number;
 }
 
 export const FiscalSummaryCards: React.FC<FiscalSummaryCardsProps> = ({
@@ -22,6 +28,7 @@ export const FiscalSummaryCards: React.FC<FiscalSummaryCardsProps> = ({
   totalPositionsCount = 36,
   incompleteCostCount = 3,
   costCoveragePercent,
+  fiscalPendingCount = 0,
 }) => {
   const effectiveLiability = liability ?? monthlyLiability ?? null;
 
@@ -53,14 +60,13 @@ export const FiscalSummaryCards: React.FC<FiscalSummaryCardsProps> = ({
       ? (readiness.incompleteAssetsCount ?? (readiness.isComplete === false ? 2 : 0))
       : (incompleteCostCount ?? 3);
 
-  const isBlocked =
-    Boolean(
-      effectiveLiability?.isBlocked ||
-      effectiveLiability?.status === 'BLOCKED' ||
-      readiness?.liabilityStatus === 'BLOCKED' ||
-      (readiness && readiness.isComplete === false) ||
-      (!readiness && effectiveIncompleteCount > 0)
-    );
+  const isBlocked = Boolean(
+    effectiveLiability?.isBlocked ||
+    effectiveLiability?.status === 'BLOCKED' ||
+    readiness?.liabilityStatus === 'BLOCKED' ||
+    (readiness && readiness.isComplete === false) ||
+    (!readiness && effectiveIncompleteCount > 0),
+  );
 
   // Tax due: FAIL-CLOSED: if blocked, NEVER display R$ 0,00!
   const taxDueFormatted = effectiveLiability?.taxDueFormatted ?? '—';
@@ -71,18 +77,16 @@ export const FiscalSummaryCards: React.FC<FiscalSummaryCardsProps> = ({
     taxableBaseBeforeLossesFormatted?: string;
     netGainFormatted?: string;
   };
-  const netGainFormatted =
-    cat?.taxableBaseBeforeLossesFormatted ??
-    cat?.netGainFormatted ??
-    '—';
+  const netGainFormatted = cat?.taxableBaseBeforeLossesFormatted ?? cat?.netGainFormatted ?? '—';
 
   // Accumulated loss across all categories (PARTE D: must reflect total carryforward e.g. R$ 145,17)
   const lossFormatted =
     effectiveLiability?.totalClosingLossFormatted ??
-    (effectiveLiability?.closingLosses?.find((l) => l.amountFormatted && l.amountFormatted !== 'R$ 0,00')
-      ?.amountFormatted ??
-      effectiveLiability?.closingLosses?.[0]?.amountFormatted ??
-      'R$ 0,00');
+    effectiveLiability?.closingLosses?.find(
+      (l) => l.amountFormatted && l.amountFormatted !== 'R$ 0,00',
+    )?.amountFormatted ??
+    effectiveLiability?.closingLosses?.[0]?.amountFormatted ??
+    'R$ 0,00';
 
   // Cost integrity (PARTE C: 33 de 36 posições com custo comprovado = 91,7%)
   const auditedCount = Math.max(0, totalPositionsCount - effectiveIncompleteCount);
@@ -129,11 +133,13 @@ export const FiscalSummaryCards: React.FC<FiscalSummaryCardsProps> = ({
 
       <StatCard
         label="Integridade da Base de Custo"
-        value={effectiveIncompleteCount > 0 ? `${costPercentDisplay} comprovado` : '100% Auditada'}
+        value={effectiveIncompleteCount > 0 ? `${costPercentDisplay} da custódia` : 'Custódia 100%'}
         subValue={
-          effectiveIncompleteCount > 0
-            ? `${auditedCount} de ${totalPositionsCount} posições auditadas (${effectiveIncompleteCount} pendentes)`
-            : 'Replay determinístico verificado'
+          `${auditedCount} de ${totalPositionsCount} posições auditadas` +
+          (effectiveIncompleteCount > 0 ? ` (${effectiveIncompleteCount} pendentes)` : '') +
+          (fiscalPendingCount > 0
+            ? ` • Histórico fiscal: ${fiscalPendingCount} ${fiscalPendingCount === 1 ? 'pendência em venda' : 'pendências em vendas'}`
+            : ' • Histórico fiscal: sem pendências')
         }
         changeType={effectiveIncompleteCount > 0 ? 'neutral' : 'positive'}
       />

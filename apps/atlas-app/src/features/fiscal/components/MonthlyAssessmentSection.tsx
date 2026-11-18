@@ -1,4 +1,4 @@
-import { colors, spacing } from '@atlas/ui';
+import { colors, spacing, formatQuantity } from '@atlas/ui';
 import { Card, Badge, Skeleton, ErrorState, Button } from '../../../components/ui';
 import type {
   MonthlyTaxLiabilityViewModel,
@@ -17,8 +17,8 @@ export interface MonthlyAssessmentSectionProps {
   isBlocked?: boolean;
   /** Ticker lookup by canonical assetId (identity stays assetId; ticker is display-only). */
   assetTickerById?: Record<string, string>;
-  /** Deep-link to Base de Custo & Evidências, optionally focused on one asset. */
-  onGoToEvidence?: (assetId?: string) => void;
+  /** Deep-link to Base de Custo & Evidências, optionally focused on one asset or sale. */
+  onGoToEvidence?: (assetId?: string, saleId?: string) => void;
   /** Explicit revalidation: refetches the on-read assessment (real operation, not a fake recompute). */
   onReload?: () => void;
   isReloading?: boolean;
@@ -314,34 +314,49 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
               lineHeight: 1.6,
             }}
           >
-            {costBasisBlockers.map((b) => (
-              <li key={`${b.assetId}-${b.tradeDate}`}>
-                <strong style={{ color: colors.textPrimary }}>{tickerOf(b.assetId)}</strong>
-                {' — falta comprovação do custo de aquisição'}
-                {b.tradeDate ? ` (venda em ${formatCivilDate(b.tradeDate)})` : ''}:{' '}
-                {blockerReasonLabel(b.resolutionStatus)}
-                {onGoToEvidence && (
-                  <button
-                    type="button"
-                    onClick={() => onGoToEvidence(b.assetId)}
-                    data-testid={`goto-evidence-${b.assetId.slice(0, 8)}`}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: colors.accent,
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      padding: '0 0 0 8px',
-                      textDecoration: 'underline',
-                      minHeight: '32px',
-                    }}
-                  >
-                    Ver pendência
-                  </button>
-                )}
-              </li>
-            ))}
+            {costBasisBlockers.map((b) => {
+              const missing =
+                b.missingQuantity && b.missingQuantity !== '0' ? b.missingQuantity : null;
+              return (
+                <li key={`${b.assetId}-${b.tradeDate}`}>
+                  <strong style={{ color: colors.textPrimary }}>{tickerOf(b.assetId)}</strong>
+                  {missing ? (
+                    <span>
+                      {' '}
+                      — faltam{' '}
+                      <strong style={{ color: colors.textPrimary }}>
+                        {formatQuantity(missing)} ações
+                      </strong>{' '}
+                      sem custo comprovado
+                    </span>
+                  ) : (
+                    <span> — falta comprovação do custo de aquisição</span>
+                  )}
+                  {b.tradeDate ? ` (venda em ${formatCivilDate(b.tradeDate)})` : ''}:{' '}
+                  {blockerReasonLabel(b.resolutionStatus)}
+                  {onGoToEvidence && (
+                    <button
+                      type="button"
+                      onClick={() => onGoToEvidence(b.assetId, b.transactionId ?? undefined)}
+                      data-testid={`goto-evidence-${b.assetId.slice(0, 8)}`}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: colors.accent,
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        padding: '0 0 0 8px',
+                        textDecoration: 'underline',
+                        minHeight: '32px',
+                      }}
+                    >
+                      Ver pendência
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             {onGoToEvidence && (

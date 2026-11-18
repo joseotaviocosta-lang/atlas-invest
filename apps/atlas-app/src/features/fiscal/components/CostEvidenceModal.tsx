@@ -11,6 +11,21 @@ import {
 import { useCreateCostEvidence, usePreviewCostEvidence } from '../hooks';
 import type { CostEvidencePreviewDto } from '../types';
 
+function formatCivilDate(isoDate: string): string {
+  const parts = isoDate.slice(0, 10).split('-');
+  if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+  return isoDate;
+}
+
+export interface CostEvidenceSaleContext {
+  transactionId: string;
+  tradeDate: string;
+  soldQuantity: string;
+  missingQuantity: string;
+}
+
 export interface CostEvidenceModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -20,6 +35,8 @@ export interface CostEvidenceModalProps {
   assetTicker: string;
   positionQuantity?: string | null;
   initialDraft?: Partial<CostEvidenceDraft>;
+  /** Focus the form on one sale's missing quantity (APP-22F §18: never re-asks covered lots). */
+  saleContext?: CostEvidenceSaleContext | null;
   onSuccess?: () => void;
 }
 
@@ -32,6 +49,7 @@ export const CostEvidenceModal: React.FC<CostEvidenceModalProps> = ({
   assetTicker,
   positionQuantity,
   initialDraft,
+  saleContext,
   onSuccess,
 }) => {
   const [draft, setDraft] = useState<CostEvidenceDraft>(() => ({
@@ -57,14 +75,14 @@ export const CostEvidenceModal: React.FC<CostEvidenceModalProps> = ({
   const previewMutation = usePreviewCostEvidence(portfolioId);
   const createMutation = useCreateCostEvidence(portfolioId);
 
-  const handleFieldChange = (field: keyof CostEvidenceDraft) => (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
-    setDraft((prev) => ({ ...prev, [field]: e.target.value }));
-    setDraftError(null);
-    setFlowError(null);
-    setPreview(null);
-  };
+  const handleFieldChange =
+    (field: keyof CostEvidenceDraft) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+      setDraft((prev) => ({ ...prev, [field]: e.target.value }));
+      setDraftError(null);
+      setFlowError(null);
+      setPreview(null);
+    };
 
   const handlePreview = async () => {
     const error = validateCostEvidenceDraft(draft);
@@ -134,7 +152,14 @@ export const CostEvidenceModal: React.FC<CostEvidenceModalProps> = ({
             color: colors.textSecondary,
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '4px',
+            }}
+          >
             <span style={{ fontWeight: 700, color: colors.textPrimary, fontSize: '0.875rem' }}>
               Ativo: {assetTicker}
             </span>
@@ -144,9 +169,40 @@ export const CostEvidenceModal: React.FC<CostEvidenceModalProps> = ({
               </span>
             )}
           </div>
-          <div>
-            Informe os dados factuais da compra original (anterior a 28/11/2019). O custo histórico comprovado será auditado no livro de evidências sem presumir custos ou cotações de mercado.
-          </div>
+          {saleContext ? (
+            <div
+              data-testid="sale-regularization-context"
+              style={{
+                marginTop: '8px',
+                padding: '8px 10px',
+                borderRadius: `${borderRadius.sm}px`,
+                backgroundColor: `${colors.warning}12`,
+                border: `1px solid ${colors.warning}40`,
+                color: colors.textPrimary,
+              }}
+            >
+              <div style={{ fontWeight: 700, marginBottom: '2px' }}>
+                Regularizando venda de {formatCivilDate(saleContext.tradeDate)}
+              </div>
+              <div>
+                Vendidas: <strong>{formatQuantity(saleContext.soldQuantity)} ações</strong>
+                {' • '}Faltam comprovar:{' '}
+                <strong>{formatQuantity(saleContext.missingQuantity)} ações</strong>.
+              </div>
+              <div style={{ color: colors.textSecondary, marginTop: '2px' }}>
+                Informe abaixo apenas a quantidade ainda sem custo. As quantidades já comprovadas
+                não precisam ser reenviadas.
+              </div>
+            </div>
+          ) : (
+            <div>
+              Informe os dados factuais da compra original. Para operações anteriores ao início do
+              histórico importado da B3, utilize documento idôneo da época (nota de corretagem,
+              extrato da corretora, declaração anterior, documento de transferência ou outro
+              comprovante). O custo histórico comprovado será auditado no livro de evidências sem
+              presumir custos ou cotações de mercado.
+            </div>
+          )}
         </div>
 
         {/* Form Error Alert */}
@@ -254,25 +310,33 @@ export const CostEvidenceModal: React.FC<CostEvidenceModalProps> = ({
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ color: colors.textSecondary }}>Posição em Custódia:</span>
-              <strong style={{ color: colors.textPrimary }}>{formatQuantity(preview.positionQuantity)} ações</strong>
+              <strong style={{ color: colors.textPrimary }}>
+                {formatQuantity(preview.positionQuantity)} ações
+              </strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ color: colors.textSecondary }}>Cobertura Comprovada Projetada:</span>
               <strong style={{ color: colors.positive }}>
-                {formatQuantity(preview.hypotheticalCoveredQuantity)} ações ({preview.coveragePercent}%)
+                {formatQuantity(preview.hypotheticalCoveredQuantity)} ações (
+                {preview.coveragePercent}%)
               </strong>
             </div>
             {preview.uncoveredQuantity !== '0' && (
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: colors.textSecondary }}>Restante a Comprovar:</span>
-                <span style={{ color: colors.warning }}>{formatQuantity(preview.uncoveredQuantity)} ações</span>
+                <span style={{ color: colors.warning }}>
+                  {formatQuantity(preview.uncoveredQuantity)} ações
+                </span>
               </div>
             )}
             {preview.verifiedKnownCost.length > 0 && (
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: colors.textSecondary }}>Custo Total Conhecido:</span>
                 <strong style={{ color: colors.textPrimary }}>
-                  {formatCurrency(preview.verifiedKnownCost[0]?.amount || '0', preview.verifiedKnownCost[0]?.currency || 'BRL')}
+                  {formatCurrency(
+                    preview.verifiedKnownCost[0]?.amount || '0',
+                    preview.verifiedKnownCost[0]?.currency || 'BRL',
+                  )}
                 </strong>
               </div>
             )}

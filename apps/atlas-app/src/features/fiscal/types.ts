@@ -77,9 +77,21 @@ export interface CostEvidenceRowDto extends CostEvidenceDto {
   sourceReference: string;
 }
 
-export interface CostAssessmentDto {
+export interface CostDisposalAssessmentDto {
+  transactionId: string;
+  tradeDate: string;
+  soldQuantity: string;
+  normalQuantity: string;
+  dayTradeQuantity: string;
+  requiredQuantity: string;
+  coveredQuantity: string;
+  missingQuantity: string;
+  status: string;
+  evidenceIds: string[];
+}
+
+export interface CostCustodyAssessmentDto {
   status: 'COMPLETE' | 'PARTIAL' | 'INCOMPLETE' | 'BLOCKED' | string;
-  isComplete?: boolean;
   positionQuantity: string;
   ledgerKnownQuantity: string;
   evidenceCoveredQuantity: string;
@@ -89,7 +101,16 @@ export interface CostAssessmentDto {
   verifiedKnownCost: Array<{ amount: string; currency: string }>;
   averageKnownCostForCoveredQuantity?: { amount: string; currency: string } | null;
   appliedEvidenceIds: string[];
+  redundantEvidenceIds?: string[];
+  duplicateEvidenceIds?: string[];
   issues?: Array<{ code: string; message: string }>;
+}
+
+export interface CostAssessmentDto {
+  /** Current-custody coverage (null when nothing is held — then only disposals apply). */
+  custody: CostCustodyAssessmentDto | null;
+  /** Per-disposal fiscal coverage over the pre-sale position (newest first). */
+  disposals: CostDisposalAssessmentDto[];
   taxCost?: {
     enrichmentEnabled: boolean;
     status: string | null;

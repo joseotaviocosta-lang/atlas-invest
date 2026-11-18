@@ -144,8 +144,7 @@ export const DarfGuidanceCard: React.FC<DarfGuidanceCardProps> = ({
             <strong>Cálculo do mês:</strong> Não concluído — DARF não determinado.
           </div>
           <div style={{ marginTop: '6px' }}>
-            <strong>Ação necessária:</strong> Registrar comprovação de custo anterior a 28/11/2019
-            na aba{' '}
+            <strong>Ação necessária:</strong> Registrar comprovação do custo de aquisição na aba{' '}
             {onGoToEvidence ? (
               <button
                 type="button"

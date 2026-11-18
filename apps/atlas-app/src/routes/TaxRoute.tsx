@@ -56,8 +56,8 @@ export const TaxRoute: React.FC = () => {
   };
 
   // APP-22F: deep-link to Base de Custo & Evidências, optionally focused on
-  // one blocked asset (CostEvidenceSection reads ?assetId= + action=regularize).
-  const handleGoToEvidence = (assetId?: string) => {
+  // one asset or one specific sale (?assetId=&saleId=&action=regularize).
+  const handleGoToEvidence = (assetId?: string, saleId?: string) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.set('tab', 'evidence');
@@ -67,6 +67,11 @@ export const TaxRoute: React.FC = () => {
       } else {
         next.delete('assetId');
         next.delete('action');
+      }
+      if (saleId) {
+        next.set('saleId', saleId);
+      } else {
+        next.delete('saleId');
       }
       return next;
     });
@@ -146,6 +151,16 @@ export const TaxRoute: React.FC = () => {
   const affectedTickers = costBasisBlockers.map(
     (b) => assetTickerById[b.assetId] ?? b.assetId.slice(0, 8),
   );
+  const fiscalPendingCount = costBasisBlockers.length;
+  const fiscalMissingByAsset = React.useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const b of costBasisBlockers) {
+      if (b.missingQuantity && b.missingQuantity !== '0') {
+        map[b.assetId] = b.missingQuantity;
+      }
+    }
+    return map;
+  }, [liabilityData]);
 
   const handleReloadAssessment = () => {
     void refetchLiability();
@@ -431,6 +446,7 @@ export const TaxRoute: React.FC = () => {
               inputReadiness={readinessData}
               totalPositionsCount={totalPositionsCount}
               incompleteCostCount={incompleteCostCount}
+              fiscalPendingCount={fiscalPendingCount}
             />
 
             <div
@@ -518,7 +534,10 @@ export const TaxRoute: React.FC = () => {
               portfolioId={selectedPortfolioId || '00000000-0000-4000-8000-000000000002'}
               positions={valuation?.positions ?? []}
               selectedAssetId={searchParams.get('assetId')}
+              selectedSaleId={searchParams.get('saleId')}
               autoOpenRegularize={searchParams.get('action') === 'regularize'}
+              assetTickerById={assetTickerById}
+              fiscalMissingByAsset={fiscalMissingByAsset}
               onNavigateBack={() => {
                 if (window.history.length > 1) {
                   navigate(-1);

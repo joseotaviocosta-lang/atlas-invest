@@ -1,7 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  validateCostEvidenceInput,
-} from '@atlas/domain';
+import { Quantity, validateCostEvidenceInput } from '@atlas/domain';
 import {
   buildCostBasisAssessment,
   summarizeLedgerKnownLots,
@@ -10,13 +8,17 @@ import {
   type VerifiedEvidenceLot,
   type CostBasisAssessment,
 } from '@atlas/portfolio-engine';
+import { classifyEquityTradesForTax, type EquityExecution } from '@atlas/tax-engine';
 import {
   resolveTaxCost,
   toTaxResolutionEvidenceRows,
   toTaxResolutionLedgerLots,
   type TaxCostResolutionStatus,
 } from '@atlas/tax-intelligence';
-import { isTaxCostEvidenceEnrichmentEnabled } from '../fiscal/evidence-cost-enrichment';
+import {
+  isTaxCostEvidenceEnrichmentEnabled,
+  previousCivilDate,
+} from '../fiscal/evidence-cost-enrichment';
 import {
   EntityNotFoundError,
   CrossPortfolioIntegrityError,
@@ -51,8 +53,55 @@ export interface CostAssessmentPreviewInput {
   notes?: string;
 }
 
+export interface CostDisposalAssessment {
+  readonly transactionId: string;
+  readonly tradeDate: string;
+  readonly soldQuantity: string;
+  /** NORMAL-classified remainder (the only part the fiscal gate prices from canonical cost). */
+  readonly normalQuantity: string;
+  /** Day-trade part priced by same-day buy legs (informational, never needs evidence). */
+  readonly dayTradeQuantity: string;
+  /** Position immediately before the disposal (the gate's cost universe). */
+  readonly requiredQuantity: string;
+  readonly coveredQuantity: string;
+  readonly missingQuantity: string;
+  readonly status: TaxCostResolutionStatus;
+  readonly evidenceIds: readonly string[];
+}
+
+export interface CostCustodyAssessmentView {
+  readonly status: CostBasisAssessment['status'];
+  readonly positionQuantity: string;
+  readonly ledgerKnownQuantity: string;
+  readonly evidenceCoveredQuantity: string;
+  readonly totalCoveredQuantity: string;
+  readonly uncoveredQuantity: string;
+  readonly coveragePercent: string;
+  readonly verifiedKnownCost: Array<{ amount: string; currency: string }>;
+  readonly averageKnownCostForCoveredQuantity: { amount: string; currency: string } | null;
+  readonly appliedEvidenceIds: readonly string[];
+  readonly redundantEvidenceIds: readonly string[];
+  readonly duplicateEvidenceIds: readonly string[];
+  readonly issues: CostBasisAssessment['issues'];
+}
+
+/**
+ * Server-declared gate state; UI shows the fiscal section only when true.
+ * Preserved verbatim (APP-22F only adds custody/disposals around it).
+ */
+export interface CostAssessmentResult {
+  /** Current-custody coverage (null when nothing is held — then only disposals apply). */
+  readonly custody: CostCustodyAssessmentView | null;
+  /** Per-disposal fiscal coverage, newest sale first (APP-22F). */
+  readonly disposals: readonly CostDisposalAssessment[];
+  readonly taxCost: CostTaxResolutionView;
+}
+
+/**
+ * Server-declared gate state; UI shows the fiscal section only when true.
+ * Preserved verbatim (APP-22F only adds custody/disposals around it).
+ */
 export interface CostTaxResolutionView {
-  /** Server-declared gate state; UI shows this block only when true. */
   readonly enrichmentEnabled: boolean;
   readonly status: TaxCostResolutionStatus | null;
   readonly resolvedCost: { amount: string; currency: string } | null;
@@ -89,12 +138,7 @@ export class CostEvidenceAssessmentUseCase {
     private readonly assetRepository: IAssetRepository,
   ) {}
 
-  private async loadScope(
-    portfolioId: string,
-    userId: string,
-    accountId: string,
-    assetId: string,
-  ) {
+  private async loadScope(portfolioId: string, userId: string, accountId: string, assetId: string) {
     const portfolio = await this.portfolioRepository.findById(portfolioId);
     if (!portfolio || portfolio.userId !== userId) {
       throw new EntityNotFoundError('Portfolio', portfolioId);
@@ -115,38 +159,240 @@ export class CostEvidenceAssessmentUseCase {
     const transactions = await this.transactionRepository.findByPortfolioId(portfolioId);
     const replayed = replayPortfolio({ portfolioId, transactions });
     const accountState = replayed.state.accounts.get(accountId);
-    const position = accountState?.assets.get(assetId);
-    if (!position || position.quantity.isZero()) {
-      throw new EntityNotFoundError('Position', `${accountId}/${assetId}`);
-    }
-    return { transactions, position };
+    const position = accountState?.assets.get(assetId) ?? null;
+    // APP-22F: a zero/absent current position is NOT an error. Custody
+    // coverage is vacuous then, but historical sale pendencies still apply
+    // and are reported via disposals (fully-sold assets stay visible).
+    return { transactions, position, institutionId: String(account.institutionId ?? '') };
   }
 
   /**
    * Read-side assessment over persisted VERIFIED evidence. Never writes,
-   * never touches the ledger, never feeds tax. Carries an additive
-   * tax-cost resolution view (computed always, displayed only when the
-   * server flag is enabled).
+   * never touches the ledger, never feeds tax. Reports TWO universes
+   * (APP-22F):
+   * - custody: coverage of the CURRENT position (null when nothing held);
+   * - disposals: per-sale fiscal coverage over the PRE-SALE position
+   *   (the exact universe the tax gate resolves).
+   * Carries an additive tax-cost resolution view for the current position
+   * (computed always, displayed only when the server flag is enabled).
    */
   async assess(
     portfolioId: string,
     userId: string,
     accountId: string,
     assetId: string,
-  ): Promise<CostBasisAssessment & { taxCost: CostTaxResolutionView }> {
-    const { transactions, position } = await this.loadScope(portfolioId, userId, accountId, assetId);
+  ): Promise<CostAssessmentResult> {
+    const { transactions, position, institutionId } = await this.loadScope(
+      portfolioId,
+      userId,
+      accountId,
+      assetId,
+    );
     const rows = await this.evidenceRepository.listCurrentByScope({
       portfolioId,
       accountId,
       assetId,
     });
     const verified = rows.filter((row) => row.status === 'VERIFIED').map(toVerifiedEvidenceLot);
-    const assessment = buildCostBasisAssessment({
-      positionQuantity: position.quantity,
-      ledgerLots: summarizeLedgerKnownLots(transactions, { assetId, accountId }),
-      evidence: verified,
+    const ledgerLots = summarizeLedgerKnownLots(transactions, { assetId, accountId });
+
+    let custody: CostCustodyAssessmentView | null = null;
+    if (position && !position.quantity.isZero()) {
+      const assessment = buildCostBasisAssessment({
+        positionQuantity: position.quantity,
+        ledgerLots,
+        evidence: verified,
+      });
+      custody = {
+        status: assessment.status,
+        positionQuantity: assessment.positionQuantity,
+        ledgerKnownQuantity: assessment.ledgerKnownQuantity,
+        evidenceCoveredQuantity: assessment.evidenceCoveredQuantity,
+        totalCoveredQuantity: assessment.totalCoveredQuantity,
+        uncoveredQuantity: assessment.uncoveredQuantity,
+        coveragePercent: assessment.coveragePercent,
+        verifiedKnownCost: assessment.verifiedKnownCost,
+        averageKnownCostForCoveredQuantity: assessment.averageKnownCostForCoveredQuantity,
+        appliedEvidenceIds: assessment.appliedEvidenceIds,
+        redundantEvidenceIds: assessment.redundantEvidenceIds,
+        duplicateEvidenceIds: assessment.duplicateEvidenceIds,
+        issues: assessment.issues,
+      };
+    }
+
+    const disposals = this.assessHistoricalDisposals({
+      portfolioId,
+      accountId,
+      assetId,
+      institutionId,
+      transactions,
+      rows,
     });
-    return { ...assessment, taxCost: this.resolveTaxCostView(portfolioId, accountId, assetId, position, transactions, rows) };
+
+    return {
+      custody,
+      disposals,
+      taxCost: position
+        ? this.resolveTaxCostView(portfolioId, accountId, assetId, position, transactions, rows)
+        : {
+            enrichmentEnabled: isTaxCostEvidenceEnrichmentEnabled(),
+            status: null,
+            resolvedCost: null,
+            ledgerKnownQuantity: '0',
+            evidenceKnownQuantity: '0',
+          },
+    };
+  }
+
+  /**
+   * Per-sale fiscal coverage over the PRE-SALE position (APP-22F §22).
+   * Same canonical inputs and the same frozen day-trade matcher the fiscal
+   * gate uses: NORMAL remainder needs evidence-backed canonical cost;
+   * DAY_TRADE legs are priced by their same-day buy legs and never need it.
+   * Pure apart from the already-loaded inputs: no I/O, no clock.
+   */
+  private assessHistoricalDisposals(params: {
+    portfolioId: string;
+    accountId: string;
+    assetId: string;
+    institutionId: string;
+    transactions: Parameters<typeof summarizeLedgerKnownLots>[0];
+    rows: CostBasisEvidenceRow[];
+  }): CostDisposalAssessment[] {
+    const { portfolioId, accountId, assetId, institutionId, transactions, rows } = params;
+    const sells = (transactions as unknown as Array<Record<string, unknown>>).filter(
+      (tx) =>
+        tx['type'] === 'SELL' &&
+        String(tx['accountId']) === accountId &&
+        String((tx['assetId'] as { toString?: () => string })?.toString?.() ?? tx['assetId']) ===
+          assetId,
+    );
+    if (sells.length === 0) return [];
+
+    // Frozen day-trade classification shared with the fiscal gate: only the
+    // NORMAL remainder of each sale consults canonical cost. On matcher
+    // failure, fall back to all-NORMAL (fail-closed: surface, never hide).
+    const normalQtyByTx = new Map<string, string>();
+    const dayTradeQtyByTx = new Map<string, string>();
+    try {
+      const executions: EquityExecution[] = [];
+      const ordered = [...transactions].sort((a, b) => {
+        const ad = String(
+          (a as { tradeDate?: { toString?: () => string } }).tradeDate?.toString?.() ?? '',
+        );
+        const bd = String(
+          (b as { tradeDate?: { toString?: () => string } }).tradeDate?.toString?.() ?? '',
+        );
+        if (ad !== bd) return ad < bd ? -1 : 1;
+        const ac = a as { createdAt?: Date };
+        const bc = b as { createdAt?: Date };
+        const ams = ac.createdAt instanceof Date ? ac.createdAt.getTime() : 0;
+        const bms = bc.createdAt instanceof Date ? bc.createdAt.getTime() : 0;
+        if (ams !== bms) return ams - bms;
+        return String(a.id) < String(b.id) ? -1 : 1;
+      });
+      let sequence = 0;
+      for (const tx of ordered as unknown as Array<Record<string, unknown>>) {
+        const type = String(tx['type'] ?? '');
+        if (type !== 'BUY' && type !== 'SELL') continue;
+        const qty = tx['quantity'] as { value?: unknown } | undefined;
+        const price = tx['unitPrice'] as { amount?: unknown } | undefined;
+        executions.push({
+          transactionId: String(tx['id']),
+          assetId: String(
+            (tx['assetId'] as { toString?: () => string })?.toString?.() ?? tx['assetId'],
+          ),
+          institutionId,
+          tradeDate: String((tx['tradeDate'] as { toString?: () => string })?.toString?.() ?? ''),
+          side: type as 'BUY' | 'SELL',
+          quantity: String(qty?.value ?? ''),
+          unitPrice: String(price?.amount ?? '0'),
+          sequence: sequence++,
+        });
+      }
+      const { legs } = classifyEquityTradesForTax(executions);
+      const seenInLegs = new Set<string>();
+      for (const leg of legs) {
+        if (leg.assetId !== assetId) continue;
+        seenInLegs.add(leg.sourceTransactionId);
+        const map = leg.classification === 'DAY_TRADE' ? dayTradeQtyByTx : normalQtyByTx;
+        const prev = Quantity.from(map.get(leg.sourceTransactionId) ?? '0');
+        map.set(leg.sourceTransactionId, prev.add(Quantity.from(leg.quantity)).value);
+      }
+      // Sales fully matched as day trades have zero NORMAL remainder (the gate
+      // prices them from the same-day buy legs, never from canonical cost).
+      for (const txId of seenInLegs) {
+        if (!normalQtyByTx.has(txId)) normalQtyByTx.set(txId, '0');
+        if (!dayTradeQtyByTx.has(txId)) dayTradeQtyByTx.set(txId, '0');
+      }
+    } catch {
+      // Matcher failure: every sale is treated as fully NORMAL (fail-closed).
+    }
+
+    const verifiedRows = toTaxResolutionEvidenceRows(
+      rows.filter((row) => row.status === 'VERIFIED'),
+    );
+
+    const out: CostDisposalAssessment[] = [];
+    for (const sell of sells) {
+      const txId = String(sell['id']);
+      const tradeDate = String(
+        (sell['tradeDate'] as { toString?: () => string })?.toString?.() ?? '',
+      );
+      const soldQty = String(
+        (sell['quantity'] as { value?: unknown })?.value ?? sell['quantity'] ?? '0',
+      );
+      const currency = String(sell['currency'] ?? 'BRL');
+      // Pre-sale position: replay strictly before the sale date (gate semantics).
+      let positionQty = '0';
+      try {
+        const replayed = replayPortfolio({
+          portfolioId,
+          transactions,
+          asOfDate: previousCivilDate(tradeDate),
+        });
+        const pos = replayed.state.accounts.get(accountId)?.assets.get(assetId as never);
+        if (pos) positionQty = pos.quantity.value;
+      } catch {
+        positionQty = '0';
+      }
+      const resolution = resolveTaxCost({
+        portfolioId,
+        accountId,
+        assetId,
+        positionQuantity: positionQty,
+        positionCurrency: currency,
+        ledgerLots: toTaxResolutionLedgerLots(transactions, { accountId, assetId }),
+        evidenceRows: verifiedRows,
+        asOfDate: tradeDate,
+      });
+      const uncovered = resolution.uncoveredQuantity;
+      let missing = '0';
+      try {
+        missing = Quantity.from(uncovered).isPositive() ? uncovered : '0';
+      } catch {
+        missing = '0';
+      }
+      out.push({
+        transactionId: txId,
+        tradeDate,
+        soldQuantity: soldQty,
+        normalQuantity: normalQtyByTx.get(txId) ?? soldQty,
+        dayTradeQuantity: dayTradeQtyByTx.get(txId) ?? '0',
+        requiredQuantity: positionQty,
+        coveredQuantity: resolution.coveredQuantity,
+        missingQuantity: missing,
+        status: resolution.status,
+        evidenceIds: resolution.lots
+          .filter((lot) => lot.sourceKind === 'VERIFIED_EVIDENCE' && lot.evidenceId)
+          .map((lot) => lot.evidenceId as string),
+      });
+    }
+    out.sort(
+      (a, b) =>
+        b.tradeDate.localeCompare(a.tradeDate) || b.transactionId.localeCompare(a.transactionId),
+    );
+    return Object.freeze(out) as unknown as CostDisposalAssessment[];
   }
 
   /**
@@ -170,9 +416,7 @@ export class CostEvidenceAssessmentUseCase {
       ledgerKnownQuantity: '0',
       evidenceKnownQuantity: '0',
     };
-    const candidateCurrency =
-      position.currency ??
-      rows.find((row) => row.currency)?.currency;
+    const candidateCurrency = position.currency ?? rows.find((row) => row.currency)?.currency;
     if (!candidateCurrency) return blank;
     try {
       const resolution = resolveTaxCost({
@@ -213,6 +457,9 @@ export class CostEvidenceAssessmentUseCase {
       input.accountId,
       input.assetId,
     );
+    if (!position || position.quantity.isZero()) {
+      throw new EntityNotFoundError('Position', `${input.accountId}/${input.assetId}`);
+    }
     const validated = validateCostEvidenceInput({
       portfolioId,
       accountId: input.accountId,
@@ -252,7 +499,10 @@ export class CostEvidenceAssessmentUseCase {
         assetId: input.assetId,
         accountId: input.accountId,
       }),
-      evidence: [...rows.filter((row) => row.status === 'VERIFIED').map(toVerifiedEvidenceLot), hypothetical],
+      evidence: [
+        ...rows.filter((row) => row.status === 'VERIFIED').map(toVerifiedEvidenceLot),
+        hypothetical,
+      ],
     });
     return {
       ...assessment,

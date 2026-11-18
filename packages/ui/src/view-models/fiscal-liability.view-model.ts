@@ -92,6 +92,9 @@ export interface RawMonthlyTaxLiability {
     tradeDate: string;
     competence: string;
     resolutionStatus: string;
+    transactionId?: string | null;
+    requiredQuantity?: string | null;
+    missingQuantity?: string | null;
   }>;
   /** Whether VERIFIED cost evidence was evaluated in this computation. */
   costEvidenceEnrichment?: { enabled: boolean };
@@ -140,6 +143,9 @@ export interface CostBasisBlockerVM {
   tradeDate: string;
   competence: string;
   resolutionStatus: string;
+  transactionId?: string | null;
+  requiredQuantity?: string | null;
+  missingQuantity?: string | null;
 }
 
 export interface MonthlyTaxLiabilityViewModel {
@@ -306,6 +312,9 @@ export function mapToMonthlyTaxLiabilityViewModel(
       tradeDate: b.tradeDate,
       competence: b.competence,
       resolutionStatus: b.resolutionStatus,
+      transactionId: b.transactionId ?? null,
+      requiredQuantity: b.requiredQuantity ?? null,
+      missingQuantity: b.missingQuantity ?? null,
     })),
     costEvidenceEnrichmentEnabled: data.costEvidenceEnrichment?.enabled ?? false,
     trace,

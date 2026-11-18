@@ -101,7 +101,11 @@ describe('CostEvidenceUseCase + Assessment (mocked I/O)', () => {
       portfolioRepository: { findById: vi.fn(async () => portfolio) },
       accountRepository: {
         findById: vi.fn(async (id: string) =>
-          id === ACCOUNT ? account : id === OTHER_ACCOUNT ? { id: OTHER_ACCOUNT, portfolioId: 'other-portfolio' } : null,
+          id === ACCOUNT
+            ? account
+            : id === OTHER_ACCOUNT
+              ? { id: OTHER_ACCOUNT, portfolioId: 'other-portfolio' }
+              : null,
         ),
       },
       assetRepository: {
@@ -182,7 +186,10 @@ describe('CostEvidenceUseCase + Assessment (mocked I/O)', () => {
   it('creates REVIEW_REQUIRED directly when requested', async () => {
     const r = repos();
     const { crud } = useCases(r);
-    const { record } = await crud.create(PORTFOLIO, USER, { ...draft(), status: 'REVIEW_REQUIRED' });
+    const { record } = await crud.create(PORTFOLIO, USER, {
+      ...draft(),
+      status: 'REVIEW_REQUIRED',
+    });
     expect(record.status).toBe('REVIEW_REQUIRED');
   });
 
@@ -196,15 +203,19 @@ describe('CostEvidenceUseCase + Assessment (mocked I/O)', () => {
   it('rejects amount mismatch, zero quantity, bad dates, and bad currency', async () => {
     const r = repos();
     const { crud } = useCases(r);
-    await expect(crud.create(PORTFOLIO, USER, { ...draft(), totalCost: '1020.01' })).rejects.toThrow(
-      /COST_EVIDENCE_AMOUNT_MISMATCH/,
-    );
-    await expect(crud.create(PORTFOLIO, USER, { ...draft(), quantityCovered: '0' })).rejects.toThrow();
+    await expect(
+      crud.create(PORTFOLIO, USER, { ...draft(), totalCost: '1020.01' }),
+    ).rejects.toThrow(/COST_EVIDENCE_AMOUNT_MISMATCH/);
+    await expect(
+      crud.create(PORTFOLIO, USER, { ...draft(), quantityCovered: '0' }),
+    ).rejects.toThrow();
     await expect(
       crud.create(PORTFOLIO, USER, { ...draft(), acquisitionDate: '2026-02-30' }),
     ).rejects.toThrow();
     await expect(crud.create(PORTFOLIO, USER, { ...draft(), currency: 'XXX' })).rejects.toThrow();
-    await expect(crud.create(PORTFOLIO, USER, { ...draft(), evidenceType: 'GUESS' })).rejects.toThrow();
+    await expect(
+      crud.create(PORTFOLIO, USER, { ...draft(), evidenceType: 'GUESS' }),
+    ).rejects.toThrow();
   });
 
   it('returns DUPLICATE on exact resubmission without a new row', async () => {
@@ -299,22 +310,24 @@ describe('CostEvidenceUseCase + Assessment (mocked I/O)', () => {
     const r = repos();
     const { crud, assess } = useCases(r);
     const before = await assess.assess(PORTFOLIO, USER, ACCOUNT, ASSET);
-    expect(before.status).toBe('PARTIAL');
-    expect(before.positionQuantity).toBe('300');
-    expect(before.ledgerKnownQuantity).toBe('180');
-    expect(before.evidenceCoveredQuantity).toBe('0');
-    expect(before.uncoveredQuantity).toBe('120');
-    expect(before.coveragePercent).toBe('60.00');
+    expect(before.custody?.status).toBe('PARTIAL');
+    expect(before.custody?.positionQuantity).toBe('300');
+    expect(before.custody?.ledgerKnownQuantity).toBe('180');
+    expect(before.custody?.evidenceCoveredQuantity).toBe('0');
+    expect(before.custody?.uncoveredQuantity).toBe('120');
+    expect(before.custody?.coveragePercent).toBe('60.00');
+    expect(before.disposals).toHaveLength(0);
 
     const created = await crud.create(PORTFOLIO, USER, draft());
     const submitted = await crud.submit(PORTFOLIO, USER, created.record.id);
     await crud.verify(PORTFOLIO, USER, submitted.id);
     const after = await assess.assess(PORTFOLIO, USER, ACCOUNT, ASSET);
-    expect(after.status).toBe('COMPLETE');
-    expect(after.totalCoveredQuantity).toBe('300');
-    expect(after.uncoveredQuantity).toBe('0');
-    expect(after.coveragePercent).toBe('100.00');
-    expect(after.verifiedKnownCost).toEqual([{ amount: '2495', currency: 'BRL' }]);
+    expect(after.custody?.status).toBe('COMPLETE');
+    expect(after.custody?.totalCoveredQuantity).toBe('300');
+    expect(after.custody?.uncoveredQuantity).toBe('0');
+    expect(after.custody?.coveragePercent).toBe('100.00');
+    expect(after.custody?.verifiedKnownCost).toEqual([{ amount: '2495', currency: 'BRL' }]);
+    expect(after.disposals).toHaveLength(0);
   });
 
   it('preview projects hypothetical coverage without persisting', async () => {
@@ -355,12 +368,12 @@ describe('CostEvidenceUseCase + Assessment (mocked I/O)', () => {
     });
     await crud.verify(PORTFOLIO, USER, created.record.id);
     const result = await assess.assess(PORTFOLIO, USER, ACCOUNT, ASSET);
-    expect(result.status).toBe('COMPLETE');
-    expect(result.verifiedKnownCost).toEqual([
+    expect(result.custody?.status).toBe('COMPLETE');
+    expect(result.custody?.verifiedKnownCost).toEqual([
       { amount: '1475', currency: 'BRL' },
       { amount: '204', currency: 'USD' },
     ]);
-    expect(result.averageKnownCostForCoveredQuantity).toBeNull();
+    expect(result.custody?.averageKnownCostForCoveredQuantity).toBeNull();
   });
 
   it('rejects cross-user, cross-account, and unknown-asset access (404 semantics)', async () => {
@@ -385,9 +398,9 @@ describe('CostEvidenceUseCase + Assessment (mocked I/O)', () => {
       }),
     ).rejects.toBeInstanceOf(EntityNotFoundError);
     // Unknown evidence id.
-    await expect(
-      crud.verify(PORTFOLIO, USER, 'ce-9999'),
-    ).rejects.toBeInstanceOf(EntityNotFoundError);
+    await expect(crud.verify(PORTFOLIO, USER, 'ce-9999')).rejects.toBeInstanceOf(
+      EntityNotFoundError,
+    );
   });
 
   it('leaves ledger count and replay quantity identical after the full flow', async () => {

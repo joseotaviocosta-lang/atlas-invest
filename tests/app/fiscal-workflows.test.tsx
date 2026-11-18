@@ -258,7 +258,7 @@ describe('Atlas Desktop Fiscal Workflows (APP-8)', () => {
       expect(html).toContain('R$ 10.000,00');
       expect(html).toContain('Ganhos Líquidos do Mês');
       expect(html).toContain('R$ 500,00'); // Prejuízos acumulados a compensar
-      expect(html).toContain('100% Auditada');
+      expect(html).toContain('Custódia 100%');
     });
 
     it('renders placeholder state when data is not yet loaded', () => {
@@ -306,10 +306,7 @@ describe('Atlas Desktop Fiscal Workflows (APP-8)', () => {
   describe('4. DarfGuidanceCard Component', () => {
     it('renders payable DARF guidance when tax is due (> R$ 10)', () => {
       const html = renderToString(
-        <DarfGuidanceCard
-          liability={mockLiability}
-          inputReadiness={mockReadinessComplete}
-        />,
+        <DarfGuidanceCard liability={mockLiability} inputReadiness={mockReadinessComplete} />,
       );
 
       expect(html).toContain('darf-guidance-card');
@@ -327,10 +324,12 @@ describe('Atlas Desktop Fiscal Workflows (APP-8)', () => {
 
       const html = renderToString(
         <DarfGuidanceCard
-          liability={{
-            ...accumulatedLiability,
-            isAccumulated: true,
-          } as unknown as MonthlyTaxLiabilityViewModel}
+          liability={
+            {
+              ...accumulatedLiability,
+              isAccumulated: true,
+            } as unknown as MonthlyTaxLiabilityViewModel
+          }
           inputReadiness={mockReadinessComplete}
         />,
       );
@@ -346,10 +345,7 @@ describe('Atlas Desktop Fiscal Workflows (APP-8)', () => {
       };
 
       const html = renderToString(
-        <DarfGuidanceCard
-          liability={blockedLiability}
-          inputReadiness={mockReadinessIncomplete}
-        />,
+        <DarfGuidanceCard liability={blockedLiability} inputReadiness={mockReadinessIncomplete} />,
       );
 
       expect(html).toContain('Cálculo de DARF Bloqueado');
@@ -364,10 +360,7 @@ describe('Atlas Desktop Fiscal Workflows (APP-8)', () => {
       };
 
       const html = renderToString(
-        <DarfGuidanceCard
-          liability={zeroLiability}
-          inputReadiness={mockReadinessComplete}
-        />,
+        <DarfGuidanceCard liability={zeroLiability} inputReadiness={mockReadinessComplete} />,
       );
 
       expect(html).toContain('Sem DARF a Recolher');
@@ -416,9 +409,7 @@ describe('Atlas Desktop Fiscal Workflows (APP-8)', () => {
 
   describe('6. LossCarryforwardSection Component', () => {
     it('renders table of accumulated losses carried forward by regime', () => {
-      const html = renderToString(
-        <LossCarryforwardSection liability={mockLiability} />,
-      );
+      const html = renderToString(<LossCarryforwardSection liability={mockLiability} />);
 
       expect(html).toContain('loss-carryforward-section');
       expect(html).toContain('Day Trade');

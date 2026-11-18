@@ -40,6 +40,12 @@ export interface CostBasisBlockerReadModel {
   readonly tradeDate: string;
   readonly competence: string;
   readonly resolutionStatus: string;
+  /** SELL transaction behind this blocker (deep-link target, not PII beyond internal id). */
+  readonly transactionId: string | null;
+  /** Pre-sale position quantity (gate's own resolution input). Null when unevaluated. */
+  readonly requiredQuantity: string | null;
+  /** Still-unresolved quantity for this disposal. Null when unevaluated. */
+  readonly missingQuantity: string | null;
 }
 
 /**
@@ -172,13 +178,17 @@ const RESOLVED_TRACE_STATUSES = new Set([
 
 /**
  * Maps the already-computed evidence cost trace to per-asset blockers for the
- * requested competence (APP-22F). Pure projection: no I/O, no amounts.
+ * requested competence (APP-22F). Pure projection: no I/O, no monetary amounts
+ * (quantities only, as exact decimal strings).
  */
 export function mapEvidenceCostTraceToBlockers(
   trace: readonly {
+    readonly transactionId: string;
     readonly assetId: string;
     readonly tradeDate: string;
     readonly resolutionStatus: string;
+    readonly requiredQuantity?: string;
+    readonly missingQuantity?: string;
   }[],
   competence: string,
 ): CostBasisBlockerReadModel[] {
@@ -195,6 +205,9 @@ export function mapEvidenceCostTraceToBlockers(
       tradeDate: entry.tradeDate,
       competence,
       resolutionStatus: entry.resolutionStatus,
+      transactionId: entry.transactionId ?? null,
+      requiredQuantity: entry.requiredQuantity ?? null,
+      missingQuantity: entry.missingQuantity ?? null,
     });
   }
   blockers.sort(
