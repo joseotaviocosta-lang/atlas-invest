@@ -3,9 +3,9 @@
   "artifactKind": "PERSONAL_PILOT",
   "version": "0.4.0",
   "status": "PERSONAL_PILOT_BUILD",
-  "releaseDate": "2026-11-17",
+  "releaseDate": "2026-11-18",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "068fcfa78f3b82dccc05ae61192f36f6eaac58d2",
+  "sourceCommit": "46500c689f393f67966301dee9fae5dd7c5a0cfd",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 51,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44127157,
-      "sha256": "2E0A405EA5BED3C17137820D36963F7D31076821C7EF39E83AA13512943F6318",
-      "buildId": "0.4.0+068fcfa78f3b",
-      "notes": "APP-22D-R1 Today visual polish (microcopy, density, hero cards, Carteira atual, compact tables, segmented control, grouped pt-BR currency)"
+      "sizeBytes": 44113817,
+      "sha256": "EDFED7B676D4CD8B5D0373797226455091D160FD31184F2BFEE9C7F3DEE15731",
+      "buildId": "0.4.0+46500c689f39",
+      "notes": "APP-22E-R1 radar/news functional recovery (QUOTE_STALE eligible, honest daily change, rejection reasons, safe external opener, Radar subtabs + badge, compact news cards, empty states A/B, D-1 banner, corrected source labels)"
     }
   ],
   "stableArtifact": {

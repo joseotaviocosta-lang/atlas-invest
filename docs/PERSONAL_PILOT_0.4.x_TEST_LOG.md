@@ -21,6 +21,16 @@
 | PILOT-002 | NEWS / UX / PRODUCT_BUG | Notícias acessíveis e link "Abrir documento" funcional | Notícias visíveis sem scroll profundo; clique abre documento oficial ou mostra feedback + Copiar link | Notícias escondidas dentro do Radar exigindo scroll; `window.open` direto é no-op no WebView Tauri (sem plugin opener/command nativo) — clique parecia não fazer nada | P3 | READY_FOR_USER_HOMOLOGATION |
 | PILOT-003 | RADAR / PRODUCT_BUG | Radar produz Top 5 Geral/FIIs com cobertura explicável | Com dados suficientes, ações e FIIs ranqueados; cobertura > 0% com fórmula documentada | Top 5 Geral/FIIs vazios, Cobertura 0%: (1) filtro `status === 'VALUED'` excluía 100% das posições com cotação STALE (noites/fins de semana); (2) `Variação Dia` fabricada de unrealized/10; (3) sem BRAPI token, FIIs/ações sem histórico+fundamentos caíam para LOW/INSUFFICIENT — sempre corretamente fora do Top 5, mas sem explicação visível | P3 | READY_FOR_USER_HOMOLOGATION |
 
+## APP-22E-R1 — rebuild, reinstall e homologação humana (2026-11-18)
+
+- Build: `release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe` (44.113.817 bytes, SHA256 `EDFED7B676D4CD8B5D0373797226455091D160FD31184F2BFEE9C7F3DEE15731`, source `46500c6`, buildId `0.4.0+46500c689f39`). Stable oficial intacto (`STABLE_ARTIFACT_UNTOUCHED`, 44.117.123 bytes, `5F65…C9898`).
+- Backup pré-reinstall do owner DB: `backups/atlas_backup_atlas_dev_pre22R1_2026-11-18.sql` (176.454 bytes, SHA256 `9FB96D35…906`, 138 tabelas/cópias, sidecar `.sha256`).
+- Reinstalação in-place silenciosa concluída sem apagar dados (pg_data + 28 backups preservados); DB segue 51/51; nenhuma migration adicional.
+- First boot: app abre (respondendo), `/ready` 200, 51/51 `up_to_date` → `APP_22E_R1_FIRST_BOOT_PASS`.
+- Sessão/carteiras existentes: preservadas por construção (mesmo pg_data); confirmação visual pendente do humano.
+- Itens humanos pendentes (J–S do APP-22E-R1, sem auto-PASS): cobertura D-1, Top 5 Geral, Top 5 FIIs, Atualizar análise, subtab Notícias, filtros, Abrir documento (gate crítico), feedback de link, Marcar como visto, restart + checks visuais (T).
+- PILOT-002/PILOT-003 permanecem `READY_FOR_USER_HOMOLOGATION` — fechamento (`CLOSED`) somente após confirmação humana (PASS/PARTIAL/FAIL por finding).
+
 ## Primeiro uso recomendado
 
 1. abrir carteira;
