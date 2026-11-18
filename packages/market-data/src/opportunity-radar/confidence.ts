@@ -1,4 +1,4 @@
-import { OpportunityAssetInput, OpportunityConfidence, OpportunityDataProvenance } from './types';
+import { OpportunityAssetInput, OpportunityConfidence, OpportunityDataProvenance, OpportunityRadarItem, RadarRejectionReason } from './types';
 import { filterEffectiveNews } from './news-scorer';
 
 export interface ConfidenceAssessment {
@@ -192,4 +192,42 @@ export function assessOpportunityConfidence(
       hasDividendCalendar,
     },
   };
+}
+
+/**
+ * Canonical per-asset rejection/degradation reasons (APP-22E §27).
+ *
+ * Pure function over an already-evaluated radar item. Returns a stable,
+ * deduplicated reason set in canonical severity order (price first, confidence
+ * last). STALE_QUOTE is informational and can co-exist with other reasons;
+ * PRICE_MISSING short-circuits everything else (asset skipped pre-scoring).
+ */
+export function getRadarRejectionReasons(item: OpportunityRadarItem): RadarRejectionReason[] {
+  const reasons: RadarRejectionReason[] = [];
+  const provenance = item.dataProvenance;
+
+  const priceNum = Number(item.currentPrice);
+  if (!item.currentPrice || item.currentPrice === '0' || !Number.isFinite(priceNum) || priceNum <= 0) {
+    return ['PRICE_MISSING'];
+  }
+
+  if (!provenance?.hasPriceHistory) {
+    reasons.push('HISTORY_MISSING');
+  }
+  if (!provenance?.hasRealFundamentals) {
+    reasons.push('FUNDAMENTALS_MISSING');
+  }
+  if (!provenance?.hasVerifiedNews) {
+    reasons.push('NEWS_MISSING');
+  }
+  if (item.dataFreshness === 'STALE') {
+    reasons.push('STALE_QUOTE');
+  }
+  if (item.confidence === 'LOW') {
+    reasons.push('LOW_CONFIDENCE');
+  } else if (item.confidence === 'INSUFFICIENT_DATA') {
+    reasons.push('INSUFFICIENT_DATA');
+  }
+
+  return reasons;
 }

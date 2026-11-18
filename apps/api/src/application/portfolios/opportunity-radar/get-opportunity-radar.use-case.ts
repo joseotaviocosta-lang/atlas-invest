@@ -183,8 +183,20 @@ export class GetOpportunityRadarUseCase {
       userId: params.userId,
     });
 
+    // APP-22E: Radar eligibility = every PRICE-BEARING position.
+    // VALUED (fresh quote, known cost), QUOTE_STALE (desatualizada D-1/weekend quote,
+    // still a real price) and COST_INCOMPLETE (fresh quote, unknown cost basis) all
+    // carry a usable market price and portfolio weight (weight derives from marketValue,
+    // never from cost basis). Only positions with NO usable price are excluded:
+    // QUOTE_UNAVAILABLE (no quote at all) and CURRENCY_MISMATCH (never converted).
+    // Excluding STALE here used to zero the entire radar (Cobertura 0% + empty Top 5)
+    // every evening/weekend while the portfolio hero cards still showed patrimônio.
+    const RADAR_ELIGIBLE_STATUSES = new Set(['VALUED', 'QUOTE_STALE', 'COST_INCOMPLETE']);
     const positions = valuation.positions.filter(
-      (pos) => pos.status === 'VALUED' && pos.marketValue && parseFloat(pos.marketValue.amount) > 0,
+      (pos) =>
+        RADAR_ELIGIBLE_STATUSES.has(pos.status) &&
+        pos.marketValue &&
+        parseFloat(pos.marketValue.amount) > 0,
     );
 
     if (positions.length === 0) {
@@ -263,16 +275,69 @@ export class GetOpportunityRadarUseCase {
         });
     }
 
+    // APP-22E: batch asset metadata in ONE query (no N+1 findById per position).
+    const assetMap = new Map<string, { ticker: string; name?: string; type?: string }>();
+    try {
+      const uniqueAssetIds = Array.from(new Set(positions.map((p) => p.assetId)));
+      const batchAssets = await this.assetRepo.findByIds(uniqueAssetIds);
+      for (const a of batchAssets ?? []) {
+        if (a && (a as { id?: unknown }).id !== undefined) {
+          assetMap.set(String((a as { id: unknown }).id), {
+            ticker: (a as { ticker?: string }).ticker ?? '',
+            name: (a as { name?: string }).name,
+            type: (a as { type?: string }).type,
+          });
+        }
+      }
+    } catch {
+      // Fail-closed to per-position fallback below (never aborts the radar).
+    }
+
+    // Per-position scaffolding (weights, tickers, prices) resolved synchronously;
+    // external BRAPI intelligence is fetched afterwards with bounded concurrency.
+    interface PositionScaffold {
+      pos: (typeof positions)[number];
+      posVal: number;
+      portfolioWeight: number;
+      classWeight: number;
+      assetMeta?: { ticker: string; name?: string; type?: string };
+      ticker: string;
+      name: string;
+      isFii: boolean;
+      targetWeight?: number;
+      currentPrice: string;
+      marketValue: string;
+      quoteAsOf?: string;
+      quoteFreshness: 'FRESH' | 'STALE' | 'UNKNOWN';
+      dbNewsItems: OpportunityNewsItem[];
+    }
+
+    const scaffolds: PositionScaffold[] = [];
     for (const pos of positions) {
       if (!pos.marketValue) continue;
-      const posVal = parseFloat(pos.marketValue.amount) || 0;
+      const marketValueAmount = pos.marketValue.amount;
+      const posVal = parseFloat(marketValueAmount) || 0;
       const portfolioWeight = totalPortfolioValuation > 0 ? (posVal / totalPortfolioValuation) * 100 : 0;
       const classTotal = classValuations[pos.assetType || 'STOCK'] || posVal;
       const classWeight = classTotal > 0 ? (posVal / classTotal) * 100 : 0;
 
-      // Load asset metadata
-      const asset = await this.assetRepo.findById(pos.assetId);
-      const ticker = pos.ticker ?? asset?.ticker ?? '';
+      // Metadata from the batch map, with a single-record fallback for gaps.
+      let assetMeta = assetMap.get(pos.assetId);
+      if (!assetMeta) {
+        try {
+          const asset = await this.assetRepo.findById(pos.assetId);
+          if (asset) {
+            assetMeta = {
+              ticker: (asset as { ticker?: string }).ticker ?? '',
+              name: (asset as { name?: string }).name,
+              type: (asset as { type?: string }).type,
+            };
+          }
+        } catch {
+          // Metadata fallback is fail-closed; ticker may still come from valuation.
+        }
+      }
+      const ticker = pos.ticker ?? assetMeta?.ticker ?? '';
       if (!ticker) continue;
 
       const targetWeight = classTargetWeights[pos.assetType || 'STOCK'];
@@ -280,13 +345,13 @@ export class GetOpportunityRadarUseCase {
       const quoteAsOf = pos.quote?.asOf;
       const quoteFreshness = pos.quoteFreshness === 'FRESH' ? 'FRESH' : pos.quoteFreshness === 'STALE' ? 'STALE' : 'UNKNOWN';
 
-      const name = asset?.name || ticker;
+      const name = assetMeta?.name || ticker;
       const isFii =
         pos.assetType === 'FII' ||
-        (asset?.type as string) === 'REAL_ESTATE_FUND' ||
-        (asset?.type as string) === 'FII';
+        assetMeta?.type === 'REAL_ESTATE_FUND' ||
+        assetMeta?.type === 'FII';
 
-      // Load DB news for this asset if present
+      // Load DB news for this asset if present (local query, kept sequential)
       const dbNewsItems: OpportunityNewsItem[] = [];
       try {
         const dbItems = await this.intelligenceRepo.list({ assetId: pos.assetId }, { limit: 5 });
@@ -307,68 +372,134 @@ export class GetOpportunityRadarUseCase {
         // News DB query is fail-closed
       }
 
-      // External intelligence fetch (fundamentals, price history, and latest news)
-      let extIntel = {
-        priceEarnings: null as number | null,
-        priceToBook: null as number | null,
-        dividendYield: null as number | null,
-        returnOnEquity: null as number | null,
-        debtToEquity: null as number | null,
-        fiftyTwoWeekHigh: null as number | null,
-        fiftyTwoWeekLow: null as number | null,
-        fiiSegment: null as string | null,
-        fiiPriceToBook: null as number | null,
-        fiiDividendYield: null as number | null,
-        historicalPrices: undefined as Array<{ date: number; close: number }> | undefined,
-        news: [] as OpportunityNewsItem[],
-        analystConsensus: null as 'BUY' | 'HOLD' | 'SELL' | 'UNKNOWN' | null,
-        dividendEvent: null as {
-          paymentDate?: string | null;
-          rate?: number | null;
-          relatedTo?: string | null;
-          approvedOn?: string | null;
-          lastDatePrior?: string | null;
-          exDate?: string | null;
-        } | null,
-        recentPaidDividends: [] as Array<{
-          paymentDate?: string | null;
-          rate?: number | null;
-        }>,
-      };
+      scaffolds.push({
+        pos,
+        posVal,
+        portfolioWeight,
+        classWeight,
+        assetMeta,
+        ticker,
+        name,
+        isFii,
+        targetWeight,
+        currentPrice,
+        marketValue: marketValueAmount,
+        quoteAsOf,
+        quoteFreshness,
+        dbNewsItems,
+      });
+    }
 
-      const brapiToken =
-        typeof this.configService.getToken === 'function'
-          ? this.configService.getToken()
-          : process.env.BRAPI_API_KEY || process.env.MARKET_DATA_API_TOKEN;
-      if (hasBrapiAuth || brapiToken || ticker === 'PETR4') {
-        try {
-          const fetched = await fetchBrapiAssetIntelligence({
-            ticker,
-            isFii,
-            token: brapiToken,
-            referenceDate: now,
-          });
-          extIntel = {
-            priceEarnings: fetched.priceEarnings ?? null,
-            priceToBook: fetched.priceToBook ?? null,
-            dividendYield: fetched.dividendYield ?? null,
-            returnOnEquity: fetched.returnOnEquity ?? null,
-            debtToEquity: fetched.debtToEquity ?? null,
-            fiftyTwoWeekHigh: fetched.fiftyTwoWeekHigh ?? null,
-            fiftyTwoWeekLow: fetched.fiftyTwoWeekLow ?? null,
-            fiiSegment: fetched.fiiSegment ?? null,
-            fiiPriceToBook: fetched.fiiPriceToBook ?? null,
-            fiiDividendYield: fetched.fiiDividendYield ?? null,
-            historicalPrices: fetched.historicalPrices,
-            news: fetched.news || [],
-            analystConsensus: fetched.analystConsensus ?? null,
-            dividendEvent: fetched.dividendEvent ?? null,
-            recentPaidDividends: fetched.recentPaidDividends ?? [],
-          };
-        } catch {
-          // Fail-closed to neutral
-        }
+    // External intelligence fetch (fundamentals, price history, latest news) with
+    // bounded concurrency (APP-22E §73: no N sequential network round-trips).
+    // Fail-closed per asset: one ticker failing never aborts the radar.
+    type ExtIntel = {
+      priceEarnings: number | null;
+      priceToBook: number | null;
+      dividendYield: number | null;
+      returnOnEquity: number | null;
+      debtToEquity: number | null;
+      fiftyTwoWeekHigh: number | null;
+      fiftyTwoWeekLow: number | null;
+      fiiSegment: string | null;
+      fiiPriceToBook: number | null;
+      fiiDividendYield: number | null;
+      historicalPrices: Array<{ date: number; close: number }> | undefined;
+      news: OpportunityNewsItem[];
+      analystConsensus: 'BUY' | 'HOLD' | 'SELL' | 'UNKNOWN' | null;
+      dividendEvent: {
+        paymentDate?: string | null;
+        rate?: number | null;
+        relatedTo?: string | null;
+        approvedOn?: string | null;
+        lastDatePrior?: string | null;
+        exDate?: string | null;
+      } | null;
+      recentPaidDividends: Array<{
+        paymentDate?: string | null;
+        rate?: number | null;
+      }>;
+    };
+    const emptyIntel = (): ExtIntel => ({
+      priceEarnings: null,
+      priceToBook: null,
+      dividendYield: null,
+      returnOnEquity: null,
+      debtToEquity: null,
+      fiftyTwoWeekHigh: null,
+      fiftyTwoWeekLow: null,
+      fiiSegment: null,
+      fiiPriceToBook: null,
+      fiiDividendYield: null,
+      historicalPrices: undefined,
+      news: [],
+      analystConsensus: null,
+      dividendEvent: null,
+      recentPaidDividends: [],
+    });
+
+    const sharedBrapiToken =
+      typeof this.configService.getToken === 'function'
+        ? this.configService.getToken()
+        : process.env.BRAPI_API_KEY || process.env.MARKET_DATA_API_TOKEN;
+
+    const fetchIntelFor = async (scaffold: PositionScaffold): Promise<ExtIntel> => {
+      // APP-22E §11: provider symbol is always the canonical uppercase ticker
+      // (BRAPI resolves bare B3 tickers; '.SA' suffix is Stooq/Yahoo metadata only).
+      const providerTicker = scaffold.ticker.trim().toUpperCase();
+      if (!providerTicker) return emptyIntel();
+      if (!hasBrapiAuth && !sharedBrapiToken && providerTicker !== 'PETR4') {
+        // Public tier without a token: skip the external call entirely instead of
+        // burning N unauthenticated requests that fail-closed to nulls anyway.
+        // The asset stays eligible but degrades honestly to LOW confidence with
+        // FUNDAMENTALS_MISSING / HISTORY_MISSING rejection reasons.
+        return emptyIntel();
       }
+      try {
+        const fetched = await fetchBrapiAssetIntelligence({
+          ticker: providerTicker,
+          isFii: scaffold.isFii,
+          token: sharedBrapiToken,
+          referenceDate: now,
+        });
+        return {
+          priceEarnings: fetched.priceEarnings ?? null,
+          priceToBook: fetched.priceToBook ?? null,
+          dividendYield: fetched.dividendYield ?? null,
+          returnOnEquity: fetched.returnOnEquity ?? null,
+          debtToEquity: fetched.debtToEquity ?? null,
+          fiftyTwoWeekHigh: fetched.fiftyTwoWeekHigh ?? null,
+          fiftyTwoWeekLow: fetched.fiftyTwoWeekLow ?? null,
+          fiiSegment: fetched.fiiSegment ?? null,
+          fiiPriceToBook: fetched.fiiPriceToBook ?? null,
+          fiiDividendYield: fetched.fiiDividendYield ?? null,
+          historicalPrices: fetched.historicalPrices,
+          news: fetched.news || [],
+          analystConsensus: fetched.analystConsensus ?? null,
+          dividendEvent: fetched.dividendEvent ?? null,
+          recentPaidDividends: fetched.recentPaidDividends ?? [],
+        };
+      } catch {
+        // Fail-closed to neutral
+        return emptyIntel();
+      }
+    };
+
+    const intelByIndex = new Array<ExtIntel>(scaffolds.length);
+    const INTEL_CONCURRENCY = 5;
+    for (let offset = 0; offset < scaffolds.length; offset += INTEL_CONCURRENCY) {
+      const batch = scaffolds.slice(offset, offset + INTEL_CONCURRENCY);
+      const results = await Promise.all(batch.map((scaffold) => fetchIntelFor(scaffold)));
+      for (let i = 0; i < results.length; i++) {
+        intelByIndex[offset + i] = results[i] ?? emptyIntel();
+      }
+    }
+
+    for (let scaffoldIndex = 0; scaffoldIndex < scaffolds.length; scaffoldIndex++) {
+      const scaffold = scaffolds[scaffoldIndex];
+      if (!scaffold) continue;
+      const { pos, portfolioWeight, classWeight, ticker, name, isFii, targetWeight, currentPrice, marketValue, quoteAsOf, quoteFreshness, dbNewsItems } = scaffold;
+      const extIntel = intelByIndex[scaffoldIndex] ?? emptyIntel();
 
       const combinedNews = [...extIntel.news, ...dbNewsItems];
 
@@ -382,11 +513,21 @@ export class GetOpportunityRadarUseCase {
       let change5dPercent: number | null = null;
       let change21dPercent: number | null = null;
       let change63dPercent: number | null = null;
+      // APP-22E: honest daily change derived ONLY from the last two closes of the
+      // fetched price history. The previous implementation fabricated a "daily
+      // change" from unrealizedGainLossPercent/10 (capped at 5) — a patrimonial P&L
+      // figure mislabeled as market movement. Unknown stays null (never 0, never fake).
+      let honestDailyChangePercent: number | null = null;
 
       if (extIntel.historicalPrices && extIntel.historicalPrices.length >= 5) {
         const prices = extIntel.historicalPrices;
         const lastItem = prices[prices.length - 1];
+        const prevItem = prices[prices.length - 2];
         const latestClose = lastItem ? lastItem.close : 0;
+        const prevClose = prevItem ? prevItem.close : 0;
+        if (latestClose > 0 && prevClose > 0) {
+          honestDailyChangePercent = Math.round(((latestClose - prevClose) / prevClose) * 1000) / 10;
+        }
         if (latestClose > 0) {
           const idx5 = Math.max(0, prices.length - 6);
           const p5 = prices[idx5]?.close;
@@ -489,12 +630,12 @@ export class GetOpportunityRadarUseCase {
         assetType: isFii ? 'FII' : 'STOCK',
         currency: pos.currency,
         quantity: pos.quantity,
-        marketValue: pos.marketValue.amount,
+        marketValue,
         portfolioWeight: Math.round(portfolioWeight * 100) / 100,
         classWeight: Math.round(classWeight * 100) / 100,
         targetWeight,
         currentPrice,
-        dailyChangePercent: pos.unrealizedGainLossPercent ? Math.min(5, parseFloat(pos.unrealizedGainLossPercent) / 10) : 0,
+        dailyChangePercent: honestDailyChangePercent,
         quoteFreshness,
         quoteAsOf,
         change5dPercent,

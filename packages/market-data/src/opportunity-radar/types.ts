@@ -106,6 +106,41 @@ export interface OpportunityDataProvenance {
   hasDividendCalendar?: boolean;
 }
 
+/**
+ * Canonical per-asset exclusion/degradation reasons for the Opportunity Radar (APP-22E).
+ *
+ * Stable enum (never free-form strings) explaining WHY an evaluated asset did not
+ * reach a Top 5 ranking. Consumers (tests, diagnostics, UI copy) must switch
+ * exhaustively over this union.
+ *
+ * - PRICE_MISSING: no usable quote (price absent or '0'). Asset is skipped before
+ *   scoring and does not count toward coverage.
+ * - HISTORY_MISSING: no 5d/21d/63d price history (analytical dimension absent).
+ * - FUNDAMENTALS_MISSING: no real fundamental metric for the asset class
+ *   (equities: P/L, P/VP, DY, ROE, D/E; FIIs: P/VP, DY). 52-week range is market
+ *   data and NEVER counts as a fundamental.
+ * - NEWS_MISSING: no effective news (<= 90d) nor corporate events. Informational:
+ *   news alone never blocks MEDIUM, but HIGH requires news OR >= 2 fundamentals.
+ * - PORTFOLIO_CONTEXT_MISSING: quantity/weight unavailable (should not happen for
+ *   valued positions; signals an integration bug if present).
+ * - STALE_QUOTE: quote exists but is desatualizada (D-1 / weekend / market closed).
+ *   The asset REMAINS eligible (price-bearing); the flag only drives the
+ *   "Dados desatualizados" UX banner. Never a silent exclusion.
+ * - LOW_CONFIDENCE: confidence LOW (only Quote + Portfolio Context). Withheld from
+ *   Top 5 by the quality floor; listed under lowConfidenceItems.
+ * - INSUFFICIENT_DATA: confidence INSUFFICIENT_DATA (price missing or single
+ *   dimension). Withheld from Top 5; listed under lowConfidenceItems.
+ */
+export type RadarRejectionReason =
+  | 'PRICE_MISSING'
+  | 'HISTORY_MISSING'
+  | 'FUNDAMENTALS_MISSING'
+  | 'NEWS_MISSING'
+  | 'PORTFOLIO_CONTEXT_MISSING'
+  | 'STALE_QUOTE'
+  | 'LOW_CONFIDENCE'
+  | 'INSUFFICIENT_DATA';
+
 export interface OpportunityAssetInput {
   assetId: string;
   ticker: string;
@@ -188,6 +223,11 @@ export interface OpportunityRadarResult {
   analysisDate: string; // YYYY-MM-DD
   updatedAt: string; // ISO-8601
   modelVersion: string;
+  /**
+   * Total price-bearing positions submitted to the engine (assets.length).
+   * Coverage denominator. Includes STALE quotes (price exists) and excludes only
+   * positions without any usable price (QUOTE_UNAVAILABLE / CURRENCY_MISMATCH).
+   */
   totalEligible: number;
   totalRanked: number;
   items: readonly OpportunityRadarItem[]; // Top Geral (max 5)
@@ -200,6 +240,19 @@ export interface OpportunityRadarResult {
   dividendCalendarStrategyEnabled?: boolean;
   lowConfidenceItems?: readonly OpportunityRadarItem[];
   allEvaluatedItems?: readonly OpportunityRadarItem[];
+  /**
+   * Coverage formula (APP-22E §20):
+   *   overallCoveragePercent = round(mean(per-asset coveragePercent))
+   * over every price-bearing position (validAssetsCount), where per-asset
+   * coveragePercent = round(knownDimensions / 5 * 100) across the 5 canonical
+   * dimensions (Quote, History, Fundamentals, Portfolio Context, News).
+   * FII coverage uses the same formula restricted to FII positions.
+   * 0% with totalEligible > 0 is impossible unless NO position bears a price
+   * (then the denominator is empty and the result is 0 by the empty-set guard).
+   * A 0% coverage therefore ALWAYS means "no price-bearing positions", never
+   * "scores computed but below threshold" (the engine has no score threshold;
+   * the Top 5 gate is the confidence quality floor >= MEDIUM).
+   */
   overallCoveragePercent?: number;
   newsProviderStatus?: PortfolioNewsInboxMetrics['providerStatus'];
   disclaimer: string;
