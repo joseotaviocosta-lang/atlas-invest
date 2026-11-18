@@ -18,9 +18,9 @@
 |---|---|---|---|---|---|---|
 | PILOT-000 | Runtime | Relançamento após restart do servidor | App inicia e `/ready` ok 51/51 | Processo novo ativo, `/ready` ok, migrations 51/51 up_to_date (3º boot consistente: drill, install, pós-restart) | — | OBSERVED |
 | PILOT-001 | UX | Hoje: dashboard compacto, hierárquico e navegável | 1º viewport responde estado/alertas/ações; detalhes sob demanda | Página excessivamente longa, conteúdo solto, histórico totalmente expandido, controles inconsistentes | P3 | R1_READY_FOR_USER_HOMOLOGATION |
-| PILOT-002 | NEWS / UX / PRODUCT_BUG | Notícias acessíveis e link "Abrir documento" funcional | Notícias visíveis sem scroll profundo; clique abre documento oficial ou mostra feedback + Copiar link | Notícias escondidas dentro do Radar exigindo scroll; `window.open` direto é no-op no WebView Tauri (sem plugin opener/command nativo) — clique parecia não fazer nada | P3 | READY_FOR_USER_HOMOLOGATION |
-| PILOT-003 | RADAR / PRODUCT_BUG | Radar produz Top 5 Geral/FIIs com cobertura explicável | Com dados suficientes, ações e FIIs ranqueados; cobertura > 0% com fórmula documentada | Top 5 Geral/FIIs vazios, Cobertura 0%: (1) filtro `status === 'VALUED'` excluía 100% das posições com cotação STALE (noites/fins de semana); (2) `Variação Dia` fabricada de unrealized/10; (3) sem BRAPI token, FIIs/ações sem histórico+fundamentos caíam para LOW/INSUFFICIENT — sempre corretamente fora do Top 5, mas sem explicação visível | P3 | READY_FOR_USER_HOMOLOGATION |
-| PILOT-004 | RADAR / UX / INFORMATION_ARCHITECTURE | Segmentação explícita Geral/Ações/FIIs | Geral mistura consolidada; Ações somente ações; FIIs somente FIIs; coverage por classe; empty states por classe | Top 5 Geral incluía FIIs com Top 5 FIIs ao lado, sem visão só-ações — redundância e falta de clareza sobre onde olhar somente ações | P3 | READY_FOR_USER_HOMOLOGATION |
+| PILOT-002 | NEWS / UX / PRODUCT_BUG | Notícias acessíveis e link "Abrir documento" funcional | Notícias visíveis sem scroll profundo; clique abre documento oficial ou mostra feedback + Copiar link | Notícias escondidas dentro do Radar exigindo scroll; `window.open` direto é no-op no WebView Tauri (sem plugin opener/command nativo) — clique parecia não fazer nada | P3 | CLOSED — validado pelo humano: subaba Notícias acessível/clara, abrir matéria/documento PASS (browser externo), marcar como visto PASS |
+| PILOT-003 | RADAR / PRODUCT_BUG | Radar produz Top 5 Geral/FIIs com cobertura explicável | Com dados suficientes, ações e FIIs ranqueados; cobertura > 0% com fórmula documentada | Top 5 Geral/FIIs vazios, Cobertura 0%: (1) filtro `status === 'VALUED'` excluía 100% das posições com cotação STALE (noites/fins de semana); (2) `Variação Dia` fabricada de unrealized/10; (3) sem BRAPI token, FIIs/ações sem histórico+fundamentos caíam para LOW/INSUFFICIENT — sempre corretamente fora do Top 5, mas sem explicação visível | P3 | CLOSED — validado pelo humano: atualizar análise PASS, coverage coerente, D-1 não zera elegíveis, empty states coerentes |
+| PILOT-004 | RADAR / UX / INFORMATION_ARCHITECTURE | Segmentação explícita Geral/Ações/FIIs | Geral mistura consolidada; Ações somente ações; FIIs somente FIIs; coverage por classe; empty states por classe | Top 5 Geral incluía FIIs com Top 5 FIIs ao lado, sem visão só-ações — redundância e falta de clareza sobre onde olhar somente ações | P3 | CLOSED — validado pelo humano: Geral consolidado PASS, Ações somente-ações PASS, FIIs somente-FIIs PASS; segmentação clara e adequada |
 
 ## APP-22E-R1 — rebuild, reinstall e homologação humana (2026-11-18)
 
@@ -43,6 +43,13 @@
 - Reinstalação in-place silenciosa concluída sem apagar dados (pg_data preservado); DB segue 51/51; nenhuma migration adicional.
 - First boot: app abre e responde (PID 32212), `/ready` 200, 51/51 `up_to_date` → `APP_22E_R2_FIRST_BOOT_PASS`.
 - PILOT-004 registrado como `READY_FOR_USER_HOMOLOGATION`. Itens humanos: Geral mix, Ações somente-ações, FIIs somente-FIIs (sem exigir resultados artificiais).
+
+## Validação humana — `RADAR_AND_NEWS_HUMAN_VALIDATED` (2026-11-18)
+
+- PILOT-002 `CLOSED`: Notícias acessível/clara, abrir documento PASS (browser externo), read-state PASS.
+- PILOT-003 `CLOSED`: atualizar análise PASS, coverage coerente, D-1 não zera elegíveis, empty states coerentes.
+- PILOT-004 `CLOSED`: Geral consolidado PASS, Ações somente-ações PASS, FIIs somente-FIIs PASS.
+- Bloco Radar/Notícias encerrado — sem nova rodada sem nova evidência de uso. Próximo finding real: `PILOT-005`. Pilot segue em uso normal.
 
 ## Primeiro uso recomendado
 
