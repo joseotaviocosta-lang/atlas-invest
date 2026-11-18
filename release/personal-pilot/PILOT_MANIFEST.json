@@ -5,7 +5,7 @@
   "status": "PERSONAL_PILOT_BUILD",
   "releaseDate": "2026-11-18",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "5cefbbab53d7b54dda07c3eb756e3eccbccebc24",
+  "sourceCommit": "7d9338595b4176bd2610b3bd725dd0863dcc72be",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 51,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44122388,
-      "sha256": "1343D9A02568596B6CC076172835F75214B073EE0A43E10ACF5D7B9F9BFE7BD1",
-      "buildId": "0.4.0+5cefbbab53d7",
-      "notes": "APP-22F-R1 custody vs historical sale cost coverage (PILOT-006): custody/disposals split, faltam-X blockers with saleId deep-link, sale-scoped remediation prefill, Custodia/Historico fiscal integrity card, 28/11/2019 copy fix, web contract adaptation"
+      "sizeBytes": 44132218,
+      "sha256": "BD18C5E0F72D3D05228AEF0721CFAE1D1C4F43F796CA01F730FC212F70DDDF8F",
+      "buildId": "0.4.0+7d9338595b41",
+      "notes": "APP-22F-R1 custody vs historical sale cost coverage (PILOT-006): custody/disposals split, faltam-X blockers with saleId deep-link, sale-scoped remediation prefill, Custodia/Historico integrity card, 28/11/2019 copy fix, multi-source evidence guidance"
     }
   ],
   "stableArtifact": {
