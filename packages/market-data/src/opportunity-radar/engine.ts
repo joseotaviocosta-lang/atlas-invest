@@ -12,10 +12,7 @@ import { FiiOpportunityScorer } from './fii-scorer';
 import { assessOpportunityConfidence } from './confidence';
 import { generateExplainabilitySynthesis } from './explainability';
 import { filterEffectiveNews } from './news-scorer';
-import {
-  detectReinvestmentChains,
-  calculateDividendEligibility,
-} from './calendar-scorer';
+import { detectReinvestmentChains, calculateDividendEligibility } from './calendar-scorer';
 
 export const OPPORTUNITY_RADAR_DISCLAIMER =
   'Radar informativo baseado nos dados disponíveis. Não executa ordens e não garante desempenho futuro.';
@@ -55,8 +52,7 @@ export class OpportunityRadarEngine {
     enableDividendCalendarStrategy?: boolean;
   }): OpportunityRadarResult {
     const referenceDate = params.referenceDate ?? new Date();
-    const analysisDate =
-      params.analysisDate ?? referenceDate.toISOString().slice(0, 10);
+    const analysisDate = params.analysisDate ?? referenceDate.toISOString().slice(0, 10);
     const maxResults = params.maxResults ?? 5;
     const enableDividendCalendarStrategy = params.enableDividendCalendarStrategy ?? true;
 
@@ -84,6 +80,8 @@ export class OpportunityRadarEngine {
     let validAssetsCount = 0;
     let fiiCoverageSum = 0;
     let validFiiAssetsCount = 0;
+    let stockCoverageSum = 0;
+    let validStockAssetsCount = 0;
 
     for (const input of params.assets) {
       // Missing price or zero quantity is excluded from contribution radar
@@ -103,15 +101,17 @@ export class OpportunityRadarEngine {
         const isReinvestmentCandidate = reinvestmentResult.candidateTickers.has(input.ticker);
         const bestChain = reinvestmentResult.bestChainByTarget.get(input.ticker);
         const targetTicker = reinvestmentResult.targetTickerBySource.get(input.ticker) ?? null;
-        const otherSourcesCount = reinvestmentResult.otherSourcesCountByTarget.get(input.ticker) ?? 0;
+        const otherSourcesCount =
+          reinvestmentResult.otherSourcesCountByTarget.get(input.ticker) ?? 0;
 
         enrichedCalendar = {
           ...input.dividendCalendar,
           eligibilityStatus: eligibility.eligibilityStatus,
           daysUntilRecordDate: eligibility.daysUntilRecordDate,
           isPaymentPending: eligibility.isPaymentPending,
-          sameMonthReinvestmentCandidate:
-            Boolean(input.dividendCalendar.sameMonthReinvestmentCandidate || isReinvestmentCandidate),
+          sameMonthReinvestmentCandidate: Boolean(
+            input.dividendCalendar.sameMonthReinvestmentCandidate || isReinvestmentCandidate,
+          ),
           reinvestmentSourceTicker:
             bestChain?.sourceTicker ?? input.dividendCalendar.reinvestmentSourceTicker ?? null,
           reinvestmentChainType:
@@ -123,7 +123,9 @@ export class OpportunityRadarEngine {
           reinvestmentChainTargetTicker:
             input.dividendCalendar.reinvestmentChainTargetTicker || targetTicker,
           reinvestmentEstimatedCash:
-            bestChain?.estimatedCashReceived ?? input.dividendCalendar.reinvestmentEstimatedCash ?? null,
+            bestChain?.estimatedCashReceived ??
+            input.dividendCalendar.reinvestmentEstimatedCash ??
+            null,
           reinvestmentOtherSourcesCount:
             otherSourcesCount || input.dividendCalendar.reinvestmentOtherSourcesCount || 0,
         };
@@ -143,6 +145,9 @@ export class OpportunityRadarEngine {
       if (effectiveInput.assetType === 'FII') {
         validFiiAssetsCount++;
         fiiCoverageSum += provenance.coveragePercent;
+      } else {
+        validStockAssetsCount++;
+        stockCoverageSum += provenance.coveragePercent;
       }
 
       // Score using specialized scorer by asset type
@@ -190,10 +195,16 @@ export class OpportunityRadarEngine {
           risks: Object.freeze(risks),
           news: Object.freeze(effectiveNews),
           effectiveNewsEvents: input.portfolioNewsEvents
-            ? Object.freeze(input.portfolioNewsEvents.filter((e) => e.assets.includes(input.ticker)).slice(0, 5))
+            ? Object.freeze(
+                input.portfolioNewsEvents
+                  .filter((e) => e.assets.includes(input.ticker))
+                  .slice(0, 5),
+              )
             : undefined,
           dividendCalendar: enrichedCalendar ? Object.freeze(enrichedCalendar) : undefined,
-          recentPaidDividends: input.recentPaidDividends ? Object.freeze(input.recentPaidDividends) : undefined,
+          recentPaidDividends: input.recentPaidDividends
+            ? Object.freeze(input.recentPaidDividends)
+            : undefined,
           dataFreshness: input.quoteFreshness ?? 'UNKNOWN',
           dataProvenance: Object.freeze(provenance),
           updatedAt: referenceDate.toISOString(),
@@ -232,13 +243,22 @@ export class OpportunityRadarEngine {
     const qualifiedFiiItems = qualifiedItems.filter((i) => i.assetType === 'FII');
     const topFiiItems = qualifiedFiiItems.slice(0, maxResults);
 
+    // Dedicated STOCK ranking (APP-22E-R2): same qualified universe, same
+    // comparator, same maxResults — Top Ações. Slicing only, never rescoring.
+    const qualifiedStockItems = qualifiedItems.filter((i) => i.assetType === 'STOCK');
+    const topStockItems = qualifiedStockItems.slice(0, maxResults);
+
     const overallCoveragePercent =
       validAssetsCount > 0 ? Math.round(totalCoverageSum / validAssetsCount) : 0;
 
     const fiiCoveragePercent =
       validFiiAssetsCount > 0 ? Math.round(fiiCoverageSum / validFiiAssetsCount) : 0;
 
+    const stockCoveragePercent =
+      validStockAssetsCount > 0 ? Math.round(stockCoverageSum / validStockAssetsCount) : 0;
+
     const totalFiiEligible = params.assets.filter((a) => a.assetType === 'FII').length;
+    const totalStockEligible = params.assets.filter((a) => a.assetType === 'STOCK').length;
 
     return Object.freeze({
       portfolioId: params.portfolioId,
@@ -252,6 +272,10 @@ export class OpportunityRadarEngine {
       fiiCoveragePercent,
       totalFiiEligible,
       totalFiiRanked: topFiiItems.length,
+      stockItems: Object.freeze(topStockItems),
+      stockCoveragePercent,
+      totalStockEligible,
+      totalStockRanked: topStockItems.length,
       reinvestmentChains: Object.freeze(reinvestmentResult.chains),
       allRecentPaidSources: Object.freeze(allRecentPaidSources),
       dividendCalendarStrategyEnabled: enableDividendCalendarStrategy,

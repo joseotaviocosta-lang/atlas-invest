@@ -8,8 +8,16 @@ import type { OpportunityRadarItemDto } from '../types';
 
 export interface OpportunityRadarSectionProps {
   portfolioId: string | null;
-  initialTab?: 'general' | 'fii';
+  initialTab?: 'general' | 'stocks' | 'fii';
 }
+
+type RadarAssetTab = 'general' | 'stocks' | 'fii';
+
+const RADAR_TABS: Array<{ id: RadarAssetTab; label: string }> = [
+  { id: 'general', label: 'Geral' },
+  { id: 'stocks', label: 'Ações' },
+  { id: 'fii', label: 'FIIs' },
+];
 
 function formatShortDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
@@ -31,7 +39,7 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
     enableDividendStrategy ? undefined : 'NO_CALENDAR',
   );
   const [selectedItem, setSelectedItem] = useState<OpportunityRadarItemDto | null>(null);
-  const [activeTab, setActiveTab] = useState<'general' | 'fii'>(initialTab);
+  const [activeTab, setActiveTab] = useState<RadarAssetTab>(initialTab);
   const queryClient = useQueryClient();
 
   if (!portfolioId) {
@@ -39,8 +47,13 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
   }
 
   const generalItems = radar?.items ?? [];
+  const stockItems = radar?.stockItems ?? [];
   const fiiItems = radar?.fiiItems ?? [];
-  const currentItems = activeTab === 'general' ? generalItems : fiiItems;
+  // APP-22E-R2: each view slices the SAME canonical qualified ranking.
+  // Geral = ações + FIIs (engine order); Ações/FIIs = class-restricted slices.
+  // Cross-tab duplication is expected, never an error.
+  const currentItems =
+    activeTab === 'general' ? generalItems : activeTab === 'stocks' ? stockItems : fiiItems;
 
   const hasAnyValidCalendarInFii = fiiItems.some(
     (item) =>
@@ -49,35 +62,57 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
       (Boolean(item.dividendCalendar.recordDate) || Boolean(item.dividendCalendar.paymentDate)),
   );
 
+  // APP-22E-R2 §19-§22: per-class coverage from the same canonical inputs.
+  // stockItems may be absent in pre-R2 cached payloads — the fallback is the
+  // overall coverage, never an invented class percentage.
   const activeCoverage =
     activeTab === 'general'
       ? radar?.overallCoveragePercent
-      : (radar?.fiiCoveragePercent ?? radar?.overallCoveragePercent);
+      : activeTab === 'stocks'
+        ? (radar?.stockCoveragePercent ?? radar?.overallCoveragePercent)
+        : (radar?.fiiCoveragePercent ?? radar?.overallCoveragePercent);
 
   const coverageBadgeText =
     activeCoverage !== undefined
       ? activeTab === 'general'
         ? `Cobertura: ${activeCoverage}%`
-        : `Cobertura FIIs: ${activeCoverage}%`
+        : activeTab === 'stocks'
+          ? `Cobertura Ações: ${activeCoverage}%`
+          : `Cobertura FIIs: ${activeCoverage}%`
       : null;
 
   const activeRankCount = currentItems.length;
-  const activeRankBadgeLabel =
-    activeRankCount > 0 ? `TOP ${activeRankCount}` : 'TOP 5';
+  const activeRankBadgeLabel = activeRankCount > 0 ? `TOP ${activeRankCount}` : 'TOP 5';
 
   const activeSubtitle =
     activeTab === 'general'
       ? 'Ativos da sua carteira que merecem atenção para possível novo aporte • Fontes: BRAPI • fontes oficiais • notícias'
-      : 'Fundos Imobiliários da sua carteira analisados por renda, valuation e qualidade patrimonial • Fontes: BRAPI • fontes oficiais • notícias';
+      : activeTab === 'stocks'
+        ? 'Ações da sua carteira analisadas por valuation, momentum e qualidade patrimonial • Fontes: BRAPI • fontes oficiais • notícias'
+        : 'Fundos Imobiliários da sua carteira analisados por renda, valuation e qualidade patrimonial • Fontes: BRAPI • fontes oficiais • notícias';
 
   const activeLowConfidenceItems =
     activeTab === 'general'
       ? (radar?.lowConfidenceItems ?? [])
-      : (radar?.lowConfidenceItems ?? []).filter((i) => i.assetType === 'FII');
+      : (radar?.lowConfidenceItems ?? []).filter((i) =>
+          activeTab === 'stocks' ? i.assetType === 'STOCK' : i.assetType === 'FII',
+        );
 
   // APP-22E §22: three visually distinct states.
   const evaluatedItems = radar?.allEvaluatedItems ?? [];
   const totalEligible = radar?.totalEligible ?? evaluatedItems.length;
+  // Per-class eligibility for state-A semantics; falls back to counting the
+  // evaluated universe (structural count, never a financial recomputation).
+  const totalStockEligible =
+    radar?.totalStockEligible ?? evaluatedItems.filter((i) => i.assetType === 'STOCK').length;
+  const totalFiiEligible =
+    radar?.totalFiiEligible ?? evaluatedItems.filter((i) => i.assetType === 'FII').length;
+  const activeEligible =
+    activeTab === 'general'
+      ? totalEligible
+      : activeTab === 'stocks'
+        ? totalStockEligible
+        : totalFiiEligible;
   const evaluatedWithData = evaluatedItems.length;
   const staleCount = evaluatedItems.filter((i) => i.dataFreshness === 'STALE').length;
   const allStale = evaluatedWithData > 0 && staleCount === evaluatedWithData;
@@ -109,7 +144,9 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
       await queryClient.invalidateQueries({ queryKey: ['portfolio-news', portfolioId] });
     } catch (err) {
       console.error('Failed to refresh opportunity radar:', err);
-      setRefreshError('Não foi possível atualizar a análise. Exibindo último resultado disponível.');
+      setRefreshError(
+        'Não foi possível atualizar a análise. Exibindo último resultado disponível.',
+      );
     }
   };
 
@@ -145,7 +182,9 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
             >
               <span>🎯</span> Oportunidades de Hoje
             </h3>
-            <Badge variant="primary" data-testid="radar-rank-badge">{activeRankBadgeLabel}</Badge>
+            <Badge variant="primary" data-testid="radar-rank-badge">
+              {activeRankBadgeLabel}
+            </Badge>
             {coverageBadgeText && (
               <Badge variant="neutral" data-testid="radar-coverage-badge">
                 {coverageBadgeText}
@@ -262,54 +301,37 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
               gap: '4px',
             }}
           >
-            <button
-              type="button"
-              role="tab"
-              id="tab-radar-general"
-              aria-selected={activeTab === 'general'}
-              aria-controls="panel-radar-content"
-              tabIndex={activeTab === 'general' ? 0 : -1}
-              onClick={() => setActiveTab('general')}
-              data-testid="radar-tab-general"
-              style={{
-                padding: '6px 14px',
-                borderRadius: `${borderRadius.sm}px`,
-                border: 'none',
-                backgroundColor: activeTab === 'general' ? colors.surface : 'transparent',
-                color: activeTab === 'general' ? colors.textPrimary : colors.textSecondary,
-                fontWeight: activeTab === 'general' ? 700 : 500,
-                fontSize: '0.8125rem',
-                cursor: 'pointer',
-                boxShadow: activeTab === 'general' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              Top 5 Geral
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="tab-radar-fii"
-              aria-selected={activeTab === 'fii'}
-              aria-controls="panel-radar-content"
-              tabIndex={activeTab === 'fii' ? 0 : -1}
-              onClick={() => setActiveTab('fii')}
-              data-testid="radar-tab-fii"
-              style={{
-                padding: '6px 14px',
-                borderRadius: `${borderRadius.sm}px`,
-                border: 'none',
-                backgroundColor: activeTab === 'fii' ? colors.surface : 'transparent',
-                color: activeTab === 'fii' ? colors.textPrimary : colors.textSecondary,
-                fontWeight: activeTab === 'fii' ? 700 : 500,
-                fontSize: '0.8125rem',
-                cursor: 'pointer',
-                boxShadow: activeTab === 'fii' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              Top 5 FIIs
-            </button>
+            {RADAR_TABS.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  id={`tab-radar-${tab.id}`}
+                  aria-selected={isActive}
+                  aria-controls="panel-radar-content"
+                  tabIndex={isActive ? 0 : -1}
+                  onClick={() => setActiveTab(tab.id)}
+                  data-testid={`radar-tab-${tab.id}`}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: `${borderRadius.sm}px`,
+                    border: 'none',
+                    backgroundColor: isActive ? colors.surface : 'transparent',
+                    color: isActive ? colors.textPrimary : colors.textSecondary,
+                    fontWeight: isActive ? 700 : 500,
+                    fontSize: '0.8125rem',
+                    cursor: 'pointer',
+                    minHeight: '36px',
+                    boxShadow: isActive ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
           {activeTab === 'fii' && (
@@ -325,7 +347,9 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
                 padding: '6px 14px',
                 borderRadius: `${borderRadius.sm}px`,
                 border: `1px solid ${enableDividendStrategy ? colors.accent : colors.border}`,
-                backgroundColor: enableDividendStrategy ? `${colors.accent}20` : colors.surfaceElevated,
+                backgroundColor: enableDividendStrategy
+                  ? `${colors.accent}20`
+                  : colors.surfaceElevated,
                 color: enableDividendStrategy ? colors.accent : colors.textSecondary,
                 fontSize: '0.8125rem',
                 fontWeight: 600,
@@ -339,25 +363,29 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
         </div>
 
         {/* Strategy active but no events available notice (APP-16I-R3 PARTE N) */}
-        {activeTab === 'fii' && enableDividendStrategy && fiiItems.length > 0 && !hasAnyValidCalendarInFii && (
-          <div
-            data-testid="strategy-no-events-notice"
-            style={{
-              padding: '6px 12px',
-              backgroundColor: colors.surfaceElevated,
-              borderRadius: `${borderRadius.sm}px`,
-              border: `1px solid ${colors.border}`,
-              fontSize: '0.75rem',
-              color: colors.textSecondary,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              marginTop: `${spacing.xs}px`,
-            }}
-          >
-            <span>ℹ️</span> Estratégia ativa, mas nenhum calendário anunciado foi encontrado para os FIIs analisados.
-          </div>
-        )}
+        {activeTab === 'fii' &&
+          enableDividendStrategy &&
+          fiiItems.length > 0 &&
+          !hasAnyValidCalendarInFii && (
+            <div
+              data-testid="strategy-no-events-notice"
+              style={{
+                padding: '6px 12px',
+                backgroundColor: colors.surfaceElevated,
+                borderRadius: `${borderRadius.sm}px`,
+                border: `1px solid ${colors.border}`,
+                fontSize: '0.75rem',
+                color: colors.textSecondary,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                marginTop: `${spacing.xs}px`,
+              }}
+            >
+              <span>ℹ️</span> Estratégia ativa, mas nenhum calendário anunciado foi encontrado para
+              os FIIs analisados.
+            </div>
+          )}
       </div>
 
       {/* Loading State */}
@@ -405,9 +433,9 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
             marginBottom: `${spacing.sm}px`,
           }}
         >
-          Dados temporariamente indisponíveis — os provedores de mercado e notícias não responderam nesta
-          execução. As posições e o patrimônio da carteira não foram afetados. Tente atualizar a análise em
-          alguns minutos.
+          Dados temporariamente indisponíveis — os provedores de mercado e notícias não responderam
+          nesta execução. As posições e o patrimônio da carteira não foram afetados. Tente atualizar
+          a análise em alguns minutos.
         </div>
       )}
 
@@ -431,8 +459,8 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
         </div>
       )}
 
-      {/* Empty State A — no price-bearing positions at all (APP-22E §22) */}
-      {!isLoading && currentItems.length === 0 && totalEligible === 0 && !providersDown && (
+      {/* Empty State A — no price-bearing positions in the active view (APP-22E §22, R2 §18) */}
+      {!isLoading && currentItems.length === 0 && activeEligible === 0 && !providersDown && (
         <Card>
           <div
             style={{
@@ -443,12 +471,27 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
             }}
             data-testid="radar-empty-no-data"
           >
-            <div style={{ fontSize: '1rem', fontWeight: 700, color: colors.textPrimary, marginBottom: '4px' }}>
-              Sem dados suficientes para o Radar
+            <div
+              style={{
+                fontSize: '1rem',
+                fontWeight: 700,
+                color: colors.textPrimary,
+                marginBottom: '4px',
+              }}
+            >
+              {activeTab === 'general'
+                ? 'Sem dados suficientes para o Radar'
+                : activeTab === 'stocks'
+                  ? 'Sem dados suficientes para as Ações'
+                  : 'Sem dados suficientes para os FIIs'}
             </div>
             <p style={{ margin: '0 0 12px 0' }}>
-              Nenhuma posição da carteira possui cotação utilizável no momento. Use{' '}
-              <strong>Atualizar Cotações</strong> para importar os preços e depois{' '}
+              {activeTab === 'general'
+                ? 'Nenhuma posição da carteira possui cotação utilizável no momento.'
+                : activeTab === 'stocks'
+                  ? 'Nenhuma ação da carteira possui cotação utilizável no momento.'
+                  : 'Nenhum FII da carteira possui cotação utilizável no momento.'}{' '}
+              Use <strong>Atualizar Cotações</strong> para importar os preços e depois{' '}
               <strong>Atualizar análise</strong> para recalcular o ranking.
             </p>
             <Button
@@ -465,8 +508,8 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
         </Card>
       )}
 
-      {/* Empty State B — data available, nothing above the quality floor (APP-22E §22) */}
-      {!isLoading && currentItems.length === 0 && totalEligible > 0 && !providersDown && (
+      {/* Empty State B — data available, nothing above the quality floor (APP-22E §22, R2 §16-§18) */}
+      {!isLoading && currentItems.length === 0 && activeEligible > 0 && !providersDown && (
         <Card>
           <div
             style={{
@@ -477,13 +520,26 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
             }}
             data-testid="radar-empty-below-threshold"
           >
-            <div style={{ fontSize: '1rem', fontWeight: 700, color: colors.textPrimary, marginBottom: '4px' }}>
-              Nenhuma oportunidade acima do critério hoje
+            <div
+              style={{
+                fontSize: '1rem',
+                fontWeight: 700,
+                color: colors.textPrimary,
+                marginBottom: '4px',
+              }}
+            >
+              {activeTab === 'general'
+                ? 'Nenhuma oportunidade acima do critério hoje'
+                : activeTab === 'stocks'
+                  ? 'Nenhuma ação destacada hoje'
+                  : 'Nenhum FII destacado hoje'}
             </div>
             <p style={{ margin: '0 0 12px 0' }}>
-              {activeTab === 'fii'
-                ? `Nenhum FII atingiu convicção média ou alta nesta análise.`
-                : `${totalEligible} ${totalEligible === 1 ? 'ativo avaliado' : 'ativos avaliados'} com dados disponíveis, mas nenhum atingiu os critérios mínimos de convicção. Isso não é um erro — o ranking nunca é preenchido artificialmente.`}
+              {activeTab === 'general'
+                ? `${totalEligible} ${totalEligible === 1 ? 'ativo avaliado' : 'ativos avaliados'} com dados disponíveis, mas nenhum atingiu os critérios mínimos de convicção. Isso não é um erro — o ranking nunca é preenchido artificialmente.`
+                : activeTab === 'stocks'
+                  ? 'As ações monitoradas ainda não atingiram os critérios mínimos de análise.'
+                  : 'Os FIIs monitorados ainda não atingiram os critérios mínimos de análise.'}
             </p>
             <Button
               variant="secondary"
@@ -500,11 +556,7 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
       )}
 
       {/* Cards List / Grid (APP-16H: Wrapped in accessible tabpanel) */}
-      <div
-        id="panel-radar-content"
-        role="tabpanel"
-        aria-labelledby={activeTab === 'general' ? 'tab-radar-general' : 'tab-radar-fii'}
-      >
+      <div id="panel-radar-content" role="tabpanel" aria-labelledby={`tab-radar-${activeTab}`}>
         {currentItems.length > 0 && (
           <div
             style={{
@@ -521,8 +573,8 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
                 item.score >= 75
                   ? colors.positive
                   : item.score >= 50
-                  ? colors.accent
-                  : colors.warning;
+                    ? colors.accent
+                    : colors.warning;
 
               const formattedPrice = formatCurrency(parseFloat(item.currentPrice) || 0, 'BRL');
               const formattedWeight = formatPercentage(item.portfolioWeight || 0);
@@ -536,27 +588,27 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
                   ? dailyChange > 0
                     ? colors.positive
                     : dailyChange < 0
-                    ? colors.negative
-                    : colors.textSecondary
+                      ? colors.negative
+                      : colors.textSecondary
                   : colors.textSecondary;
 
               const confidenceLabel =
                 item.confidence === 'HIGH'
                   ? 'Alta'
                   : item.confidence === 'MEDIUM'
-                  ? 'Média'
-                  : item.confidence === 'LOW'
-                  ? 'Baixa'
-                  : 'Insuficiente';
+                    ? 'Média'
+                    : item.confidence === 'LOW'
+                      ? 'Baixa'
+                      : 'Insuficiente';
 
               const confidenceVariant =
                 item.confidence === 'HIGH'
                   ? 'success'
                   : item.confidence === 'MEDIUM'
-                  ? 'neutral'
-                  : item.confidence === 'LOW'
-                  ? 'warning'
-                  : 'negative';
+                    ? 'neutral'
+                    : item.confidence === 'LOW'
+                      ? 'warning'
+                      : 'negative';
 
               return (
                 <Card key={item.ticker}>
@@ -709,7 +761,10 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
                           <div style={{ fontWeight: 600, color: colors.textPrimary }}>
                             {formattedPrice}
                             {item.dataFreshness === 'STALE' && (
-                              <span style={{ fontWeight: 400, color: colors.textSecondary }}> • D-1</span>
+                              <span style={{ fontWeight: 400, color: colors.textSecondary }}>
+                                {' '}
+                                • D-1
+                              </span>
                             )}
                           </div>
                         </div>
@@ -742,7 +797,8 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
                         >
                           {!item.dividendCalendar ||
                           item.dividendCalendar.eventStatus === 'UNKNOWN' ||
-                          (!item.dividendCalendar.recordDate && !item.dividendCalendar.paymentDate) ? (
+                          (!item.dividendCalendar.recordDate &&
+                            !item.dividendCalendar.paymentDate) ? (
                             <div
                               style={{
                                 display: 'flex',
@@ -755,7 +811,9 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
                             >
                               <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                 <span>📅</span>
-                                <span style={{ fontWeight: 600 }}>Calendário: sem evento anunciado</span>
+                                <span style={{ fontWeight: 600 }}>
+                                  Calendário: sem evento anunciado
+                                </span>
                               </span>
                               <span style={{ fontSize: '0.6875rem', opacity: 0.8 }}>
                                 Nenhum próximo evento anunciado disponível
@@ -805,7 +863,8 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
                                   )}
                                 </span>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                  {item.dividendCalendar.eligibilityStatus === 'RECORD_DATE_TODAY' && (
+                                  {item.dividendCalendar.eligibilityStatus ===
+                                    'RECORD_DATE_TODAY' && (
                                     <Badge variant="warning">Hoje data-com</Badge>
                                   )}
                                   {item.dividendCalendar.eligibilityStatus === 'EX_DIVIDEND' && (
@@ -936,19 +995,32 @@ export const OpportunityRadarSection: React.FC<OpportunityRadarSectionProps> = (
                 border: `1px solid ${colors.border}`,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: '8px',
+                }}
+              >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <span style={{ fontSize: '0.875rem' }}>🔍</span>
-                  <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.textSecondary }}>
-                    {activeTab === 'fii'
-                      ? `FIIs que merecem mais dados (${activeLowConfidenceItems.length})`
-                      : `Ativos que merecem mais dados (${activeLowConfidenceItems.length})`}
+                  <span
+                    style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.textSecondary }}
+                  >
+                    {activeTab === 'general'
+                      ? `Ativos que merecem mais dados (${activeLowConfidenceItems.length})`
+                      : activeTab === 'stocks'
+                        ? `Ações que merecem mais dados (${activeLowConfidenceItems.length})`
+                        : `FIIs que merecem mais dados (${activeLowConfidenceItems.length})`}
                   </span>
                 </div>
                 <span style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>
-                  {activeTab === 'fii'
-                    ? 'Omitidos do Top FIIs por cobertura analítica insuficiente'
-                    : 'Omitidos do Top 5 por cobertura analítica insuficiente'}
+                  {activeTab === 'general'
+                    ? 'Omitidos do Top 5 por cobertura analítica insuficiente'
+                    : activeTab === 'stocks'
+                      ? 'Omitidos das Ações por cobertura analítica insuficiente'
+                      : 'Omitidos dos FIIs por cobertura analítica insuficiente'}
                 </span>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>

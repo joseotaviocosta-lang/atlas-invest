@@ -212,7 +212,8 @@ export interface IngestionReceiptDto {
 // ---------------------------------------------------------------------------
 
 export type FiiDividendEventStatusDto = 'ANNOUNCED' | 'HISTORICAL_PATTERN' | 'PAID' | 'UNKNOWN';
-export type FiiDividendEligibilityStatusDto = 'ELIGIBLE' | 'RECORD_DATE_TODAY' | 'EX_DIVIDEND' | 'UNKNOWN';
+export type FiiDividendEligibilityStatusDto =
+  'ELIGIBLE' | 'RECORD_DATE_TODAY' | 'EX_DIVIDEND' | 'UNKNOWN';
 export type FiiReinvestmentChainTypeDto = 'AVAILABLE_CASH_CHAIN' | 'PLANNED_FUTURE_CHAIN';
 
 export interface FiiCashSourceEventDto {
@@ -435,11 +436,7 @@ export interface PortfolioNewsAlertsMetaDto {
 }
 
 export type PortfolioNewsAlertHistoryStatusDto =
-  | 'DELIVERED'
-  | 'DELIVERY_FAILED'
-  | 'PERMISSION_DENIED'
-  | 'UNSUPPORTED'
-  | 'UNAVAILABLE';
+  'DELIVERED' | 'DELIVERY_FAILED' | 'PERMISSION_DENIED' | 'UNSUPPORTED' | 'UNAVAILABLE';
 
 export type PortfolioNewsAlertTypeDto =
   | 'CRITICAL_NEW'
@@ -566,6 +563,11 @@ export interface OpportunityRadarResponseDto {
   fiiCoveragePercent?: number;
   totalFiiEligible?: number;
   totalFiiRanked?: number;
+  /** Top Ações ranking (APP-22E-R2): qualified STOCK items, same comparator. */
+  stockItems?: OpportunityRadarItemDto[];
+  stockCoveragePercent?: number;
+  totalStockEligible?: number;
+  totalStockRanked?: number;
   reinvestmentChains?: FiiReinvestmentChainDto[];
   allRecentPaidSources?: FiiCashSourceEventDto[];
   dividendCalendarStrategyEnabled?: boolean;
@@ -578,11 +580,7 @@ export interface OpportunityRadarResponseDto {
   disclaimer: string;
 }
 
-export type DecisionTierDto =
-  | 'HIGH_PRIORITY'
-  | 'REVIEW'
-  | 'WATCH'
-  | 'INSUFFICIENT_DATA';
+export type DecisionTierDto = 'HIGH_PRIORITY' | 'REVIEW' | 'WATCH' | 'INSUFFICIENT_DATA';
 
 export type DecisionChangeTypeDto =
   | 'SCORE_UP'
@@ -887,11 +885,7 @@ export interface ProjectedPortfolioScenarioComparisonDto {
   modelVersion: string;
 }
 export type ContributionPlanAssetStatusDto =
-  | 'NOT_STARTED'
-  | 'PARTIAL'
-  | 'COMPLETE'
-  | 'OVER_PLAN'
-  | 'UNPLANNED';
+  'NOT_STARTED' | 'PARTIAL' | 'COMPLETE' | 'OVER_PLAN' | 'UNPLANNED';
 
 export interface ContributionPlanAssetProgressDto {
   assetId: string;

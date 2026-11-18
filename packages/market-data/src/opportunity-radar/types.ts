@@ -23,7 +23,8 @@ export type OpportunityNewsSourceType = 'OFFICIAL_REGULATORY' | 'CORPORATE_IR' |
 
 export type FiiDividendEventStatus = 'ANNOUNCED' | 'HISTORICAL_PATTERN' | 'PAID' | 'UNKNOWN';
 
-export type FiiDividendEligibilityStatus = 'ELIGIBLE' | 'RECORD_DATE_TODAY' | 'EX_DIVIDEND' | 'UNKNOWN';
+export type FiiDividendEligibilityStatus =
+  'ELIGIBLE' | 'RECORD_DATE_TODAY' | 'EX_DIVIDEND' | 'UNKNOWN';
 
 export type FiiReinvestmentChainType = 'AVAILABLE_CASH_CHAIN' | 'PLANNED_FUTURE_CHAIN';
 
@@ -39,15 +40,15 @@ export interface FiiCashSourceEvent {
 export interface FiiDividendCalendarEvent {
   ticker: string;
   recordDate: string | null; // YYYY-MM-DD (data-base / data-com)
-  exDate: string | null;     // YYYY-MM-DD (data-ex)
-  paymentDate: string | null;// YYYY-MM-DD (data de pagamento)
+  exDate: string | null; // YYYY-MM-DD (data-ex)
+  paymentDate: string | null; // YYYY-MM-DD (data de pagamento)
   amountPerShare: number | null; // Rendimento anunciado em R$
   eventStatus: FiiDividendEventStatus;
-  source: string;            // e.g. 'BRAPI_DIVIDENDS' | 'HISTORICAL_PATTERN' | 'CVM' | 'B3'
+  source: string; // e.g. 'BRAPI_DIVIDENDS' | 'HISTORICAL_PATTERN' | 'CVM' | 'B3'
   announcedAt?: string | null;
   eligibilityStatus: FiiDividendEligibilityStatus;
   daysUntilRecordDate: number | null; // Difference in days: recordDate - today. Negative if in past.
-  daysUntilPayment: number | null;    // Difference in days: paymentDate - today.
+  daysUntilPayment: number | null; // Difference in days: paymentDate - today.
   sameMonthReinvestmentCandidate?: boolean;
   reinvestmentSourceTicker?: string | null;
   reinvestmentChainType?: FiiReinvestmentChainType | null;
@@ -63,8 +64,8 @@ export interface FiiReinvestmentChain {
   sourceTicker: string;
   sourcePaymentDate: string; // YYYY-MM-DD
   targetTicker: string;
-  targetRecordDate: string;  // YYYY-MM-DD
-  daysGap: number;           // targetRecordDate - sourcePaymentDate >= 0
+  targetRecordDate: string; // YYYY-MM-DD
+  daysGap: number; // targetRecordDate - sourcePaymentDate >= 0
   sameMonth: boolean;
   chainType: FiiReinvestmentChainType;
   cashAvailableNow: boolean;
@@ -235,6 +236,17 @@ export interface OpportunityRadarResult {
   fiiCoveragePercent: number; // Specific coverage for analyzed FIIs
   totalFiiEligible: number;
   totalFiiRanked: number;
+  /**
+   * Dedicated STOCK ranking (APP-22E-R2): qualified STOCK items sorted by the
+   * exact same comparator as the general ranking (score DESC, confidence DESC,
+   * ticker ASC). Pure presentation slice over the canonical evaluated universe —
+   * no rescoring, no alternate criteria. Duplication across Geral/Ações/FIIs
+   * tabs is expected, never an error.
+   */
+  stockItems: readonly OpportunityRadarItem[]; // Top Ações (max 5)
+  stockCoveragePercent: number; // Specific coverage for analyzed equities
+  totalStockEligible: number;
+  totalStockRanked: number;
   reinvestmentChains?: readonly FiiReinvestmentChain[];
   allRecentPaidSources?: readonly FiiCashSourceEvent[];
   dividendCalendarStrategyEnabled?: boolean;
