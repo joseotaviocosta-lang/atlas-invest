@@ -5,7 +5,7 @@
   "status": "PERSONAL_PILOT_BUILD",
   "releaseDate": "2026-11-18",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "46500c689f393f67966301dee9fae5dd7c5a0cfd",
+  "sourceCommit": "129aac24998f393f67966301dee9fae5dd7c5a0cfd",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 51,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44113817,
-      "sha256": "EDFED7B676D4CD8B5D0373797226455091D160FD31184F2BFEE9C7F3DEE15731",
-      "buildId": "0.4.0+46500c689f39",
-      "notes": "APP-22E-R1 radar/news functional recovery (QUOTE_STALE eligible, honest daily change, rejection reasons, safe external opener, Radar subtabs + badge, compact news cards, empty states A/B, D-1 banner, corrected source labels)"
+      "sizeBytes": 44115457,
+      "sha256": "40F10A3E8F70343AC49890F2FD44D5D657B2AD3154F764303CCF0847E6E451EB",
+      "buildId": "0.4.0+129aac24998f",
+      "notes": "APP-22E-R2 radar segmentation Geral|Acoes|FIIs (stockItems + stockCoverage, class empty states, canonical assetType); hermetic radar controller test"
     }
   ],
   "stableArtifact": {

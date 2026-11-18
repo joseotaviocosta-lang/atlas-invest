@@ -32,6 +32,18 @@
 - Itens humanos pendentes (J–S do APP-22E-R1, sem auto-PASS): cobertura D-1, Top 5 Geral, Top 5 FIIs, Atualizar análise, subtab Notícias, filtros, Abrir documento (gate crítico), feedback de link, Marcar como visto, restart + checks visuais (T).
 - PILOT-002/PILOT-003 permanecem `READY_FOR_USER_HOMOLOGATION` — fechamento (`CLOSED`) somente após confirmação humana (PASS/PARTIAL/FAIL por finding).
 
+## APP-22E-R2 — segmentação Geral|Ações|FIIs + rebuild (2026-11-18)
+
+- Engine aditivo: `stockItems`, `stockCoveragePercent`, `totalStockEligible/Ranked` (mesmo universo/floor/comparador; sem rescoring; `v2.3.1` preservada).
+- UI: segmented control `Geral|Ações|FIIs` (default Geral), coverage por classe, empty states por classe (sem-dados vs abaixo-do-critério), classificação canônica por `assetType`.
+- Testes novos: engine 5 + UI 8 + terminologia; controller `app-16f` tornado hermético (mock BRAPI + `findByIds`) após expor flakiness de rede real.
+- Gate: market-data 528 ✓, app 407 ✓, typechecks/api/app/market-data ✓, `cargo check` ✓, `dependency-boundaries` 15/15 ✓.
+- Artefato: `release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe` (44.115.457 bytes, SHA256 `40F10A3E…451EB`, source `129aac2`, buildId `0.4.0+129aac24998f`). Stable oficial intacto (`5F65…C9898`).
+- Backup pré-reinstall: `backups/atlas_backup_atlas_dev_pre22R2_2026-11-18.sql` (176.454 bytes, SHA256 `E83283AC…C9F133`, sidecar `.sha256`).
+- Reinstalação in-place silenciosa concluída sem apagar dados (pg_data preservado); DB segue 51/51; nenhuma migration adicional.
+- First boot: app abre e responde (PID 32212), `/ready` 200, 51/51 `up_to_date` → `APP_22E_R2_FIRST_BOOT_PASS`.
+- PILOT-004 registrado como `READY_FOR_USER_HOMOLOGATION`. Itens humanos: Geral mix, Ações somente-ações, FIIs somente-FIIs (sem exigir resultados artificiais).
+
 ## Primeiro uso recomendado
 
 1. abrir carteira;
