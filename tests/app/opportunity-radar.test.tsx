@@ -5,7 +5,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { OpportunityRadarSection } from '../../apps/atlas-app/src/features/portfolio/components/OpportunityRadarSection';
 import { OpportunityAnalysisModal } from '../../apps/atlas-app/src/features/portfolio/components/OpportunityAnalysisModal';
-import type { OpportunityRadarResponseDto, OpportunityRadarItemDto } from '../../apps/atlas-app/src/features/portfolio/types';
+import type {
+  OpportunityRadarResponseDto,
+  OpportunityRadarItemDto,
+} from '../../apps/atlas-app/src/features/portfolio/types';
 
 describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Components)', () => {
   let queryClient: QueryClient;
@@ -36,9 +39,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
       'Margem para novo aporte sem ultrapassar teto de concentração na carteira',
       'ROE elevado e rentabilidade consistente',
     ],
-    risks: [
-      'Volatilidade de curto prazo decorrente do cenário de juros',
-    ],
+    risks: ['Volatilidade de curto prazo decorrente do cenário de juros'],
     news: [
       {
         id: 'news-1',
@@ -78,9 +79,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
       'P/VP favorável próximo ou abaixo da média histórica do fundo',
       'Dividend Yield atrativo com previsibilidade de rendimentos mensais',
     ],
-    risks: [
-      'Risco de vacância física ou inadimplência pontual em galpões específicos',
-    ],
+    risks: ['Risco de vacância física ou inadimplência pontual em galpões específicos'],
     news: [],
     dataFreshness: 'FRESH',
     updatedAt: '2026-11-10T09:00:00.000Z',
@@ -118,7 +117,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
         <MemoryRouter>
           <OpportunityRadarSection portfolioId={portfolioId} />
         </MemoryRouter>
-      </QueryClientProvider>
+      </QueryClientProvider>,
     );
 
     // Section title & badges
@@ -168,7 +167,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
         <MemoryRouter>
           <OpportunityRadarSection portfolioId={portfolioId} />
         </MemoryRouter>
-      </QueryClientProvider>
+      </QueryClientProvider>,
     );
 
     expect(html).toContain('Calculando ranking do Radar de Oportunidades');
@@ -188,7 +187,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
         <MemoryRouter>
           <OpportunityRadarSection portfolioId={portfolioId} />
         </MemoryRouter>
-      </QueryClientProvider>
+      </QueryClientProvider>,
     );
 
     expect(html).toContain('Nenhuma oportunidade acima do critério hoje');
@@ -212,7 +211,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
         <MemoryRouter>
           <OpportunityRadarSection portfolioId={portfolioId} />
         </MemoryRouter>
-      </QueryClientProvider>
+      </QueryClientProvider>,
     );
 
     expect(html).toContain('Sem dados suficientes para o Radar');
@@ -221,11 +220,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
 
   it('renders OpportunityAnalysisModal with complete score breakdown and zero buy button', () => {
     const html = renderToString(
-      <OpportunityAnalysisModal
-        isOpen={true}
-        onClose={() => {}}
-        item={mockItem1}
-      />
+      <OpportunityAnalysisModal isOpen={true} onClose={() => {}} item={mockItem1} />,
     );
 
     expect(html).toContain('Análise de Oportunidade: ITUB4');
@@ -269,11 +264,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
     };
 
     const html = renderToString(
-      <OpportunityAnalysisModal
-        isOpen={true}
-        onClose={() => {}}
-        item={itemWithoutNews}
-      />
+      <OpportunityAnalysisModal isOpen={true} onClose={() => {}} item={itemWithoutNews} />,
     );
 
     // Score component displays dash —
@@ -302,21 +293,24 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
         <MemoryRouter>
           <OpportunityRadarSection portfolioId={portfolioId} />
         </MemoryRouter>
-      </QueryClientProvider>
+      </QueryClientProvider>,
     );
 
     // Tablist exists
     expect(html).toContain('role="tablist"');
     expect(html).toContain('aria-label="Visualizações do Radar de Oportunidades"');
 
-    // Both tabs exist
+    // Three tabs exist: Geral | Ações | FIIs (APP-22E-R2)
     expect(html).toContain('data-testid="radar-tab-general"');
+    expect(html).toContain('data-testid="radar-tab-stocks"');
     expect(html).toContain('data-testid="radar-tab-fii"');
-    expect(html).toContain('Top 5 Geral');
-    expect(html).toContain('Top 5 FIIs');
+    expect(html).toContain('>Geral<');
+    expect(html).toContain('>Ações<');
+    expect(html).toContain('>FIIs<');
 
-    // Default tab is Top 5 Geral
+    // Default tab is Geral
     expect(html).toContain('id="tab-radar-general" aria-selected="true"');
+    expect(html).toContain('id="tab-radar-stocks" aria-selected="false"');
     expect(html).toContain('id="tab-radar-fii" aria-selected="false"');
 
     // Tabpanel exists with matching aria
@@ -337,7 +331,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
         <MemoryRouter>
           <OpportunityRadarSection portfolioId={portfolioId} />
         </MemoryRouter>
-      </QueryClientProvider>
+      </QueryClientProvider>,
     );
 
     // Stock displays un.
@@ -376,7 +370,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
         <MemoryRouter>
           <OpportunityRadarSection portfolioId={portfolioId} />
         </MemoryRouter>
-      </QueryClientProvider>
+      </QueryClientProvider>,
     );
 
     expect(html).toContain('data-testid="fii-dividend-calendar-HGLG11"');
@@ -411,11 +405,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
     };
 
     const html = renderToString(
-      <OpportunityAnalysisModal
-        isOpen={true}
-        onClose={vi.fn()}
-        item={fiiWithDividend}
-      />
+      <OpportunityAnalysisModal isOpen={true} onClose={vi.fn()} item={fiiWithDividend} />,
     );
 
     expect(html).toContain('data-testid="modal-fii-dividend-calendar-section"');
@@ -448,11 +438,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
     };
 
     const html = renderToString(
-      <OpportunityAnalysisModal
-        isOpen={true}
-        onClose={vi.fn()}
-        item={fiiWithAvailableCash}
-      />
+      <OpportunityAnalysisModal isOpen={true} onClose={vi.fn()} item={fiiWithAvailableCash} />,
     );
 
     expect(html).toContain('Caixa já disponível: provento recebido de HGLG11');
@@ -482,11 +468,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
     };
 
     const html = renderToString(
-      <OpportunityAnalysisModal
-        isOpen={true}
-        onClose={vi.fn()}
-        item={fiiWithFutureCash}
-      />
+      <OpportunityAnalysisModal isOpen={true} onClose={vi.fn()} item={fiiWithFutureCash} />,
     );
 
     expect(html).toContain('Cadeia futura planejada: provento previsto de BTLG11');
@@ -508,7 +490,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
         <MemoryRouter>
           <OpportunityRadarSection portfolioId={portfolioId} initialTab="general" />
         </MemoryRouter>
-      </QueryClientProvider>
+      </QueryClientProvider>,
     );
     expect(generalHtml).not.toContain('data-testid="toggle-dividend-strategy-btn"');
 
@@ -518,7 +500,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
         <MemoryRouter>
           <OpportunityRadarSection portfolioId={portfolioId} initialTab="fii" />
         </MemoryRouter>
-      </QueryClientProvider>
+      </QueryClientProvider>,
     );
     expect(fiiHtml).toContain('data-testid="toggle-dividend-strategy-btn"');
     expect(fiiHtml).toContain('Estratégia de Proventos: Ativa');
@@ -554,7 +536,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
         <MemoryRouter>
           <OpportunityRadarSection portfolioId={portfolioId} initialTab="fii" />
         </MemoryRouter>
-      </QueryClientProvider>
+      </QueryClientProvider>,
     );
 
     expect(html).toContain('data-testid="fii-dividend-calendar-MXRF11"');
@@ -596,7 +578,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
         <MemoryRouter>
           <OpportunityRadarSection portfolioId={portfolioId} initialTab="fii" />
         </MemoryRouter>
-      </QueryClientProvider>
+      </QueryClientProvider>,
     );
 
     expect(html).toContain('data-testid="fii-dividend-calendar-BRCR11"');
@@ -656,7 +638,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
         <MemoryRouter>
           <OpportunityRadarSection portfolioId={portfolioId} initialTab="fii" />
         </MemoryRouter>
-      </QueryClientProvider>
+      </QueryClientProvider>,
     );
 
     expect(html).toContain('♻ Caixa de provento recente');
@@ -692,11 +674,13 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
         <MemoryRouter>
           <OpportunityRadarSection portfolioId={portfolioId} initialTab="fii" />
         </MemoryRouter>
-      </QueryClientProvider>
+      </QueryClientProvider>,
     );
 
     expect(html).toContain('data-testid="strategy-no-events-notice"');
-    expect(html).toContain('Estratégia ativa, mas nenhum calendário anunciado foi encontrado para os FIIs analisados.');
+    expect(html).toContain(
+      'Estratégia ativa, mas nenhum calendário anunciado foi encontrado para os FIIs analisados.',
+    );
   });
 
   it('PARTE L & S: modal shows Calendário de Proventos component with dash and subtitle when data missing, plus Fonte', () => {
@@ -721,11 +705,7 @@ describe('PROJECT ATLAS — APP-16F: Daily Opportunity Radar (Frontend Component
     };
 
     const html = renderToString(
-      <OpportunityAnalysisModal
-        isOpen={true}
-        onClose={vi.fn()}
-        item={fiiMissingCalendar}
-      />
+      <OpportunityAnalysisModal isOpen={true} onClose={vi.fn()} item={fiiMissingCalendar} />,
     );
 
     expect(html).toContain('Calendário de Proventos');

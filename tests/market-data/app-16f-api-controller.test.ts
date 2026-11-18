@@ -1,4 +1,57 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+// APP-22E-R2 test hardening (§64: zero live-network dependence).
+// The radar use-case previously reached the real BRAPI API from this suite,
+// making refresh/cache assertions flaky under rate limiting. The mock below
+// reproduces the exact pre-existing fixture semantics deterministically:
+// PETR4 has full intel (history + fundamentals + news) and qualifies,
+// HGLG11 has no intel and stays LOW.
+vi.mock(
+  '../../apps/api/src/application/portfolios/opportunity-radar/brapi-intelligence.fetcher',
+  () => {
+    const closes = Array.from({ length: 63 }, (_, i) => ({
+      date: 1762204800000 + i * 86400000,
+      close: 38 + Math.sin(i / 6) * 2 + i * 0.02,
+    }));
+    return {
+      fetchBrapiAssetIntelligence: vi.fn().mockImplementation((params: { ticker?: string }) => {
+        if (params?.ticker === 'PETR4') {
+          return Promise.resolve({
+            priceEarnings: 4.2,
+            priceToBook: 0.85,
+            dividendYield: 9.5,
+            returnOnEquity: 21.0,
+            debtToEquity: 0.4,
+            fiftyTwoWeekHigh: 42.0,
+            fiftyTwoWeekLow: 34.0,
+            fiiSegment: null,
+            fiiPriceToBook: null,
+            fiiDividendYield: null,
+            historicalPrices: closes,
+            news: [
+              {
+                id: 'mock-news-petr4',
+                headline: 'PETR4 aprova dividendos extraordinários após lucro recorde',
+                source: 'InfoMoney',
+                publishedAt: new Date().toISOString(),
+                sentiment: 'POSITIVE',
+                relevance: 0.9,
+              },
+            ],
+            analystConsensus: 'BUY',
+            dividendEvent: null,
+            recentPaidDividends: [],
+          });
+        }
+        return Promise.resolve({
+          news: [],
+          recentPaidDividends: [],
+        });
+      }),
+    };
+  },
+);
+
 import { PortfolioOpportunityRadarController } from '../../apps/api/src/modules/portfolios/portfolio-opportunity-radar.controller';
 import { GetOpportunityRadarUseCase } from '../../apps/api/src/application/portfolios/opportunity-radar/get-opportunity-radar.use-case';
 import { OpportunityRadarCacheService } from '../../apps/api/src/application/portfolios/opportunity-radar/opportunity-radar-cache.service';
@@ -38,6 +91,14 @@ describe('APP-16F: Opportunity Radar Controller & Use Case', () => {
         if (id === 'asset-petr4') return Promise.resolve({ id, ticker: 'PETR4', name: 'Petrobras PN', type: 'STOCK' });
         if (id === 'asset-hglg11') return Promise.resolve({ id, ticker: 'HGLG11', name: 'CSHG Logística', type: 'FII' });
         return Promise.resolve(null);
+      }),
+      // APP-22E batch metadata path (single findByIds instead of N findById).
+      findByIds: vi.fn().mockImplementation((ids: readonly string[]) => {
+        const all = [
+          { id: 'asset-petr4', ticker: 'PETR4', name: 'Petrobras PN', type: 'STOCK' },
+          { id: 'asset-hglg11', ticker: 'HGLG11', name: 'CSHG Logística', type: 'FII' },
+        ];
+        return Promise.resolve(all.filter((a) => (ids as readonly string[]).includes(a.id)));
       }),
     };
 
