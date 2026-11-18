@@ -74,6 +74,61 @@ fn open_backup_folder(folder_path: Option<String>) -> Result<(), String> {
     Ok(())
 }
 
+/// Opens an external https/http URL in the OS default browser (APP-22E PILOT-002).
+///
+/// Frontend `window.open` is a silent no-op inside the Tauri WebView (no
+/// opener/shell plugin registered), which is why "Acessar documento oficial"
+/// appeared to do nothing. This audited command is the single native path for
+/// external links. Scheme is validated natively (defense in depth: the
+/// frontend helper validates first, the command validates again).
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() || trimmed.len() > 2048 {
+        return Err("URL externa inválida.".to_string());
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let rest = if let Some(r) = lower.strip_prefix("https://") {
+        r
+    } else if let Some(r) = lower.strip_prefix("http://") {
+        r
+    } else {
+        return Err("Somente links https:// ou http:// podem ser abertos.".to_string());
+    };
+    if rest.is_empty() || rest.contains(char::is_whitespace) {
+        return Err("URL externa inválida.".to_string());
+    }
+    // Preserve the original casing for the actual open call.
+    let target = trimmed.to_string();
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &target])
+            .spawn()
+            .map_err(|e| format!("Não foi possível abrir o link externo: {}", e))?;
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&target)
+            .spawn()
+            .map_err(|e| format!("Não foi possível abrir o link externo: {}", e))?;
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&target)
+            .spawn()
+            .map_err(|e| format!("Não foi possível abrir o link externo: {}", e))?;
+    }
+
+    log::info!("[EXTERNAL_LINK_OPENED] External URL opened via native command.");
+    Ok(())
+}
+
 #[tauri::command]
 async fn runtime_start(
     app: tauri::AppHandle,
@@ -229,6 +284,7 @@ pub fn run() {
             storage_set_brapi_api_key,
             storage_clear_brapi_api_key,
             open_backup_folder,
+            open_external_url,
             runtime_start,
             runtime_get_status,
             runtime_get_diagnostics,
