@@ -3,6 +3,7 @@ import type {
   FiscalMonthlyViewModel,
   RawMonthlyTaxLiability,
   MonthlyTaxLiabilityViewModel,
+  CostBasisBlockerVM,
   LiabilityCategoryVM,
   TaxLossBalanceVM,
   RawTaxInputReadiness,
@@ -23,6 +24,7 @@ export type {
   FiscalMonthlyViewModel,
   RawMonthlyTaxLiability,
   MonthlyTaxLiabilityViewModel,
+  CostBasisBlockerVM,
   LiabilityCategoryVM,
   TaxLossBalanceVM,
   RawTaxInputReadiness,
@@ -190,4 +192,3 @@ export interface IncomeIntelligenceDto {
     percentage: string;
   }>;
 }
-

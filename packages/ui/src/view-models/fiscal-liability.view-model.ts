@@ -86,6 +86,15 @@ export interface RawMonthlyTaxLiability {
     exactInputs?: Record<string, string>;
     exactOutput?: string;
   }>;
+  /** Additive cost-basis blockers for the requested competence (APP-22F, optional for backward compatibility). */
+  costBasisBlockers?: Array<{
+    assetId: string;
+    tradeDate: string;
+    competence: string;
+    resolutionStatus: string;
+  }>;
+  /** Whether VERIFIED cost evidence was evaluated in this computation. */
+  costEvidenceEnrichment?: { enabled: boolean };
 }
 
 export interface LiabilityCategoryVM {
@@ -126,6 +135,13 @@ export interface TaxLossBalanceVM {
   provenance: string;
 }
 
+export interface CostBasisBlockerVM {
+  assetId: string;
+  tradeDate: string;
+  competence: string;
+  resolutionStatus: string;
+}
+
 export interface MonthlyTaxLiabilityViewModel {
   competence: string;
   competenceLabel: string;
@@ -146,6 +162,10 @@ export interface MonthlyTaxLiabilityViewModel {
   totalClosingLossFormatted: string;
   qualityLabels: string[];
   limitations: string[];
+  /** Unresolved cost-basis disposals for the competence (may be empty). Optional for backward compatibility. */
+  costBasisBlockers?: CostBasisBlockerVM[];
+  /** Whether VERIFIED cost evidence was evaluated in this computation. */
+  costEvidenceEnrichmentEnabled?: boolean;
   trace: Array<{
     stage: string;
     operation: string;
@@ -281,6 +301,13 @@ export function mapToMonthlyTaxLiabilityViewModel(
     totalClosingLossFormatted: sumFiscalMoneyAmounts(data.closingLossBalances ?? []),
     qualityLabels,
     limitations: data.limitations ?? [],
+    costBasisBlockers: (data.costBasisBlockers ?? []).map((b) => ({
+      assetId: b.assetId,
+      tradeDate: b.tradeDate,
+      competence: b.competence,
+      resolutionStatus: b.resolutionStatus,
+    })),
+    costEvidenceEnrichmentEnabled: data.costEvidenceEnrichment?.enabled ?? false,
     trace,
     disclaimer,
     accessibilitySummary,

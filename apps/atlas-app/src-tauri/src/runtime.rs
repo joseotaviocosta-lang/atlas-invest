@@ -369,7 +369,18 @@ impl LocalRuntimeManager {
         let mut cmd = Command::new(&node_bin);
         cmd.arg(&bundle_cjs);
         cmd.current_dir(working_dir);
-        apply_clean_node_env(&mut cmd, true, brapi_token.as_deref(), &[]);
+        // APP-22F PILOT-005: the fiscal cost-evidence gate is fail-closed and
+        // on-read. The packaged API must evaluate VERIFIED cost evidence or the
+        // monthly assessment can NEVER unblock, no matter what the user
+        // registers in Base de Custo & Evidências. The flag enables ONLY the
+        // evidence read + gated enrichment (ADR-312); tax rules, thresholds and
+        // fail-closed semantics are untouched. Dev (.env) already sets it.
+        apply_clean_node_env(
+            &mut cmd,
+            true,
+            brapi_token.as_deref(),
+            &[("TAX_COST_EVIDENCE_ENRICHMENT_ENABLED", "true")],
+        );
 
         // Setup api.log for capturing stdout and stderr with rotation
         let api_log_path = std::env::var("LOCALAPPDATA")

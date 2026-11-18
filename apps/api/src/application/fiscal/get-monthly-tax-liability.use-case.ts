@@ -34,6 +34,7 @@ import { TAX_INPUT_PROVIDER, TAX_RULE_REGISTRY } from './tokens';
 import type { TaxInputProvider } from './tax-input-provider';
 import {
   mapMonthlyTaxLiabilityToReadModel,
+  mapEvidenceCostTraceToBlockers,
   type MonthlyTaxLiabilityReadModel,
 } from './monthly-tax-liability.read-model';
 import { EQUITY_EXEMPT_LOSS_ELECTION_TYPE } from './tax-compensation-election.read-model';
@@ -97,7 +98,7 @@ export class GetMonthlyTaxLiabilityUseCase {
     userId: string;
     competence: string;
   }): Promise<MonthlyTaxLiabilityReadModel & { equity: EquityMonthlyFiscalReadModel }> {
-    const { liability, equity } = await this.computeWithEquity(params);
+    const { liability, equity, evidenceCostTrace } = await this.computeWithEquity(params);
     const competence = liability.competence.value;
     const inProgress = competence >= currentCompetence();
     const readModel = mapMonthlyTaxLiabilityToReadModel(liability);
@@ -105,7 +106,15 @@ export class GetMonthlyTaxLiabilityUseCase {
       inProgress && !readModel.limitations.includes('IN_PROGRESS')
         ? { ...readModel, limitations: [...readModel.limitations, 'IN_PROGRESS'] }
         : readModel;
-    return { ...withProgress, equity };
+    // APP-22F: expose the already-computed evidence trace as per-asset
+    // blockers (no new queries) plus the enrichment flag actually in effect.
+    const enrichmentEnabled = isTaxCostEvidenceEnrichmentEnabled();
+    return {
+      ...withProgress,
+      equity,
+      costEvidenceEnrichment: { enabled: enrichmentEnabled },
+      costBasisBlockers: mapEvidenceCostTraceToBlockers(evidenceCostTrace, competence),
+    };
   }
 
   /**

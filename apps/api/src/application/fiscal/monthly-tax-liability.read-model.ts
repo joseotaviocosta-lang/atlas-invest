@@ -35,6 +35,21 @@ export interface TaxCategoryResultReadModel {
   readonly trace: readonly TaxCalculationTraceEntry[];
 }
 
+export interface CostBasisBlockerReadModel {
+  readonly assetId: string;
+  readonly tradeDate: string;
+  readonly competence: string;
+  readonly resolutionStatus: string;
+}
+
+/**
+ * Per-disposal cost-basis blockers derived from the ALREADY-COMPUTED evidence
+ * cost trace (APP-22F PILOT-005). No new queries, no recomputation: the trace
+ * is produced once per request in loadContext. Only disposals that remain
+ * unresolved for the requested competence are listed (VERIFIED-complete and
+ * pure-ledger disposals are omitted). No amounts, no PII — identifiers and
+ * civil dates only (AGENTS.md log sanitization).
+ */
 export interface MonthlyTaxLiabilityReadModel {
   readonly competence: string;
   readonly status: string;
@@ -66,6 +81,10 @@ export interface MonthlyTaxLiabilityReadModel {
   readonly engineVersion: string;
   readonly limitations: readonly string[];
   readonly traceSummary: readonly TaxCalculationTraceEntry[];
+  /** Whether VERIFIED cost evidence was evaluated in this computation. */
+  readonly costEvidenceEnrichment: { readonly enabled: boolean };
+  /** Unresolved cost-basis disposals for the requested competence (may be empty). */
+  readonly costBasisBlockers: readonly CostBasisBlockerReadModel[];
 }
 
 function money(value: Money | null | undefined): LiabilityMoneyReadModel | null {
@@ -141,5 +160,45 @@ export function mapMonthlyTaxLiabilityToReadModel(
     engineVersion: liability.engineVersion,
     limitations: liability.limitations,
     traceSummary: liability.calculationTrace,
+    costEvidenceEnrichment: { enabled: false },
+    costBasisBlockers: [],
   };
+}
+
+const RESOLVED_TRACE_STATUSES = new Set([
+  'COMPLETE_LEDGER_ONLY',
+  'COMPLETE_WITH_VERIFIED_EVIDENCE',
+]);
+
+/**
+ * Maps the already-computed evidence cost trace to per-asset blockers for the
+ * requested competence (APP-22F). Pure projection: no I/O, no amounts.
+ */
+export function mapEvidenceCostTraceToBlockers(
+  trace: readonly {
+    readonly assetId: string;
+    readonly tradeDate: string;
+    readonly resolutionStatus: string;
+  }[],
+  competence: string,
+): CostBasisBlockerReadModel[] {
+  const blockers: CostBasisBlockerReadModel[] = [];
+  for (const entry of trace) {
+    if (typeof entry.tradeDate !== 'string' || entry.tradeDate.slice(0, 7) !== competence) {
+      continue;
+    }
+    if (RESOLVED_TRACE_STATUSES.has(entry.resolutionStatus)) {
+      continue;
+    }
+    blockers.push({
+      assetId: entry.assetId,
+      tradeDate: entry.tradeDate,
+      competence,
+      resolutionStatus: entry.resolutionStatus,
+    });
+  }
+  blockers.sort(
+    (a, b) => a.assetId.localeCompare(b.assetId) || a.tradeDate.localeCompare(b.tradeDate),
+  );
+  return Object.freeze(blockers) as CostBasisBlockerReadModel[];
 }

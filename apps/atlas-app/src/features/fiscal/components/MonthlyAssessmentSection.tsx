@@ -1,6 +1,10 @@
 import { colors, spacing } from '@atlas/ui';
-import { Card, Badge, Skeleton, ErrorState } from '../../../components/ui';
-import type { MonthlyTaxLiabilityViewModel, FiscalMonthlyViewModel } from '../types';
+import { Card, Badge, Skeleton, ErrorState, Button } from '../../../components/ui';
+import type {
+  MonthlyTaxLiabilityViewModel,
+  FiscalMonthlyViewModel,
+  CostBasisBlockerVM,
+} from '../types';
 
 export interface MonthlyAssessmentSectionProps {
   liability?: MonthlyTaxLiabilityViewModel | null;
@@ -11,6 +15,27 @@ export interface MonthlyAssessmentSectionProps {
   error?: Error | null;
   onRetry?: () => void;
   isBlocked?: boolean;
+  /** Ticker lookup by canonical assetId (identity stays assetId; ticker is display-only). */
+  assetTickerById?: Record<string, string>;
+  /** Deep-link to Base de Custo & Evidências, optionally focused on one asset. */
+  onGoToEvidence?: (assetId?: string) => void;
+  /** Explicit revalidation: refetches the on-read assessment (real operation, not a fake recompute). */
+  onReload?: () => void;
+  isReloading?: boolean;
+}
+
+function formatCivilDate(isoDate: string): string {
+  const parts = isoDate.slice(0, 10).split('-');
+  if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+  return isoDate;
+}
+
+function blockerReasonLabel(status: string): string {
+  if (status === 'NOT_EVALUATED') return 'evidência ainda não avaliada nesta apuração';
+  if (status === 'PARTIAL') return 'cobertura parcial — ainda falta comprovar parte do custo';
+  return 'custo de aquisição não comprovado';
 }
 
 export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> = ({
@@ -21,6 +46,10 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
   isError = false,
   error,
   onRetry,
+  assetTickerById,
+  onGoToEvidence,
+  onReload,
+  isReloading = false,
 }) => {
   const effectiveLiability = liability ?? monthlyLiability ?? null;
 
@@ -45,10 +74,13 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
   const effectiveBlocked = Boolean(
     effectiveLiability?.isBlocked ||
     effectiveLiability?.status === 'BLOCKED' ||
-    effectiveLiability?.categories?.some((c) => c.status === 'BLOCKED')
+    effectiveLiability?.categories?.some((c) => c.status === 'BLOCKED'),
   );
 
   const categories = effectiveLiability?.categories ?? [];
+  const costBasisBlockers: CostBasisBlockerVM[] = effectiveLiability?.costBasisBlockers ?? [];
+  const tickerOf = (assetId: string): string =>
+    assetTickerById?.[assetId] ?? `${assetId.slice(0, 8)}…`;
   const isExempt =
     !effectiveBlocked &&
     ((fiscalMonthly as unknown as { isExempt?: boolean })?.isExempt ||
@@ -61,10 +93,7 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
     '—';
 
   return (
-    <Card
-      data-testid="monthly-assessment-section"
-      style={{ padding: 0, overflow: 'hidden' }}
-    >
+    <Card data-testid="monthly-assessment-section" style={{ padding: 0, overflow: 'hidden' }}>
       <div
         style={{
           padding: `${spacing.md}px ${spacing.lg}px`,
@@ -86,9 +115,7 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
         </div>
 
         {effectiveBlocked ? (
-          <Badge variant="negative">
-            Apuração Bloqueada (Fail-Closed)
-          </Badge>
+          <Badge variant="negative">Apuração Bloqueada (Fail-Closed)</Badge>
         ) : isExempt ? (
           <Badge variant="positive">
             Isenção de R$ 20.000 Aplicada (Vendas: {salesTotalFormatted})
@@ -106,19 +133,41 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
           }}
         >
           <thead>
-            <tr style={{ backgroundColor: `${colors.border}20`, borderBottom: `1px solid ${colors.border}` }}>
+            <tr
+              style={{
+                backgroundColor: `${colors.border}20`,
+                borderBottom: `1px solid ${colors.border}`,
+              }}
+            >
               <th style={{ padding: '0.625rem 0.875rem', fontWeight: 600 }}>Regime / Categoria</th>
-              <th style={{ padding: '0.625rem 0.875rem', fontWeight: 600, textAlign: 'right' }}>Alíquota</th>
-              <th style={{ padding: '0.625rem 0.875rem', fontWeight: 600, textAlign: 'right' }}>Ganho Líquido</th>
-              <th style={{ padding: '0.625rem 0.875rem', fontWeight: 600, textAlign: 'right' }}>Prejuízo Usado</th>
-              <th style={{ padding: '0.625rem 0.875rem', fontWeight: 600, textAlign: 'right' }}>IRRF Retido</th>
-              <th style={{ padding: '0.625rem 0.875rem', fontWeight: 600, textAlign: 'right' }}>Imposto Devido</th>
+              <th style={{ padding: '0.625rem 0.875rem', fontWeight: 600, textAlign: 'right' }}>
+                Alíquota
+              </th>
+              <th style={{ padding: '0.625rem 0.875rem', fontWeight: 600, textAlign: 'right' }}>
+                Ganho Líquido
+              </th>
+              <th style={{ padding: '0.625rem 0.875rem', fontWeight: 600, textAlign: 'right' }}>
+                Prejuízo Usado
+              </th>
+              <th style={{ padding: '0.625rem 0.875rem', fontWeight: 600, textAlign: 'right' }}>
+                IRRF Retido
+              </th>
+              <th style={{ padding: '0.625rem 0.875rem', fontWeight: 600, textAlign: 'right' }}>
+                Imposto Devido
+              </th>
             </tr>
           </thead>
           <tbody>
             {categories.length === 0 ? (
               <tr>
-                <td colSpan={6} style={{ padding: `${spacing.lg}px`, textAlign: 'center', color: colors.textSecondary }}>
+                <td
+                  colSpan={6}
+                  style={{
+                    padding: `${spacing.lg}px`,
+                    textAlign: 'center',
+                    color: colors.textSecondary,
+                  }}
+                >
                   {effectiveBlocked
                     ? 'Apuração bloqueada por ausência de custo de aquisição comprovado (Fail-Closed).'
                     : 'Nenhuma alienação com apuração tributária nesta competência.'}
@@ -158,27 +207,70 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
 
                 return (
                   <tr key={catLabel} style={{ borderBottom: `1px solid ${colors.border}40` }}>
-                    <td style={{ padding: '0.625rem 0.875rem', fontWeight: 600, color: colors.textPrimary }}>
+                    <td
+                      style={{
+                        padding: '0.625rem 0.875rem',
+                        fontWeight: 600,
+                        color: colors.textPrimary,
+                      }}
+                    >
                       {catLabel}
                       {catBlocked && (
-                        <span style={{ marginLeft: '6px', fontSize: '0.6875rem', color: colors.negative }}>
+                        <span
+                          style={{
+                            marginLeft: '6px',
+                            fontSize: '0.6875rem',
+                            color: colors.negative,
+                          }}
+                        >
                           (Bloqueado)
                         </span>
                       )}
                     </td>
-                    <td style={{ padding: '0.625rem 0.875rem', textAlign: 'right', color: colors.textSecondary }}>
+                    <td
+                      style={{
+                        padding: '0.625rem 0.875rem',
+                        textAlign: 'right',
+                        color: colors.textSecondary,
+                      }}
+                    >
                       {rate}
                     </td>
-                    <td style={{ padding: '0.625rem 0.875rem', textAlign: 'right', color: catBlocked ? colors.textSecondary : colors.positive }}>
+                    <td
+                      style={{
+                        padding: '0.625rem 0.875rem',
+                        textAlign: 'right',
+                        color: catBlocked ? colors.textSecondary : colors.positive,
+                      }}
+                    >
                       {gain}
                     </td>
-                    <td style={{ padding: '0.625rem 0.875rem', textAlign: 'right', color: colors.textSecondary }}>
+                    <td
+                      style={{
+                        padding: '0.625rem 0.875rem',
+                        textAlign: 'right',
+                        color: colors.textSecondary,
+                      }}
+                    >
                       {lossComp}
                     </td>
-                    <td style={{ padding: '0.625rem 0.875rem', textAlign: 'right', color: colors.negative }}>
+                    <td
+                      style={{
+                        padding: '0.625rem 0.875rem',
+                        textAlign: 'right',
+                        color: colors.negative,
+                      }}
+                    >
                       {irrf}
                     </td>
-                    <td style={{ padding: '0.625rem 0.875rem', textAlign: 'right', fontWeight: 700, color: catBlocked ? colors.negative : colors.textPrimary }}>
+                    <td
+                      style={{
+                        padding: '0.625rem 0.875rem',
+                        textAlign: 'right',
+                        fontWeight: 700,
+                        color: catBlocked ? colors.negative : colors.textPrimary,
+                      }}
+                    >
                       {tax}
                     </td>
                   </tr>
@@ -188,6 +280,98 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
           </tbody>
         </table>
       </div>
+
+      {/* APP-22F: per-asset cost-basis blockers + recovery path (never a silent dead-end) */}
+      {effectiveBlocked && costBasisBlockers.length > 0 && (
+        <div
+          data-testid="cost-basis-blockers"
+          style={{
+            padding: `${spacing.sm}px ${spacing.lg}px ${spacing.md}px ${spacing.lg}px`,
+            borderTop: `1px solid ${colors.border}`,
+            backgroundColor: `${colors.warning}08`,
+          }}
+        >
+          <div
+            style={{
+              fontSize: '0.8125rem',
+              fontWeight: 700,
+              color: colors.textPrimary,
+              marginBottom: '6px',
+            }}
+          >
+            Ainda faltam{' '}
+            {costBasisBlockers.length === 1
+              ? '1 comprovação'
+              : `${costBasisBlockers.length} comprovações`}{' '}
+            de custo de aquisição
+          </div>
+          <ul
+            style={{
+              margin: '0 0 10px 0',
+              paddingLeft: '18px',
+              fontSize: '0.8125rem',
+              color: colors.textSecondary,
+              lineHeight: 1.6,
+            }}
+          >
+            {costBasisBlockers.map((b) => (
+              <li key={`${b.assetId}-${b.tradeDate}`}>
+                <strong style={{ color: colors.textPrimary }}>{tickerOf(b.assetId)}</strong>
+                {' — falta comprovação do custo de aquisição'}
+                {b.tradeDate ? ` (venda em ${formatCivilDate(b.tradeDate)})` : ''}:{' '}
+                {blockerReasonLabel(b.resolutionStatus)}
+                {onGoToEvidence && (
+                  <button
+                    type="button"
+                    onClick={() => onGoToEvidence(b.assetId)}
+                    data-testid={`goto-evidence-${b.assetId.slice(0, 8)}`}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: colors.accent,
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      padding: '0 0 0 8px',
+                      textDecoration: 'underline',
+                      minHeight: '32px',
+                    }}
+                  >
+                    Ver pendência
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {onGoToEvidence && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onGoToEvidence()}
+                data-testid="goto-evidence-all"
+                style={{ minHeight: '44px' }}
+              >
+                Ver pendências
+              </Button>
+            )}
+            {onReload && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onReload}
+                disabled={isReloading || isLoading}
+                isLoading={isReloading}
+                data-testid="reload-monthly-assessment-btn"
+                title="Recarrega a apuração mensal a partir do livro-razão e das evidências atuais. Use após registrar comprovações."
+                style={{ minHeight: '44px' }}
+              >
+                {isReloading ? 'Recarregando...' : 'Recarregar apuração'}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
     </Card>
   );
 };

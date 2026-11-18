@@ -8,6 +8,10 @@ export interface DarfGuidanceCardProps {
   monthlyLiability?: MonthlyTaxLiabilityViewModel | null;
   inputReadiness?: TaxInputReadinessViewModel | null;
   isBlocked?: boolean;
+  /** Canonical tickers with unresolved cost basis for the competence (derived, never hardcoded). */
+  affectedTickers?: string[];
+  /** Deep-link to Base de Custo & Evidências. */
+  onGoToEvidence?: () => void;
 }
 
 export const DarfGuidanceCard: React.FC<DarfGuidanceCardProps> = ({
@@ -15,18 +19,23 @@ export const DarfGuidanceCard: React.FC<DarfGuidanceCardProps> = ({
   monthlyLiability,
   inputReadiness,
   isBlocked = false,
+  affectedTickers,
+  onGoToEvidence,
 }) => {
   const effectiveLiability = liability ?? monthlyLiability ?? null;
-  const isCostIncomplete =
-    Boolean(
-      effectiveLiability?.isBlocked ||
-      effectiveLiability?.status === 'BLOCKED' ||
-      effectiveLiability?.categories?.some((c) => c.status === 'BLOCKED') ||
-      inputReadiness?.liabilityStatus === 'BLOCKED' ||
-      (inputReadiness as unknown as { isComplete?: boolean })?.isComplete === false
-    );
+  const isCostIncomplete = Boolean(
+    effectiveLiability?.isBlocked ||
+    effectiveLiability?.status === 'BLOCKED' ||
+    effectiveLiability?.categories?.some((c) => c.status === 'BLOCKED') ||
+    inputReadiness?.liabilityStatus === 'BLOCKED' ||
+    (inputReadiness as unknown as { isComplete?: boolean })?.isComplete === false,
+  );
 
-  const effectiveBlocked = isBlocked || effectiveLiability?.isBlocked || effectiveLiability?.status === 'BLOCKED' || isCostIncomplete;
+  const effectiveBlocked =
+    isBlocked ||
+    effectiveLiability?.isBlocked ||
+    effectiveLiability?.status === 'BLOCKED' ||
+    isCostIncomplete;
 
   const isAccumulated =
     !effectiveBlocked &&
@@ -40,17 +49,21 @@ export const DarfGuidanceCard: React.FC<DarfGuidanceCardProps> = ({
 
   const taxDueFormatted = effectiveBlocked
     ? '—'
-    : (effectiveLiability as unknown as { totalNetTaxPayable?: string })?.totalNetTaxPayable ??
+    : ((effectiveLiability as unknown as { totalNetTaxPayable?: string })?.totalNetTaxPayable ??
       effectiveLiability?.taxDueFormatted ??
-      '—';
+      '—');
 
   const dueDateFormatted =
     (effectiveLiability as unknown as { formattedDueDate?: string })?.formattedDueDate ??
     (effectiveLiability as unknown as { dueDate?: string })?.dueDate ??
     'Último dia útil do mês subsequente';
 
-  const darfCode =
-    (effectiveLiability as unknown as { darfCode?: string })?.darfCode ?? '6015';
+  const darfCode = (effectiveLiability as unknown as { darfCode?: string })?.darfCode ?? '6015';
+
+  // APP-22F: affected assets come from the server-computed blockers, resolved
+  // to tickers by the parent. Never a hardcoded ticker list.
+  const blockerTickers = (affectedTickers ?? []).filter(Boolean);
+  const hasBlockerTickers = blockerTickers.length > 0;
 
   return (
     <Card
@@ -118,16 +131,44 @@ export const DarfGuidanceCard: React.FC<DarfGuidanceCardProps> = ({
             🔒 Apuração bloqueada (Princípio Fail-Closed)
           </div>
           <div>
-            <strong>Motivo:</strong> Custo de aquisição documentalmente incompleto. Custo de aquisição não comprovado.
+            <strong>Motivo:</strong> Custo de aquisição documentalmente incompleto. Custo de
+            aquisição não comprovado.
           </div>
           <div style={{ marginTop: '4px' }}>
-            <strong>Ativos afetados:</strong> ITSA4, JHSF3, SAPR4
+            <strong>Ativos afetados:</strong>{' '}
+            {hasBlockerTickers
+              ? blockerTickers.join(', ')
+              : 'ativos com custo de aquisição não comprovado (ver detalhamento na apuração)'}
           </div>
           <div style={{ marginTop: '4px' }}>
             <strong>Cálculo do mês:</strong> Não concluído — DARF não determinado.
           </div>
           <div style={{ marginTop: '6px' }}>
-            <strong>Ação necessária:</strong> Registrar comprovação de custo anterior a 28/11/2019 na aba <em>Base de Custo &amp; Evidências</em>.
+            <strong>Ação necessária:</strong> Registrar comprovação de custo anterior a 28/11/2019
+            na aba{' '}
+            {onGoToEvidence ? (
+              <button
+                type="button"
+                onClick={onGoToEvidence}
+                data-testid="darf-goto-evidence-btn"
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  color: colors.accent,
+                  fontSize: '0.8125rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  textDecoration: 'underline',
+                  minHeight: '32px',
+                }}
+              >
+                Base de Custo &amp; Evidências
+              </button>
+            ) : (
+              <em>Base de Custo &amp; Evidências</em>
+            )}
+            .
           </div>
         </div>
       ) : isAccumulated ? (
@@ -142,7 +183,9 @@ export const DarfGuidanceCard: React.FC<DarfGuidanceCardProps> = ({
             lineHeight: 1.5,
           }}
         >
-          <strong style={{ color: colors.warning }}>Regra de Valor Mínimo:</strong> O valor apurado ({taxDueFormatted}) é inferior a R$ 10,00 e foi acumulado para a próxima competência em que o total somado atinja o valor mínimo de emissão exigido pela Receita Federal.
+          <strong style={{ color: colors.warning }}>Regra de Valor Mínimo:</strong> O valor apurado
+          ({taxDueFormatted}) é inferior a R$ 10,00 e foi acumulado para a próxima competência em
+          que o total somado atinja o valor mínimo de emissão exigido pela Receita Federal.
         </div>
       ) : isPayable ? (
         <div
@@ -169,7 +212,9 @@ export const DarfGuidanceCard: React.FC<DarfGuidanceCardProps> = ({
             </div>
           </div>
           <div>
-            <div style={{ fontSize: '0.75rem', color: colors.textSecondary }}>Código de Receita</div>
+            <div style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
+              Código de Receita
+            </div>
             <div style={{ fontSize: '1rem', fontWeight: 600, color: colors.textPrimary }}>
               {darfCode}
             </div>
@@ -185,7 +230,8 @@ export const DarfGuidanceCard: React.FC<DarfGuidanceCardProps> = ({
             color: colors.textSecondary,
           }}
         >
-          Não foram apurados lucros tributáveis no mês ou os ganhos foram integralmente compensados por prejuízos anteriores acumulados.
+          Não foram apurados lucros tributáveis no mês ou os ganhos foram integralmente compensados
+          por prejuízos anteriores acumulados.
         </div>
       )}
 
@@ -201,7 +247,9 @@ export const DarfGuidanceCard: React.FC<DarfGuidanceCardProps> = ({
           lineHeight: 1.5,
         }}
       >
-        💡 <strong>Orientações de Pagamento (Sicalc / Receita Federal):</strong> O recolhimento de impostos sobre renda variável deve ser efetuado até o último dia útil do mês subsequente via <strong>Sicalc Web</strong> com o código de receita <strong>6015</strong>.
+        💡 <strong>Orientações de Pagamento (Sicalc / Receita Federal):</strong> O recolhimento de
+        impostos sobre renda variável deve ser efetuado até o último dia útil do mês subsequente via{' '}
+        <strong>Sicalc Web</strong> com o código de receita <strong>6015</strong>.
       </div>
     </Card>
   );
