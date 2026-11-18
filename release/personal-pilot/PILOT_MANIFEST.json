@@ -5,7 +5,7 @@
   "status": "PERSONAL_PILOT_BUILD",
   "releaseDate": "2026-11-18",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "5cfd3fcfa375076ede8dcbbc117f2cbf53b9a4c8",
+  "sourceCommit": "5cefbbab53d7b54dda07c3eb756e3eccbccebc24",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 51,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44113231,
-      "sha256": "3C106830CB443A6907CB0E02DF0606A166AA5817EAD5E5E80E2CF0AFB8CC2949",
-      "buildId": "0.4.0+5cfd3fcfa375",
-      "notes": "APP-22F fiscal cost-basis revalidation (enrichment flag in installed runtime, per-asset costBasisBlockers, Ver pendencias deep-link, Recarregar apuracao, derived Darf tickers)"
+      "sizeBytes": 44122388,
+      "sha256": "1343D9A02568596B6CC076172835F75214B073EE0A43E10ACF5D7B9F9BFE7BD1",
+      "buildId": "0.4.0+5cefbbab53d7",
+      "notes": "APP-22F-R1 custody vs historical sale cost coverage (PILOT-006): custody/disposals split, faltam-X blockers with saleId deep-link, sale-scoped remediation prefill, Custodia/Historico fiscal integrity card, 28/11/2019 copy fix, web contract adaptation"
     }
   ],
   "stableArtifact": {
