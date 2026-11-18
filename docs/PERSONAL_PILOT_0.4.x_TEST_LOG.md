@@ -59,6 +59,11 @@
 - API: `costBasisBlockers` + `costEvidenceEnrichment` aditivos na liability (derivados do trace já computado, sem novas queries).
 - UI: painel por ativo (`TICKER — falta comprovação… (venda em DD/MM/AAAA)`), `Ver pendência(s)` com deep-link `?tab=evidence&assetId=&action=regularize`, `Recarregar apuração` (refetch real), tickers do Darf derivados (sem lista hardcoded).
 - Testes: gate 4 (api) + recovery 7 (app); regressões fiscal-api/app-15j/ui/typechecks/cargo verdes.
+- Artefato: `release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe` (44.113.231 bytes, SHA256 `3C106830…CC2949`, source `5cfd3fc`, buildId `0.4.0+5cfd3fcfa375`). Stable oficial intacto (`5F65…C9898`).
+- Backup pré-reinstall do owner DB (`atlas_local`, o DB real do app instalado): `backups/atlas_backup_atlas_local_pre22F_2026-11-18.sql` (987.691 bytes, SHA256 `87FB512C…692932`, sidecar `.sha256`).
+- Reinstalação in-place silenciosa concluída sem apagar dados; DB segue 51/51; nenhuma migration adicional.
+- First boot: app abre e responde (PID 30844), `/ready` 200, 51/51 `up_to_date`; `api.log` registra `[Atlas API] Tax cost evidence enrichment: ENABLED`; evidências preservadas (4 VERIFIED + 4 REVIEW_REQUIRED).
+- Classificação final: PRODUCT_BUG do gate morto corrigido e verificado no binário instalado; bloqueio remanescente de outubro/2026 = USER_ACTION_STILL_REQUIRED (faltam 200 ITSA4 + 200 JHSF3 + 800 SAPR4, mesmas unidades/lotes já evidenciados).
 
 ## Primeiro uso recomendado
 
