@@ -101,7 +101,11 @@ describe('APP-15J: Daily Use Correctness & Honest States', () => {
 
     it('DarfGuidanceCard: renders explicit blocked alert, never "Sem DARF a Recolher"', () => {
       const html = renderToString(
-        <DarfGuidanceCard liability={blockedLiability} inputReadiness={null} />
+        <DarfGuidanceCard
+          liability={blockedLiability}
+          inputReadiness={null}
+          affectedTickers={['ITSA4', 'JHSF3', 'SAPR4']}
+        />
       );
 
       expect(html).toContain('Cálculo de DARF Bloqueado');
@@ -110,6 +114,15 @@ describe('APP-15J: Daily Use Correctness & Honest States', () => {
       expect(html).toContain('ITSA4, JHSF3, SAPR4');
       expect(html).not.toContain('Sem DARF a Recolher');
       expect(html).not.toContain('DARF Devido: R$ 0,00');
+    });
+
+    it('DarfGuidanceCard: without ticker context stays generic instead of hardcoding assets', () => {
+      const html = renderToString(
+        <DarfGuidanceCard liability={blockedLiability} inputReadiness={null} />
+      );
+
+      expect(html).toContain('Ativos afetados:');
+      expect(html).not.toContain('ITSA4, JHSF3, SAPR4');
     });
 
     it('FiscalSummaryCards: renders "Bloqueado" and "—" instead of fake zeros', () => {

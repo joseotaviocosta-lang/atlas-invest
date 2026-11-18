@@ -21,6 +21,7 @@
 | PILOT-002 | NEWS / UX / PRODUCT_BUG | Notícias acessíveis e link "Abrir documento" funcional | Notícias visíveis sem scroll profundo; clique abre documento oficial ou mostra feedback + Copiar link | Notícias escondidas dentro do Radar exigindo scroll; `window.open` direto é no-op no WebView Tauri (sem plugin opener/command nativo) — clique parecia não fazer nada | P3 | CLOSED — validado pelo humano: subaba Notícias acessível/clara, abrir matéria/documento PASS (browser externo), marcar como visto PASS |
 | PILOT-003 | RADAR / PRODUCT_BUG | Radar produz Top 5 Geral/FIIs com cobertura explicável | Com dados suficientes, ações e FIIs ranqueados; cobertura > 0% com fórmula documentada | Top 5 Geral/FIIs vazios, Cobertura 0%: (1) filtro `status === 'VALUED'` excluía 100% das posições com cotação STALE (noites/fins de semana); (2) `Variação Dia` fabricada de unrealized/10; (3) sem BRAPI token, FIIs/ações sem histórico+fundamentos caíam para LOW/INSUFFICIENT — sempre corretamente fora do Top 5, mas sem explicação visível | P3 | CLOSED — validado pelo humano: atualizar análise PASS, coverage coerente, D-1 não zera elegíveis, empty states coerentes |
 | PILOT-004 | RADAR / UX / INFORMATION_ARCHITECTURE | Segmentação explícita Geral/Ações/FIIs | Geral mistura consolidada; Ações somente ações; FIIs somente FIIs; coverage por classe; empty states por classe | Top 5 Geral incluía FIIs com Top 5 FIIs ao lado, sem visão só-ações — redundância e falta de clareza sobre onde olhar somente ações | P3 | CLOSED — validado pelo humano: Geral consolidado PASS, Ações somente-ações PASS, FIIs somente-FIIs PASS; segmentação clara e adequada |
+| PILOT-005 | FISCAL / COST BASIS / PRODUCT_BUG | Apuração mensal bloqueada após correção da base de custo; UI não explica como revalidar | Evidências persistidas e vinculadas; gate lê evidências; apuração recalcula/refresh explica próximo passo | ITSA4/JHSF3/SAPR4 com custo pré-28/11/2019 não comprovado; após registrar comprovações, `Apuração Bloqueada (Fail-Closed)` persiste sem orientar revalidação | P2 | READY_FOR_USER_HOMOLOGATION |
 
 ## APP-22E-R1 — rebuild, reinstall e homologação humana (2026-11-18)
 
@@ -50,6 +51,14 @@
 - PILOT-003 `CLOSED`: atualizar análise PASS, coverage coerente, D-1 não zera elegíveis, empty states coerentes.
 - PILOT-004 `CLOSED`: Geral consolidado PASS, Ações somente-ações PASS, FIIs somente-FIIs PASS.
 - Bloco Radar/Notícias encerrado — sem nova rodada sem nova evidência de uso. Próximo finding real: `PILOT-005`. Pilot segue em uso normal.
+
+## APP-22F — revalidação fiscal pós-remediação de custo (2026-11-18)
+
+- Causa raiz confirmada em 2 camadas: (1) `TAX_COST_EVIDENCE_ENRICHMENT_ENABLED` ausente no env limpo do app instalado → gate nunca lia evidências (`NOT_EVALUATED` permanente) — PRODUCT_BUG, corrigido via `extra_vars` no `runtime.rs`; (2) evidências VERIFIED cobrem só o remainder pós-venda (ITSA4 1000.54/1200.54, JHSF3 400/600, SAPR4 2500/3300) → PARTIAL — USER_ACTION_STILL_REQUIRED para 200/200/800.
+- Semântica preservada: integral coverage exigida, fail-closed intacto, sem custo inventado, sem threshold alterado, sem migration.
+- API: `costBasisBlockers` + `costEvidenceEnrichment` aditivos na liability (derivados do trace já computado, sem novas queries).
+- UI: painel por ativo (`TICKER — falta comprovação… (venda em DD/MM/AAAA)`), `Ver pendência(s)` com deep-link `?tab=evidence&assetId=&action=regularize`, `Recarregar apuração` (refetch real), tickers do Darf derivados (sem lista hardcoded).
+- Testes: gate 4 (api) + recovery 7 (app); regressões fiscal-api/app-15j/ui/typechecks/cargo verdes.
 
 ## Primeiro uso recomendado
 
