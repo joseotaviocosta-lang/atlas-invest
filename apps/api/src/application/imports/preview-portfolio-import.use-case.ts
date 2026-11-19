@@ -40,14 +40,17 @@ import {
   inferB3Asset,
   normalizeB3InstitutionName,
   matchAccountForB3Institution,
+  resolveDocumentCustody,
   summarize,
   CsvParseError,
   type AccountRef,
   type AssetMatch,
   type AssetRef,
   type B3LayoutType,
+  type CanonicalInstitutionCode,
   type ClassifiedCandidate,
   type ExistingLedgerRow,
+  type ImportPreviewWarning,
   type ImportSummary,
   type MovementNotice,
   type NormalizedCandidate,
@@ -73,13 +76,49 @@ export interface ImportRowOverride {
   accountId?: string;
 }
 
+/** APP-23B — custody identity found in the document, grouped for the header. */
+export interface ImportCustodySummary {
+  /** Canonical custody code, null when the document did not identify one. */
+  institutionCode: CanonicalInstitutionCode | null;
+  /** Label preserved verbatim from the document. */
+  label: string | null;
+  rowCount: number;
+  matchedInstitutionId: string | null;
+  matchedAccountId: string | null;
+  /**
+   * RESOLVED — canonical custodian identified;
+   * UNRESOLVED — a label exists but maps to no canonical institution;
+   * NOT_INFORMED — the document carried no custody identity (e.g. B3 export
+   * without the institution column, whose fallback label is "B3").
+   */
+  status: 'RESOLVED' | 'UNRESOLVED' | 'NOT_INFORMED';
+}
+
+/** A preview row plus the custody identity resolved from its document label. */
+export type PreviewCandidate = ClassifiedCandidate & {
+  readonly custodyInstitutionCode?: CanonicalInstitutionCode | null;
+  readonly custodyLabel?: string | null;
+  readonly custodyStatus?: ImportCustodySummary['status'];
+};
+
 export interface PortfolioImportPreview {
   sourceType: string;
   provider: string;
   fileName: string;
+  /**
+   * APP-23B — canonical document source (issuer), independent of custody.
+   * B3 exports are `B3_INVESTOR_EXPORT`; the custody still comes from the file.
+   */
+  sourceId: string;
+  /** APP-23B — issuing institution: market infrastructure for B3 exports. */
+  sourceIssuerInstitutionCode: CanonicalInstitutionCode | null;
+  /** APP-23B — custody identity per group, never fabricated. */
+  custodySummary: ImportCustodySummary[];
+  /** APP-23B — custody-level warnings (e.g. UNKNOWN_INSTITUTION). */
+  custodyWarnings: ImportPreviewWarning[];
   /** Operational run tracking this preview. Null on internal re-previews. */
   runId: string | null;
-  candidates: ClassifiedCandidate[];
+  candidates: PreviewCandidate[];
   /**
    * Phase R1 — non-ledger movement notices (cash-only, informational,
    * review-required). Display-only: confirm ignores notices structurally,
@@ -625,14 +664,97 @@ export class PreviewPortfolioImportUseCase {
       })
       .sort((a, b) => b.operationCount - a.operationCount);
 
+    // APP-23B — custody identity is resolved from the DOCUMENT label, never
+    // from the source: an export issued by B3 may hold positions at Nubank.
+    const custodyGroups = new Map<string, ImportCustodySummary>();
+    const custodyByRow = new Map<
+      number,
+      { code: CanonicalInstitutionCode | null; label: string | null; status: ImportCustodySummary['status'] }
+    >();
+    const custodyWarnings = new Set<ImportPreviewWarning>();
+
+    for (const candidate of gated) {
+      const identity = resolveDocumentCustody(
+        candidate.brokerLabel ?? candidate.accountLabel ?? candidate.normalizedInstitution ?? null,
+      );
+      const status: ImportCustodySummary['status'] = identity.institutionCode
+        ? 'RESOLVED'
+        : identity.label && !identity.marketInfrastructureOnly
+          ? 'UNRESOLVED'
+          : 'NOT_INFORMED';
+
+      if (status === 'NOT_INFORMED') custodyWarnings.add('UNKNOWN_INSTITUTION');
+
+      custodyByRow.set(candidate.rowNumber, {
+        code: identity.institutionCode,
+        label: identity.label,
+        status,
+      });
+
+      const groupKey = `${identity.institutionCode ?? 'NONE'}|${status}|${
+        status === 'RESOLVED' ? '' : (identity.label ?? '').toLowerCase()
+      }`;
+      const group = custodyGroups.get(groupKey);
+      const accountOfRow = candidate.accountId
+        ? context.accounts.find((account) => account.id === candidate.accountId)
+        : undefined;
+      if (group) {
+        group.rowCount += 1;
+        if (!group.matchedAccountId && candidate.accountId) {
+          group.matchedAccountId = candidate.accountId;
+          group.matchedInstitutionId = accountOfRow?.institutionId ?? group.matchedInstitutionId;
+        }
+      } else {
+        custodyGroups.set(groupKey, {
+          institutionCode: identity.institutionCode,
+          label: identity.label,
+          rowCount: 1,
+          matchedInstitutionId: accountOfRow?.institutionId ?? null,
+          matchedAccountId: candidate.accountId ?? null,
+          status,
+        });
+      }
+    }
+
+    const custodySummary = Array.from(custodyGroups.values()).sort(
+      (a, b) =>
+        (a.institutionCode ?? 'ZZZ').localeCompare(b.institutionCode ?? 'ZZZ') ||
+        (a.label ?? '').localeCompare(b.label ?? ''),
+    );
+
+    const previewCandidates: PreviewCandidate[] = gated.map((candidate) => {
+      const custody = custodyByRow.get(candidate.rowNumber);
+      return {
+        ...candidate,
+        ...(custody
+          ? {
+              custodyInstitutionCode: custody.code,
+              custodyLabel: custody.label,
+              custodyStatus: custody.status,
+            }
+          : {}),
+      };
+    });
+
+    const isB3Document =
+      context.detectedLayout === 'B3_NEGOTIATION' ||
+      context.detectedLayout === 'B3_MOVEMENT' ||
+      context.detectedLayout === 'B3_ANNUAL_REPORT' ||
+      command.sourceType.startsWith('B3_');
+
     return {
       sourceType: command.sourceType,
       provider: context.provider,
       fileName: command.fileName,
+      // APP-23B — source (issuer) and custody are distinct facts.
+      sourceId: isB3Document ? 'B3_INVESTOR_EXPORT' : 'GENERIC_CSV',
+      sourceIssuerInstitutionCode: isB3Document ? 'B3' : null,
+      custodySummary,
+      custodyWarnings: Array.from(custodyWarnings).sort(),
       // Run linkage is set by execute() (user-facing preview); internal
       // re-previews resolve it to null.
       runId: null,
-      candidates: gated,
+      candidates: previewCandidates,
       notices: context.notices,
       detectedLayout: context.detectedLayout,
       detectedName: context.detectedName,
