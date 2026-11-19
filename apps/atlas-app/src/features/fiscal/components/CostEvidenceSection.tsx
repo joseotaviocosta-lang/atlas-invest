@@ -688,6 +688,7 @@ export const CostEvidenceSection: React.FC<CostEvidenceSectionProps> = ({
                                 data-testid={`verify-evidence-${ev.id}`}
                                 onClick={() => handleVerify(ev.id)}
                                 disabled={verifyMutation.isPending}
+                        isLoading={verifyMutation.isPending}
                                 style={{ fontSize: '0.6875rem', padding: '3px 8px' }}
                               >
                                 Validar

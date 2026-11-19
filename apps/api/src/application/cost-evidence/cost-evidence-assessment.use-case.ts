@@ -123,6 +123,35 @@ export interface CostAssessmentPreview {
   issues: Array<{ code: string; message: string }>;
 }
 
+/**
+ * APP-22F-R1: custody-scoped lot selection.
+ *
+ * VERIFIED lots are shared with the fiscal disposal universe (pre-sale
+ * positions). For the CURRENT position view, consume oldest-confirmed lots
+ * first (engine order) up to the live position so disposal-scoped evidence
+ * never flips custody to BLOCKED. Remainder stays attributable to
+ * disposals, which resolve over the full pool. Deterministic, exact
+ * decimals, no schema, no float.
+ */
+function selectCustodyCoveredLots(
+  verified: VerifiedEvidenceLot[],
+  positionQuantity: Quantity,
+  ledgerCovered: Quantity,
+): VerifiedEvidenceLot[] {
+  const ordered = [...verified].sort(
+    (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.evidenceId < b.evidenceId ? -1 : 1),
+  );
+  const kept: VerifiedEvidenceLot[] = [];
+  let acc = ledgerCovered;
+  for (const lot of ordered) {
+    const next = acc.add(lot.quantityCovered);
+    if (next.compare(positionQuantity) > 0) break;
+    kept.push(lot);
+    acc = next;
+  }
+  return kept;
+}
+
 @Injectable()
 export class CostEvidenceAssessmentUseCase {
   constructor(
@@ -196,13 +225,49 @@ export class CostEvidenceAssessmentUseCase {
     const verified = rows.filter((row) => row.status === 'VERIFIED').map(toVerifiedEvidenceLot);
     const ledgerLots = summarizeLedgerKnownLots(transactions, { assetId, accountId });
 
+    const disposals = this.assessHistoricalDisposals({
+      portfolioId,
+      accountId,
+      assetId,
+      institutionId,
+      transactions,
+      rows,
+    });
+
     let custody: CostCustodyAssessmentView | null = null;
     if (position && !position.quantity.isZero()) {
-      const assessment = buildCostBasisAssessment({
+      const base = buildCostBasisAssessment({
         positionQuantity: position.quantity,
         ledgerLots,
         evidence: verified,
       });
+      let assessment = base;
+      // APP-22F-R1: when the full VERIFIED pool over-covers current
+      // custody ONLY because disposal-scoped lots are included, and real
+      // disposal demand exists, attribute the oldest lots to custody up to
+      // the live position. Anything else keeps the fail-closed BLOCKED.
+      if (
+        base.status === 'BLOCKED' &&
+        base.issues.some((issue) => issue.code === 'COST_EVIDENCE_OVER_COVERAGE') &&
+        disposals.length > 0
+      ) {
+        const ledgerCovered = ledgerLots.reduce((acc, lot) => acc.add(lot.quantity), Quantity.zero());
+        const capped = selectCustodyCoveredLots(verified, position.quantity, ledgerCovered);
+        // Empty cap is only usable when the ledger alone already covers the
+        // position (e.g. rebuy after full sale); otherwise an oversized
+        // single lot stays fail-closed as BLOCKED.
+        const ledgerCoversPosition = ledgerCovered.compare(position.quantity) >= 0;
+        if (capped.length > 0 || ledgerCoversPosition) {
+          const retry = buildCostBasisAssessment({
+            positionQuantity: position.quantity,
+            ledgerLots,
+            evidence: capped,
+          });
+          if (retry.status !== 'BLOCKED') {
+            assessment = retry;
+          }
+        }
+      }
       custody = {
         status: assessment.status,
         positionQuantity: assessment.positionQuantity,
@@ -220,20 +285,11 @@ export class CostEvidenceAssessmentUseCase {
       };
     }
 
-    const disposals = this.assessHistoricalDisposals({
-      portfolioId,
-      accountId,
-      assetId,
-      institutionId,
-      transactions,
-      rows,
-    });
-
     return {
       custody,
       disposals,
       taxCost: position
-        ? this.resolveTaxCostView(portfolioId, accountId, assetId, position, transactions, rows)
+        ? this.resolveTaxCostView(portfolioId, accountId, assetId, position, transactions, rows, disposals)
         : {
             enrichmentEnabled: isTaxCostEvidenceEnrichmentEnabled(),
             status: null,
@@ -407,6 +463,7 @@ export class CostEvidenceAssessmentUseCase {
     position: { quantity: { value: string }; currency?: string },
     transactions: Parameters<typeof summarizeLedgerKnownLots>[0],
     rows: CostBasisEvidenceRow[],
+    disposals: CostDisposalAssessment[],
   ): CostTaxResolutionView {
     const enrichmentEnabled = isTaxCostEvidenceEnrichmentEnabled();
     const blank: CostTaxResolutionView = {
@@ -419,15 +476,48 @@ export class CostEvidenceAssessmentUseCase {
     const candidateCurrency = position.currency ?? rows.find((row) => row.currency)?.currency;
     if (!candidateCurrency) return blank;
     try {
-      const resolution = resolveTaxCost({
-        portfolioId,
-        accountId,
-        assetId,
-        positionQuantity: position.quantity.value,
-        positionCurrency: candidateCurrency,
-        ledgerLots: toTaxResolutionLedgerLots(transactions, { accountId, assetId }),
-        evidenceRows: toTaxResolutionEvidenceRows(rows),
-      });
+      const runResolution = (evidenceRows: CostBasisEvidenceRow[]) =>
+        resolveTaxCost({
+          portfolioId,
+          accountId,
+          assetId,
+          positionQuantity: position.quantity.value,
+          positionCurrency: candidateCurrency,
+          ledgerLots: toTaxResolutionLedgerLots(transactions, { accountId, assetId }),
+          evidenceRows: toTaxResolutionEvidenceRows(evidenceRows),
+        });
+      let resolution = runResolution(rows);
+      // APP-22F-R1: same custody/disposal split as the cost view. When the
+      // full VERIFIED pool over-covers the live position only because
+      // disposal-scoped lots are included, and real disposal demand exists,
+      // resolve the current-position view over the custody-attributed lots.
+      if (
+        resolution.status === 'BLOCKED' &&
+        resolution.issues.some((issue) => issue.code === 'EVIDENCE_OVER_COVERAGE') &&
+        disposals.length > 0
+      ) {
+        const verified = rows
+          .filter((row) => row.status === 'VERIFIED')
+          .map(toVerifiedEvidenceLot);
+        const ledgerTotal = toTaxResolutionLedgerLots(transactions, { accountId, assetId }).reduce(
+          (acc, lot) => acc.add(Quantity.from(lot.quantity)),
+          Quantity.zero(),
+        );
+        const capped = selectCustodyCoveredLots(
+          verified,
+          Quantity.from(position.quantity.value),
+          ledgerTotal,
+        );
+        const ledgerCoversPosition =
+          ledgerTotal.compare(Quantity.from(position.quantity.value)) >= 0;
+        if (capped.length > 0 || ledgerCoversPosition) {
+          const cappedIds = new Set(capped.map((lot) => lot.evidenceId));
+          const retry = runResolution(rows.filter((row) => cappedIds.has(row.id)));
+          if (retry.status !== 'BLOCKED') {
+            resolution = retry;
+          }
+        }
+      }
       return {
         enrichmentEnabled,
         status: resolution.status,

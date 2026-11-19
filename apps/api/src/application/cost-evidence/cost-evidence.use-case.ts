@@ -2,6 +2,7 @@ import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import {
   computeCostEvidenceFingerprint,
   validateCostEvidenceInput,
+  Quantity,
   type CostEvidenceStatus,
 } from '@atlas/domain';
 import {
@@ -23,6 +24,7 @@ import {
   ACCOUNT_REPOSITORY,
   ASSET_REPOSITORY,
 } from '../../database/tokens';
+import { CostEvidenceAssessmentUseCase } from './cost-evidence-assessment.use-case';
 import type {
   ITransactionRepository,
   IPortfolioRepository,
@@ -101,6 +103,8 @@ export class CostEvidenceUseCase {
     private readonly accountRepository: IAccountRepository,
     @Inject(ASSET_REPOSITORY)
     private readonly assetRepository: IAssetRepository,
+    @Inject(CostEvidenceAssessmentUseCase)
+    private readonly assessmentUseCase: CostEvidenceAssessmentUseCase,
   ) {}
 
   private repos() {
@@ -197,6 +201,54 @@ export class CostEvidenceUseCase {
     }
   }
 
+  /**
+   * APP-22F-R1: disposal-scoped verification fallback.
+   *
+   * When the candidate does not fit current custody (sold-out position or
+   * would-be over-coverage), consult the SAME read model the fiscal gate
+   * uses: if a disposal for this (asset, account) still misses at least the
+   * candidate quantity, the evidence is eligible as disposal-scoped
+   * coverage. Returns the covering disposal, or null (caller rethrows the
+   * original custody gate error, preserving fail-closed behavior).
+   */
+  private async findCoveringDisposal(
+    portfolioId: string,
+    userId: string,
+    row: CostBasisEvidenceRow,
+  ): Promise<{ transactionId: string; tradeDate: string } | null> {
+    let candidate: Quantity;
+    try {
+      candidate = Quantity.from(row.quantityCovered);
+    } catch {
+      return null;
+    }
+    if (!candidate.isPositive()) return null;
+    let disposals: Array<{ transactionId: string; tradeDate: string; missingQuantity: string }>;
+    try {
+      const assessment = await this.assessmentUseCase.assess(
+        portfolioId,
+        userId,
+        row.accountId,
+        row.assetId,
+      );
+      disposals = [...assessment.disposals];
+    } catch {
+      return null;
+    }
+    for (const disposal of disposals) {
+      let missing: Quantity;
+      try {
+        missing = Quantity.from(disposal.missingQuantity);
+      } catch {
+        continue;
+      }
+      if (missing.isPositive() && candidate.compare(missing) <= 0) {
+        return { transactionId: disposal.transactionId, tradeDate: disposal.tradeDate };
+      }
+    }
+    return null;
+  }
+
   private async loadOwnedCurrent(
     portfolioId: string,
     userId: string,
@@ -265,7 +317,16 @@ export class CostEvidenceUseCase {
         code: 'COST_EVIDENCE.INVALID_TRANSITION',
       });
     }
-    await this.assertFitsPosition(portfolioId, row);
+    try {
+      await this.assertFitsPosition(portfolioId, row);
+    } catch (error) {
+      if (!(error instanceof ConflictException)) throw error;
+      // Custody fit failed (sold-out position or would-be over-coverage):
+      // allow disposal-scoped coverage verified against the same
+      // read model the fiscal gate resolves, otherwise fail closed.
+      const disposal = await this.findCoveringDisposal(portfolioId, userId, row);
+      if (!disposal) throw error;
+    }
     const { record } = await this.evidenceRepository.create({
       portfolioId: row.portfolioId,
       accountId: row.accountId,
