@@ -165,6 +165,29 @@ describe('APP-22G-R3: canonical 4G result projected into the monthly UI', () => 
     expect(html).not.toContain('MISSING_RULE_SET');
   });
 
+  it('a loss month is not presented as exempt', () => {
+    const base = (rawLiability() as unknown as { categories: Record<string, unknown>[] }).categories[0];
+    const lossMonth = rawLiability({
+      categories: [
+        {
+          ...base,
+          realizedResult: money('-500.00'),
+          taxableRealizedResult: money('0'),
+          exemptionApplied: false,
+          taxableBaseBeforeLosses: money('0'),
+          taxDue: money('0'),
+        },
+      ],
+    });
+    const html = renderToString(
+      <MemoryRouter>
+        <MonthlyAssessmentSection monthlyLiability={mapToMonthlyTaxLiabilityViewModel(lossMonth)} />
+      </MemoryRouter>,
+    );
+    expect(html).toContain('500,00');
+    expect(html).not.toContain('Isenta');
+  });
+
   it('zero DARF renders "Sem imposto a recolher" without payment instructions', () => {
     const html = renderToString(
       <MemoryRouter>
