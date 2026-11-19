@@ -137,3 +137,14 @@
 - Nenhuma regra foi registrada, nenhum código de produto alterado, sem migration (51), sem rebuild. `MISSING_RULE_SET` permanece fail-closed e honesto.
 - Leitura real 10/2026 mantida read-only: 3 vendas de ações (07–08/10), 9 compras de FII, zero day trade — reforça que uma regra "funcionaria" por acidente.
 - PILOT-009: `BLOCKED - MATCHER/SEMANTICS GAP (design decision required)`. Demais findings inalterados.
+
+## APP-22G-R2 - convergência 4G canônica (PILOT-009, 2026-11-19)
+
+- Decisão de arquitetura adotada: **4G como caminho canônico de tributação de ações** (`docs/architecture/ADR_EQUITY_TAX_ENGINE_CONVERGENCE_4G.md`, `4G_CANONICALIZED`). Nenhum segundo motor, nenhuma regra duplicada, nenhuma migration (51).
+- Constatação decisiva: `equity-6015-composition.ts` **já** tratava o 4G como autoridade e excluía deliberadamente a categoria `BRAZILIAN_EQUITY` da fundação. A divergência visível era apenas do read model/UI.
+- Implementação: bridge puro `mapEquityRegimesToCategories()` (`apps/api/src/application/fiscal/equity-regime-category.read-model.ts`) copia verbatim `equity.normal`/`equity.dayTrade` (gross sales, resultado, isenção, base, IRRF usado, taxa, `ruleId`, `ruleVersion`, `matchedQuantity`) para linhas canônicas com `regime: COMMON|DAY_TRADE`; a linha de fundação de ações é removida do read model (nunca duplicada). Agregação mensal soma apenas líquidos já calculados; categoria sem atividade contribui zero (mesma regra que a composição 6015 usa para FII).
+- UI/VM: rótulos `Ações brasileiras — Operações comuns` e `— Day trade`; linha de day trade só aparece quando o regime teve atividade (§48/§65), sem zero fabricado.
+- Prova real (10/2026, read-only): `hasMissingRuleSet = false`, `costBasisBlockers = 0`, `equityStatus = COMPLETE`, linha COMMON com gross 12.304, resultado 6.416, **EXEMPT** (≤ R$ 20.000), taxa 15%, **imposto devido 0**, `ruleId BR-EQUITY-NORMAL` v1.0.0; **nenhuma linha day trade** (zero day trade confirmado no mês); paridade `soma das linhas de regime = soma do 4G` = 0. O ganho de R$ 6.416,00 **não** gera imposto por isenção — exatamente o ponto que não podia ser assumido.
+- Testes: nova suíte `app-22g-r2-equity-regime-convergence` (6: cópia verbatim, ausência de linha day trade sem atividade, segregação de buckets com day trade, mês bloqueado sem conclusão, isolamento FII, proveniência de regra). Regressão: tax-engine 815/815, app 427/427, typecheck limpo; API mantém exatamente o conjunto pré-existente (14 arquivos / 42 testes).
+- Artefato: `release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe`; backup pré-reinstall `C:\AtlasPilotBackup\post-pilot-51\atlas_local_pre_22gr2.sql` (1.035.361 bytes, SHA `B13F4DB6...A0B6670`).
+- PILOT-009 `READY_FOR_USER_HOMOLOGATION` após boot verificado; PILOT-008 fecha se o blocker residual desaparecer na homologação (agora desapareceu no read model, sem regra registrada e sem duplicação).
