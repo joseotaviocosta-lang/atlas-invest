@@ -43,12 +43,18 @@ import {
   type EquityElectionSnapshot,
   type EquityMonthlyFiscalReadModel,
 } from './equity-monthly-fiscal-replay.service';
+import { mapEquityRegimesToCategories } from './equity-regime-category.read-model';
+import { Money } from '@atlas/domain';
 import {
   enrichCanonicalRealizedWithEvidence,
   detectEnrichedDisposalSignals,
   isTaxCostEvidenceEnrichmentEnabled,
   type EvidenceCostTrace,
 } from './evidence-cost-enrichment';
+
+function parseAmount(value: string | null): string {
+  return value === null ? '0' : value;
+}
 
 function currentCompetence(): string {
   const now = new Date();
@@ -109,8 +115,57 @@ export class GetMonthlyTaxLiabilityUseCase {
     // APP-22F: expose the already-computed evidence trace as per-asset
     // blockers (no new queries) plus the enrichment flag actually in effect.
     const enrichmentEnabled = isTaxCostEvidenceEnrichmentEnabled();
+    // APP-22G-R2: Brazilian equity is presented from the single 4G engine.
+    // The foundation category rows are dropped (never duplicated) and the 4G
+    // per-regime rows are copied verbatim. FII and other categories untouched.
+    const equityRegimeRows = mapEquityRegimesToCategories(equity);
+    const mergedCategories =
+      equityRegimeRows.length > 0
+        ? [
+            ...withProgress.categories.filter((row) => row.category !== 'BRAZILIAN_EQUITY'),
+            ...equityRegimeRows,
+          ]
+        : withProgress.categories;
+    // APP-22G-R2: aggregate ONLY already-computed per-category nets (no tax
+    // arithmetic here). A category with no activity contributes nothing (it was
+    // materialized only from a zero opening-loss balance); a category WITH
+    // activity and no resolved tax keeps the aggregate null (fail-closed).
+    const hasActivity = (row: (typeof mergedCategories)[number]): boolean => {
+      const nonZero = (value: string): boolean => !/^-?0(?:\.0+)?$/.test(value);
+      // Same rule the 6015 composition uses for FII: a category materialized
+      // only from a zero opening-loss balance (no sales, no result) is inert and
+      // must not block the month aggregate.
+      return (
+        nonZero(row.grossSales.amount) ||
+        nonZero(row.realizedResult.amount) ||
+        row.taxDue !== null
+      );
+    };
+    const resolved = mergedCategories.every((row) => row.taxDue !== null || !hasActivity(row));
+    const sumOf = (pick: (row: (typeof mergedCategories)[number]) => string | null): string | null => {
+      if (!resolved) return null;
+      const total = mergedCategories.reduce(
+        (acc, row) => acc.add(Money.from(parseAmount(pick(row)), 'BRL')),
+        Money.zero('BRL'),
+      );
+      return total.amount;
+    };
+    const aggregatedTaxDue = sumOf((row) => row.taxDue?.amount ?? null);
+    const aggregatedWithheld = sumOf((row) => row.withholdingApplied.amount);
     return {
       ...withProgress,
+      categories: mergedCategories,
+      taxDue: aggregatedTaxDue === null ? null : { amount: aggregatedTaxDue, currency: 'BRL' },
+      totalTaxBeforeCredits:
+        aggregatedTaxDue === null || aggregatedWithheld === null
+          ? null
+          : {
+              amount: Money.from(aggregatedTaxDue, 'BRL')
+                .add(Money.from(aggregatedWithheld, 'BRL')).amount,
+              currency: 'BRL',
+            },
+      creditsApplied:
+        aggregatedWithheld === null ? null : { amount: aggregatedWithheld, currency: 'BRL' },
       equity,
       costEvidenceEnrichment: { enabled: enrichmentEnabled },
       costBasisBlockers: mapEvidenceCostTraceToBlockers(evidenceCostTrace, competence),

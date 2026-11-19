@@ -34,6 +34,8 @@ export interface RawLiabilityCategory {
   withholdingApplied: FiscalMoney;
   taxDue: FiscalMoney | null;
   qualityIssues: string[];
+  /** APP-22G-R2: equity regime selector (absent for non-equity categories). */
+  regime?: 'COMMON' | 'DAY_TRADE';
   trace: Array<{
     stage: string;
     operation: string;
@@ -105,6 +107,8 @@ export interface LiabilityCategoryVM {
   currency: string;
   status: string;
   statusLabel: string;
+  /** APP-22G-R2: equity regime (COMMON/DAY_TRADE) when applicable. */
+  regime?: 'COMMON' | 'DAY_TRADE';
   statusColor: string;
   ruleVersion: string | null;
   grossSalesFormatted: string;
@@ -227,8 +231,14 @@ export function mapToMonthlyTaxLiabilityViewModel(
   const [year, month] = data.competence.split('-');
 
   const categories: LiabilityCategoryVM[] = data.categories.map((c) => ({
-    categoryLabel: fiscalCategoryLabel(c.category),
+    categoryLabel:
+      c.regime === 'COMMON'
+        ? 'Ações brasileiras — Operações comuns'
+        : c.regime === 'DAY_TRADE'
+          ? 'Ações brasileiras — Day trade'
+          : fiscalCategoryLabel(c.category),
     currency: c.currency,
+    ...(c.regime ? { regime: c.regime } : {}),
     status: c.status,
     statusLabel: STATUS[c.status]?.label ?? c.status,
     statusColor: STATUS[c.status]?.color ?? colors.textMuted,
