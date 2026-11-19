@@ -3,9 +3,9 @@
   "artifactKind": "PERSONAL_PILOT",
   "version": "0.4.0",
   "status": "PERSONAL_PILOT_BUILD",
-  "releaseDate": "2026-11-18",
+  "releaseDate": "2026-11-19",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "7d9338595b4176bd2610b3bd725dd0863dcc72be",
+  "sourceCommit": "e5904b479120763105aef8319c33880ac7654879",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 51,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44132218,
-      "sha256": "BD18C5E0F72D3D05228AEF0721CFAE1D1C4F43F796CA01F730FC212F70DDDF8F",
-      "buildId": "0.4.0+7d9338595b41",
-      "notes": "APP-22F-R1 custody vs historical sale cost coverage (PILOT-006): custody/disposals split, faltam-X blockers with saleId deep-link, sale-scoped remediation prefill, Custodia/Historico integrity card, 28/11/2019 copy fix, multi-source evidence guidance"
+      "sizeBytes": 44130544,
+      "sha256": "085634C17DB504945FCF971DF5DF4B3ACFC7C05CBED11AE1A69CCD7B6CFBBC99",
+      "buildId": "0.4.0+e5904b479120",
+      "notes": "APP-22F-R1 custody/disposals split + APP-22F-R2 disposal-scoped verification (PILOT-007): custody write gate falls back to disposal coverage of the same fiscal trace; custody read keeps oldest-lot attribution with fail-closed BLOCKED; Validar shows loading state"
     }
   ],
   "stableArtifact": {
