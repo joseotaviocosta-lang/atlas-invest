@@ -1,5 +1,6 @@
 export * from './version';
 export * from './types';
+export * from './institution-sources';
 export * from './csv';
 export * from './template';
 export * from './normalize';
