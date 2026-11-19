@@ -5,7 +5,7 @@
   "status": "PERSONAL_PILOT_BUILD",
   "releaseDate": "2026-11-19",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "10618b6d37c1973efbbbd66ca9313eacebc7cad5",
+  "sourceCommit": "14df55f3a120d11194bbc056ca8ec5abbada5398",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 51,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44129599,
-      "sha256": "7CC08EA4DD5A64FBDC3295389CC68088ED3AC9C26DD7F3F3DE9933C10D3CCF80",
-      "buildId": "0.4.0+10618b6d37c1",
-      "notes": "APP-22F-R1..R3 custody/verification (PILOT-007/008), APP-22G-R2 4G-canonical equity read model (PILOT-009), APP-22G-R3 canonical 4G result in the monthly UI (PILOT-010), APP-22H inactive FII category semantics (PILOT-011), APP-23A multi-institution ingestion foundation: canonical institution/source catalogue (Nubank, Avenue, B3 as market infrastructure), conservative source detector, preview/warning vocabulary, cross-source duplicate detection without merging, foreign tax isolation, and an honest import hub (B3 available by file; Nubank and Avenue em preparacao)"
+      "sizeBytes": 44133805,
+      "sha256": "1E2ED830DF5000A75099C8FDCDD031A225416B3F85A0796970636B3B4880F197",
+      "buildId": "0.4.0+14df55f3a120",
+      "notes": "APP-22F-R1..R3 custody/verification (PILOT-007/008), APP-22G-R2 4G-canonical equity read model (PILOT-009), APP-22G-R3 canonical 4G result in the monthly UI (PILOT-010), APP-22H inactive FII category semantics (PILOT-011), APP-23A multi-institution ingestion foundation, APP-23B B3/Nubank custody identity: custody resolved only from the document label (B3 is never a custodian), source and custody shown separately in the preview, unknown custody flagged instead of fabricated, Nubank card explains the B3 path for listed assets"
     }
   ],
   "stableArtifact": {
