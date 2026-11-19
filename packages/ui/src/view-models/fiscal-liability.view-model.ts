@@ -36,6 +36,10 @@ export interface RawLiabilityCategory {
   qualityIssues: string[];
   /** APP-22G-R2: equity regime selector (absent for non-equity categories). */
   regime?: 'COMMON' | 'DAY_TRADE';
+  /** APP-22G-R3: canonical rule identity (e.g. BR-EQUITY-NORMAL). */
+  ruleId?: string | null;
+  /** APP-22G-R3: monthly exemption applied by the engine (common equity). */
+  exemptionApplied?: boolean;
   trace: Array<{
     stage: string;
     operation: string;
@@ -113,6 +117,8 @@ export interface LiabilityCategoryVM {
   exemptionApplied?: boolean;
   statusColor: string;
   ruleVersion: string | null;
+  /** APP-22G-R3: canonical rule identity for diagnostics (never the primary UI text). */
+  ruleId: string | null;
   grossSalesFormatted: string;
   realizedResultFormatted: string;
   taxableBaseBeforeLossesFormatted: string;
@@ -245,9 +251,8 @@ export function mapToMonthlyTaxLiabilityViewModel(
           : fiscalCategoryLabel(c.category),
     currency: c.currency,
     ...(c.regime ? { regime: c.regime } : {}),
-    ...(typeof (c as unknown as { exemptionApplied?: boolean }).exemptionApplied === 'boolean'
-      ? { exemptionApplied: (c as unknown as { exemptionApplied?: boolean }).exemptionApplied }
-      : {}),
+    ...(typeof c.exemptionApplied === 'boolean' ? { exemptionApplied: c.exemptionApplied } : {}),
+    ruleId: c.ruleId ?? null,
     realizedResultFormatted: money(c.realizedResult),
     status: c.status,
     statusLabel: STATUS[c.status]?.label ?? c.status,

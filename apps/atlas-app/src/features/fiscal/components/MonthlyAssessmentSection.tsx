@@ -198,11 +198,16 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
                   withholdingAppliedFormatted?: string;
                   netTaxDue?: string;
                   taxDueFormatted?: string;
+                  grossSalesFormatted?: string;
+                  exemptionApplied?: boolean;
+                  ruleId?: string | null;
+                  ruleVersion?: string | null;
+                  regime?: 'COMMON' | 'DAY_TRADE';
                 };
 
                 const catBlocked = effectiveBlocked || cat.status === 'BLOCKED';
                 const catLabel = cat.categoryLabel || cat.category || 'Geral';
-                const rate = cat.taxRateLabel || cat.rateFormatted || '15%';
+                const rate = cat.taxRateLabel || cat.rateFormatted || '—';
                 const gain = catBlocked
                   ? '— (Bloqueado)'
                   : cat.realizedResultFormatted ||
@@ -227,8 +232,7 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
                       }}
                     >
                       {catLabel}
-                      {!catBlocked &&
-                        (cat as unknown as { exemptionApplied?: boolean }).exemptionApplied && (
+                      {!catBlocked && cat.exemptionApplied && (
                           <span
                             data-testid="equity-exempt-badge"
                             style={{
@@ -251,6 +255,23 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
                         >
                           (Bloqueado)
                         </span>
+                      )}
+                      {/* APP-22G-R3: realized gain is shown above; the taxable base and the
+                          gross sales are distinct facts and stay available as detail. */}
+                      {!catBlocked && cat.regime && (cat.grossSalesFormatted || cat.ruleId) && (
+                        <div
+                          data-testid="equity-realized-detail"
+                          style={{
+                            marginTop: '2px',
+                            fontSize: '0.6875rem',
+                            fontWeight: 400,
+                            color: colors.textSecondary,
+                          }}
+                        >
+                          Alienações no mês: {cat.grossSalesFormatted}
+                          {' · '}Base tributável: {cat.taxableBaseBeforeLossesFormatted}
+                          {cat.ruleId ? ` · Regra: ${cat.ruleId} v${cat.ruleVersion}` : ''}
+                        </div>
                       )}
                     </td>
                     <td

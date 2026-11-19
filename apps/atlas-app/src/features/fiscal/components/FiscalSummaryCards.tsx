@@ -73,20 +73,15 @@ export const FiscalSummaryCards: React.FC<FiscalSummaryCardsProps> = ({
   const hasTaxDue = effectiveLiability?.hasTaxDue ?? false;
 
   // Net gain: FAIL-CLOSED: if blocked, do NOT show R$ 0,00 as conclusion
-  const cat = effectiveLiability?.categories?.[0] as unknown as {
-    taxableBaseBeforeLossesFormatted?: string;
-    netGainFormatted?: string;
-  };
+  const cat = effectiveLiability?.categories?.[0];
   // APP-22G-R3: the hero must show the REALIZED gain (canonical 4G result),
   // never the taxable base (which is legitimately 0 in an exempt month).
-  const equityCommonRow = (effectiveLiability?.categories ?? []).find(
-    (c) => (c as unknown as { regime?: string }).regime === 'COMMON',
-  ) as unknown as { realizedResultFormatted?: string } | undefined;
+  const equityCommonRow = (effectiveLiability?.categories ?? []).find((c) => c.regime === 'COMMON');
   const netGainFormatted =
     equityCommonRow?.realizedResultFormatted ??
     cat?.taxableBaseBeforeLossesFormatted ??
-    cat?.netGainFormatted ??
     '—';
+  const monthIsPartial = effectiveLiability?.status === 'PARTIAL';
 
   // Accumulated loss across all categories (PARTE D: must reflect total carryforward e.g. R$ 145,17)
   const lossFormatted =
@@ -121,15 +116,23 @@ export const FiscalSummaryCards: React.FC<FiscalSummaryCardsProps> = ({
             ? 'Custo incompleto (Fail-Closed)'
             : hasTaxDue
               ? 'DARF a recolher'
-              : 'Sem imposto a recolher'
+              : monthIsPartial
+                ? 'Sem imposto nas categorias completas (mês parcial)'
+                : 'Sem imposto a recolher'
         }
         changeType={isBlocked ? 'negative' : hasTaxDue ? 'negative' : 'neutral'}
       />
 
       <StatCard
-        label="Ganhos Líquidos do Mês"
+        label="Ganhos Realizados no Mês"
         value={isBlocked ? '—' : netGainFormatted}
-        subValue={isBlocked ? 'Cálculo suspenso (Fail-Closed)' : 'Competência selecionada'}
+        subValue={
+          isBlocked
+            ? 'Cálculo suspenso (Fail-Closed)'
+            : equityCommonRow?.exemptionApplied
+              ? 'Ganho isento no mês'
+              : 'Competência selecionada'
+        }
         changeType={isBlocked ? 'neutral' : 'positive'}
       />
 
