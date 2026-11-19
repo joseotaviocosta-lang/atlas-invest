@@ -15,13 +15,13 @@ import {
   disconnectTestDatabase,
 } from '../api/setup';
 
-const VERIFIED_EQUITY: TaxRuleSet = {
-  id: 'TEST-VERIFIED-EQUITY',
+const VERIFIED_FII: TaxRuleSet = {
+  id: 'TEST-VERIFIED-FII',
   jurisdiction: 'BR',
   version: 'verified-1',
   effectiveFrom: LocalDate.from('2020-01-01'),
   status: 'VERIFIED',
-  taxCategory: 'BRAZILIAN_EQUITY',
+  taxCategory: 'FII',
   components: { ratePercentage: '15' },
   source: {
     legalSourceId: 'SYNTHETIC_TEST',
@@ -30,9 +30,9 @@ const VERIFIED_EQUITY: TaxRuleSet = {
   },
 };
 
-const TEST_ONLY_EQUITY: TaxRuleSet = {
-  ...VERIFIED_EQUITY,
-  id: 'TEST-ONLY-EQUITY',
+const TEST_ONLY_FII: TaxRuleSet = {
+  ...VERIFIED_FII,
+  id: 'TEST-ONLY-FII',
   version: 'test-1',
   status: 'TEST_ONLY',
 };
@@ -59,8 +59,8 @@ describe('API Integration: Monthly Tax Liability (GET /api/v1/fiscal/monthly/:co
 
   beforeAll(async () => {
     prodApp = await buildApp([]);
-    verifiedApp = await buildApp([VERIFIED_EQUITY]);
-    testOnlyApp = await buildApp([TEST_ONLY_EQUITY]);
+    verifiedApp = await buildApp([VERIFIED_FII]);
+    testOnlyApp = await buildApp([TEST_ONLY_FII]);
   });
 
   afterAll(async () => {
@@ -109,9 +109,9 @@ describe('API Integration: Monthly Tax Liability (GET /api/v1/fiscal/monthly/:co
       .send({ institutionId: institutionRes.body.data.id, name: 'Conta', currency: 'BRL' })
       .expect(201);
     const asset = Asset.create({
-      ticker: 'PETR4',
-      name: 'Petro',
-      type: 'STOCK',
+      ticker: 'MXRF11',
+      name: 'FII Teste',
+      type: 'FII',
       currency: 'BRL',
       exchange: 'B3',
     });
@@ -210,11 +210,11 @@ describe('API Integration: Monthly Tax Liability (GET /api/v1/fiscal/monthly/:co
       .expect(200);
     const data = res.body.data;
     expect(data.status).toBe('COMPLETE');
-    const equity = data.categories.find(
-      (c: { category: string }) => c.category === 'BRAZILIAN_EQUITY',
+    const fii = data.categories.find(
+      (c: { category: string }) => c.category === 'FII',
     );
-    expect(equity.realizedResult).toEqual({ amount: '100', currency: 'BRL' });
-    expect(equity.taxBeforeWithholding).toEqual({ amount: '15', currency: 'BRL' });
+    expect(fii.realizedResult).toEqual({ amount: '100', currency: 'BRL' });
+    expect(fii.taxBeforeWithholding).toEqual({ amount: '15', currency: 'BRL' });
     expect(data.taxDue).toEqual({ amount: '15', currency: 'BRL' });
     expect(data.capabilities.productionRuleVerified).toBe(true);
     expect(data.traceSummary.length).toBeGreaterThan(0);
@@ -341,12 +341,12 @@ describe('API Integration: Monthly Tax Liability (GET /api/v1/fiscal/monthly/:co
       .get('/api/v1/fiscal/monthly/2026-09/liability')
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
-    const equity = res.body.data.categories.find(
-      (c: { category: string }) => c.category === 'BRAZILIAN_EQUITY',
+    const fii = res.body.data.categories.find(
+      (c: { category: string }) => c.category === 'FII',
     );
-    expect(equity.openingLossBalance).toEqual({ amount: '100', currency: 'BRL' });
-    expect(equity.lossApplied).toEqual({ amount: '100', currency: 'BRL' });
-    expect(equity.taxDue).toEqual({ amount: '0', currency: 'BRL' });
+    expect(fii.openingLossBalance).toEqual({ amount: '100', currency: 'BRL' });
+    expect(fii.lossApplied).toEqual({ amount: '100', currency: 'BRL' });
+    expect(fii.taxDue).toEqual({ amount: '0', currency: 'BRL' });
   });
 
   it('isolates tax subjects: user B never sees user A liability', async () => {
