@@ -307,8 +307,13 @@ export function calculateMonthlyTaxLiability(
 
     // --- Withholding (canonical inputs only) ---
     const withholdingAvailable = withholdingByKey.get(key) ?? Money.zero(currency);
+    // APP-22H: the withholding requirement is EVENT-SCOPED. The rule declares the
+    // rate that applies to a sale in the competence; a category materialized only
+    // by an opening loss balance (no sale event, no taxable activity) has no
+    // withholding to evidence. That is NOT_APPLICABLE, never MISSING.
     if (
       components?.withholding?.ratePercentage !== undefined &&
+      bucket.hasSales &&
       withholdingAvailable.isZero() &&
       !blocked
     ) {
@@ -358,6 +363,7 @@ export function calculateMonthlyTaxLiability(
       category,
       currency,
       status,
+      hasActivity: bucket.hasSales || bucket.income.isPositive(),
       ruleVersion: resolution.ok ? resolution.ruleSet.version : null,
       ruleSetStatus: resolution.ok ? resolution.ruleSet.status : null,
       grossSales: bucket.grossSales,
@@ -462,6 +468,22 @@ export function calculateMonthlyTaxLiability(
   });
 }
 
+/**
+ * Canonical precedence for aggregating already-computed category statuses
+ * (APP-22H, single implementation). BLOCKED dominates, a mix of resolved and
+ * unresolved categories is PARTIAL, all-resolved is COMPLETE.
+ */
+export function deriveLiabilityStatusFromCategoryStatuses(
+  statuses: readonly TaxCategoryLiabilityStatus[],
+): 'COMPLETE' | 'PARTIAL' | 'BLOCKED' {
+  const hasComplete = statuses.some((status) => status === 'COMPLETE');
+  const hasBlocked = statuses.some((status) => status === 'BLOCKED');
+  const hasPartial = statuses.some((status) => status === 'PARTIAL');
+  if (hasComplete && !hasBlocked && !hasPartial) return 'COMPLETE';
+  if (!hasComplete && !hasPartial && hasBlocked) return 'BLOCKED';
+  return 'PARTIAL';
+}
+
 function deriveOverallStatus(
   categories: readonly TaxCategoryMonthlyResult[],
   bucketCount: number,
@@ -470,12 +492,7 @@ function deriveOverallStatus(
   if (bucketCount === 0) {
     return openingLossState === 'UNKNOWN' ? 'BLOCKED' : 'NO_ACTIVITY';
   }
-  const hasComplete = categories.some((c) => c.status === 'COMPLETE');
-  const hasBlocked = categories.some((c) => c.status === 'BLOCKED');
-  const hasPartial = categories.some((c) => c.status === 'PARTIAL');
-  if (hasComplete && !hasBlocked && !hasPartial) return 'COMPLETE';
-  if (!hasComplete && !hasPartial && hasBlocked) return 'BLOCKED';
-  return 'PARTIAL';
+  return deriveLiabilityStatusFromCategoryStatuses(categories.map((c) => c.status));
 }
 
 /**

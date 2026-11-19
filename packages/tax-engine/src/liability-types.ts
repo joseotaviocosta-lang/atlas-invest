@@ -71,6 +71,13 @@ export interface TaxCategoryMonthlyResult {
   readonly category: TaxAssetCategory;
   readonly currency: string;
   readonly status: TaxCategoryLiabilityStatus;
+  /**
+   * APP-22H: true only when the competence had at least one tax-relevant event
+   * (sale or income) for this category. A category materialized only to carry an
+   * opening-loss balance is INACTIVE: it must not require withholding nor
+   * degrade monthly completeness, while its balance is still reported.
+   */
+  readonly hasActivity: boolean;
   readonly ruleVersion: string | null;
   readonly ruleSetStatus: TaxRuleSetStatus | null;
   readonly grossSales: Money;

@@ -112,6 +112,7 @@ export type {
 } from './liability-types';
 export {
   calculateMonthlyTaxLiability,
+  deriveLiabilityStatusFromCategoryStatuses,
   replayMonthlyTaxLiability,
   toWithholdingCredits,
 } from './liability';
