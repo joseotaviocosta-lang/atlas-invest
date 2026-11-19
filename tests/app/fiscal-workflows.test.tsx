@@ -374,7 +374,9 @@ describe('Atlas Desktop Fiscal Workflows (APP-8)', () => {
         <DarfGuidanceCard liability={zeroLiability} inputReadiness={mockReadinessComplete} />,
       );
 
-      expect(html).toContain('Sem DARF a Recolher');
+      // APP-22G-R3: zero tax is presented as 'no tax due', never as a payable DARF.
+      expect(html).toContain('Sem imposto a recolher');
+      expect(html).not.toContain('A Recolher');
     });
   });
 
