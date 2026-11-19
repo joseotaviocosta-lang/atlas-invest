@@ -39,6 +39,11 @@ import {
 } from './monthly-tax-liability.read-model';
 import { EQUITY_EXEMPT_LOSS_ELECTION_TYPE } from './tax-compensation-election.read-model';
 import {
+  collectMonthlyQualityIssues,
+  deriveMonthlyLiabilityStatus,
+  isActiveMonthlyCategory,
+} from './monthly-category-activity';
+import {
   computeEquityMonthlyFiscalRead,
   type EquityElectionSnapshot,
   type EquityMonthlyFiscalReadModel,
@@ -127,21 +132,18 @@ export class GetMonthlyTaxLiabilityUseCase {
           ]
         : withProgress.categories;
     // APP-22G-R2: aggregate ONLY already-computed per-category nets (no tax
-    // arithmetic here). A category with no activity contributes nothing (it was
-    // materialized only from a zero opening-loss balance); a category WITH
-    // activity and no resolved tax keeps the aggregate null (fail-closed).
-    const hasActivity = (row: (typeof mergedCategories)[number]): boolean => {
-      const nonZero = (value: string): boolean => !/^-?0(?:\.0+)?$/.test(value);
-      // Same rule the 6015 composition uses for FII: a category materialized
-      // only from a zero opening-loss balance (no sales, no result) is inert and
-      // must not block the month aggregate.
-      return (
-        nonZero(row.grossSales.amount) ||
-        nonZero(row.realizedResult.amount) ||
-        row.taxDue !== null
-      );
-    };
-    const resolved = mergedCategories.every((row) => row.taxDue !== null || !hasActivity(row));
+    // arithmetic here). APP-22H: a category with no taxable activity in the
+    // competence (materialized only from an opening-loss balance) is inert — it
+    // contributes nothing and must not degrade monthly completeness. A category
+    // WITH activity and no resolved tax keeps the aggregate null (fail-closed).
+    const resolved = mergedCategories.every(
+      (row) => row.taxDue !== null || !isActiveMonthlyCategory(row),
+    );
+    const monthStatus =
+      mergedCategories.length === 0
+        ? withProgress.status
+        : deriveMonthlyLiabilityStatus(mergedCategories);
+    const monthIssues = collectMonthlyQualityIssues(mergedCategories);
     const sumOf = (pick: (row: (typeof mergedCategories)[number]) => string | null): string | null => {
       if (!resolved) return null;
       const total = mergedCategories.reduce(
@@ -154,7 +156,13 @@ export class GetMonthlyTaxLiabilityUseCase {
     const aggregatedWithheld = sumOf((row) => row.withholdingApplied.amount);
     return {
       ...withProgress,
+      status: monthStatus,
       categories: mergedCategories,
+      dataQuality: {
+        status: monthStatus,
+        issues: monthIssues,
+        issueCount: monthIssues.length,
+      },
       taxDue: aggregatedTaxDue === null ? null : { amount: aggregatedTaxDue, currency: 'BRL' },
       totalTaxBeforeCredits:
         aggregatedTaxDue === null || aggregatedWithheld === null

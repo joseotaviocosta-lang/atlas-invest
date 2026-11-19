@@ -14,6 +14,8 @@ export interface TaxCategoryResultReadModel {
   readonly category: string;
   readonly currency: string;
   readonly status: string;
+  /** APP-22H: false when the row exists only to carry an opening-loss balance. */
+  readonly hasActivity: boolean;
   readonly ruleVersion: string | null;
   readonly ruleSetStatus: string | null;
   readonly grossSales: LiabilityMoneyReadModel;
@@ -106,6 +108,7 @@ function categoryResult(result: TaxCategoryMonthlyResult): TaxCategoryResultRead
     category: result.category,
     currency: result.currency,
     status: result.status,
+    hasActivity: result.hasActivity,
     ruleVersion: result.ruleVersion,
     ruleSetStatus: result.ruleSetStatus,
     grossSales: required(result.grossSales),

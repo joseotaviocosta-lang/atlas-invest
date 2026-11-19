@@ -6,6 +6,7 @@ import type {
   TaxCategoryMonthlyResult,
 } from '@atlas/tax-engine';
 import type { EquityMonthlyFiscalReadModel } from './equity-monthly-fiscal-replay.service';
+import { isActiveMonthlyCategory } from './monthly-category-activity';
 
 /**
  * Phase 4G.2C — builds the 6015 composition input from the canonical
@@ -42,14 +43,10 @@ function fiiComponent(liability: MonthlyTaxLiability): Composed6015ComponentInpu
   const category: TaxCategoryMonthlyResult | undefined = liability.categories.find(
     (result) => result.category === 'FII',
   );
-  // A category may be materialized only from a zero opening-loss balance with no
-  // activity in the competence; such a category must not block the composition.
-  const hasActivity =
-    category !== undefined &&
-    (category.taxDue !== null ||
-      category.grossSales.isPositive() ||
-      category.realizedResult.isPositive() ||
-      category.realizedResult.isNegative());
+  // A category may be materialized only to carry an opening-loss balance with no
+  // taxable activity in the competence; such a category must not block the
+  // composition (APP-22H: single activity rule shared with the monthly layer).
+  const hasActivity = category !== undefined && isActiveMonthlyCategory(category);
   const status: ComponentStatus = !hasActivity ? 'COMPLETE' : categoryStatus(category!.status);
   const net = hasActivity ? (category?.taxDue?.amount ?? '0') : '0';
   return {

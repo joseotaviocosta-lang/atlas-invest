@@ -60,6 +60,8 @@ function toRow(
     regime,
     currency: 'BRL',
     status,
+    // The bridge emits a row only when the regime had activity or is blocked.
+    hasActivity: true,
     ruleVersion: source.ruleVersion,
     ruleSetStatus: 'VERIFIED',
     ruleId: source.ruleId,
