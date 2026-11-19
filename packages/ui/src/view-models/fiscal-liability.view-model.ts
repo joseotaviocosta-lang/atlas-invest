@@ -19,6 +19,8 @@ export interface RawLiabilityCategory {
   category: string;
   currency: string;
   status: string;
+  /** APP-22H: false when the row exists only to carry an opening-loss balance. */
+  hasActivity?: boolean;
   ruleVersion: string | null;
   ruleSetStatus: string | null;
   grossSales: FiscalMoney;
@@ -115,6 +117,8 @@ export interface LiabilityCategoryVM {
   regime?: 'COMMON' | 'DAY_TRADE';
   /** APP-22G-R3: monthly exemption applied to this category (common equity). */
   exemptionApplied?: boolean;
+  /** APP-22H: false when the row exists only to carry an opening-loss balance. */
+  hasActivity: boolean;
   statusColor: string;
   ruleVersion: string | null;
   /** APP-22G-R3: canonical rule identity for diagnostics (never the primary UI text). */
@@ -252,6 +256,8 @@ export function mapToMonthlyTaxLiabilityViewModel(
     currency: c.currency,
     ...(c.regime ? { regime: c.regime } : {}),
     ...(typeof c.exemptionApplied === 'boolean' ? { exemptionApplied: c.exemptionApplied } : {}),
+    // Legacy payloads without the explicit signal are treated as active.
+    hasActivity: c.hasActivity !== false,
     ruleId: c.ruleId ?? null,
     realizedResultFormatted: money(c.realizedResult),
     status: c.status,

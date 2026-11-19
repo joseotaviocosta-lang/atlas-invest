@@ -203,21 +203,31 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
                   ruleId?: string | null;
                   ruleVersion?: string | null;
                   regime?: 'COMMON' | 'DAY_TRADE';
+                  hasActivity?: boolean;
                 };
 
                 const catBlocked = effectiveBlocked || cat.status === 'BLOCKED';
+                // APP-22H: a category materialized only by an opening-loss balance has no
+                // taxable event in the competence. Its numeric cells are NOT fabricated
+                // zeros: they stay as dashes and the row states why it is present.
+                const catInactive = !catBlocked && cat.hasActivity === false;
                 const catLabel = cat.categoryLabel || cat.category || 'Geral';
-                const rate = cat.taxRateLabel || cat.rateFormatted || '—';
+                const rate = catInactive ? '—' : cat.taxRateLabel || cat.rateFormatted || '—';
                 const gain = catBlocked
                   ? '— (Bloqueado)'
-                  : cat.realizedResultFormatted ||
-                    cat.grossGain ||
-                    cat.taxableBaseBeforeLossesFormatted ||
-                    'R$ 0,00';
-                const lossComp = catBlocked
+                  : catInactive
+                    ? '—'
+                    : cat.realizedResultFormatted ||
+                      cat.grossGain ||
+                      cat.taxableBaseBeforeLossesFormatted ||
+                      'R$ 0,00';
+                const lossComp = catBlocked || catInactive
                   ? '—'
                   : cat.compensatedLoss || cat.lossAppliedFormatted || 'R$ 0,00';
-                const irrf = cat.withheldTax || cat.withholdingAppliedFormatted || 'R$ 0,00';
+                const irrf =
+                  catBlocked || catInactive
+                    ? '—'
+                    : cat.withheldTax || cat.withholdingAppliedFormatted || 'R$ 0,00';
                 const tax = catBlocked
                   ? '— (Não determinado)'
                   : cat.netTaxDue || cat.taxDueFormatted || 'R$ 0,00';
@@ -256,9 +266,22 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
                           (Bloqueado)
                         </span>
                       )}
+                      {catInactive && (
+                        <div
+                          data-testid="inactive-category-note"
+                          style={{
+                            marginTop: '2px',
+                            fontSize: '0.6875rem',
+                            fontWeight: 400,
+                            color: colors.textSecondary,
+                          }}
+                        >
+                          Sem operações tributáveis no mês
+                        </div>
+                      )}
                       {/* APP-22G-R3: realized gain is shown above; the taxable base and the
                           gross sales are distinct facts and stay available as detail. */}
-                      {!catBlocked && cat.regime && (cat.grossSalesFormatted || cat.ruleId) && (
+                      {!catBlocked && !catInactive && cat.regime && (cat.grossSalesFormatted || cat.ruleId) && (
                         <div
                           data-testid="equity-realized-detail"
                           style={{
