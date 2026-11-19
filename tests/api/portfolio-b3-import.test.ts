@@ -267,7 +267,10 @@ describe('API Integration: Native B3 XLSX Import', () => {
       expect(txCount).toBe(0);
     });
 
-    it('rejects unsupported B3 Movimentação file with specific informative message', async () => {
+    it('detects the B3 Movimentação layout even when the client declares negociação', async () => {
+      // Phase 5L made the movement layout importable; the file content is the
+      // authority, never the declared sourceType. What must never happen is the
+      // settlement row being silently parsed as a BUY/SELL trade.
       const base64Content = await createB3MovementXlsxBase64();
 
       const res = await request(app.getHttpServer())
@@ -279,10 +282,20 @@ describe('API Integration: Native B3 XLSX Import', () => {
           content: base64Content,
           defaultAccountId: accountId,
         })
-        .expect(400);
+        .expect(200);
 
-      expect(res.body.code).toBe('IMPORT.INVALID_INPUT');
-      expect(res.body.message).toContain('Arquivo B3 reconhecido (Movimentação), mas este tipo ainda não é suportado');
+      const candidates = res.body.data.candidates as Array<{ ticker: string; operation: string }>;
+      expect(
+        candidates.some(
+          (candidate) =>
+            candidate.ticker === 'PETR4' &&
+            (candidate.operation === 'BUY' || candidate.operation === 'SELL'),
+        ),
+      ).toBe(false);
+
+      // Zero ledger writes gate
+      const txCount = await prisma.transaction.count({ where: { portfolioId } });
+      expect(txCount).toBe(0);
     });
 
     it('rejects non-B3 XLSX with clear error', async () => {
