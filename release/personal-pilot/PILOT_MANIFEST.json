@@ -5,7 +5,7 @@
   "status": "PERSONAL_PILOT_BUILD",
   "releaseDate": "2026-11-19",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "849f22415fabec0a01c17886808a7bbbbe4ed207",
+  "sourceCommit": "a7cec7fd838ba0902f478e53c0d4e8f6bfb3f0ff",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 51,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44122354,
-      "sha256": "D0437835FB9A7F3CC954767EAED77E66AA3CDF406BB9E09C000BE36550065CFA",
-      "buildId": "0.4.0+849f22415fab",
-      "notes": "APP-22F-R1 custody/disposals split, APP-22F-R2 disposal-scoped verification (PILOT-007), APP-22F-R3 block-reason reconciliation (PILOT-008): custody write gate falls back to disposal coverage of the same fiscal trace; custody read keeps oldest-lot attribution with fail-closed BLOCKED; Validar shows loading state"
+      "sizeBytes": 44133643,
+      "sha256": "FE3C7B34297679228A72719D95AE2504CB30321D4D2B72E4A5ECBAE1EB38CB31",
+      "buildId": "0.4.0+f98d2d37e165",
+      "notes": "APP-22F-R1 custody/disposals split, APP-22F-R2 disposal-scoped verification (PILOT-007), APP-22F-R3 block-reason reconciliation (PILOT-008), APP-22G-R2 4G-canonical equity read model (PILOT-009): custody write gate falls back to disposal coverage of the same fiscal trace; custody read keeps oldest-lot attribution with fail-closed BLOCKED; Validar shows loading state"
     }
   ],
   "stableArtifact": {
