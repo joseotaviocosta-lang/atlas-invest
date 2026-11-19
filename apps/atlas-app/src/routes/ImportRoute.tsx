@@ -9,6 +9,7 @@ import {
   ImportReceiptCard,
   ImportHistorySection,
   ReviewInboxSection,
+  InstitutionSourcesCard,
 } from '../features/imports/components';
 import { ImportSourceGuidanceCard } from '../features/imports/components/ImportSourceGuidanceCard';
 import {
@@ -255,6 +256,7 @@ export const ImportRoute: React.FC = () => {
           ) : (
             <>
               {/* Guidance on Formats and Workflow */}
+              {!selectedFile && <InstitutionSourcesCard />}
               {!selectedFile && <ImportSourceGuidanceCard />}
 
               {/* Step 1: Dropzone */}
