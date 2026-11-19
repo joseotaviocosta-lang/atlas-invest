@@ -184,7 +184,16 @@ describe('APP-22F: fiscal cost-basis revalidation recovery flow', () => {
     const html = renderToString(
       <MemoryRouter>
         <DarfGuidanceCard
-          monthlyLiability={blockedVm([])}
+          monthlyLiability={blockedVm([
+            {
+              assetId: ASSET_ITSA4,
+              tradeDate: '2026-10-08',
+              competence: '2026-10',
+              resolutionStatus: 'PARTIAL',
+              requiredQuantity: '1200.54',
+              missingQuantity: '200',
+            },
+          ])}
           affectedTickers={['ITSA4']}
           onGoToEvidence={() => {}}
         />
@@ -200,7 +209,16 @@ describe('APP-22F: fiscal cost-basis revalidation recovery flow', () => {
   it('DarfGuidanceCard without ticker context stays generic instead of inventing assets', () => {
     const html = renderToString(
       <MemoryRouter>
-        <DarfGuidanceCard monthlyLiability={blockedVm([])} />
+        <DarfGuidanceCard
+          monthlyLiability={blockedVm([
+            {
+              assetId: ASSET_ITSA4,
+              tradeDate: '2026-10-08',
+              competence: '2026-10',
+              resolutionStatus: 'PARTIAL',
+            },
+          ])}
+        />
       </MemoryRouter>,
     );
 

@@ -78,6 +78,12 @@ describe('APP-15J: Daily Use Correctness & Honest States', () => {
       ],
       totalClosingLossFormatted: 'R$ 145,17',
       qualityLabels: ['CUSTO_INCOMPLETO'],
+      costBasisBlockers: [
+        { assetId: 'asset-itsa4', tradeDate: '2026-10-08', competence: '2026-10', resolutionStatus: 'PARTIAL', transactionId: 'tx-itsa4', requiredQuantity: '1200.54', missingQuantity: '200' },
+        { assetId: 'asset-jhsf3', tradeDate: '2026-10-08', competence: '2026-10', resolutionStatus: 'PARTIAL', transactionId: 'tx-jhsf3', requiredQuantity: '600', missingQuantity: '200' },
+        { assetId: 'asset-sapr4', tradeDate: '2026-10-08', competence: '2026-10', resolutionStatus: 'PARTIAL', transactionId: 'tx-sapr4', requiredQuantity: '3300', missingQuantity: '800' },
+      ],
+      costEvidenceEnrichmentEnabled: true,
       limitations: ['ITSA4, JHSF3, SAPR4 com custo documentalmente incompleto'],
       trace: [],
       disclaimer: 'Cálculo suspenso.',

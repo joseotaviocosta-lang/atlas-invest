@@ -342,6 +342,17 @@ describe('Atlas Desktop Fiscal Workflows (APP-8)', () => {
       const blockedLiability: MonthlyTaxLiabilityViewModel = {
         ...mockLiability,
         isBlocked: true,
+        // A cost-driven block must carry the server's per-disposal blockers.
+        costBasisBlockers: [
+          {
+            assetId: 'asset-itsa4',
+            tradeDate: '2026-10-08',
+            competence: '2026-10',
+            resolutionStatus: 'PARTIAL',
+            requiredQuantity: '1200.54',
+            missingQuantity: '200',
+          },
+        ],
       };
 
       const html = renderToString(
