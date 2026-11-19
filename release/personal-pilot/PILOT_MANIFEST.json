@@ -5,7 +5,7 @@
   "status": "PERSONAL_PILOT_BUILD",
   "releaseDate": "2026-11-19",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "62aeb4c1fee1f2b07c6693372a6656015e3c3e71",
+  "sourceCommit": "4115a687ce896572bec1fabe4bc065be56dc179b",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 51,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44131093,
-      "sha256": "F88E40953BE511E20AEE15FE880CA1DAE6C43CEB5F958A1B02E05542BDFF08B9",
-      "buildId": "0.4.0+62aeb4c1fee1",
-      "notes": "APP-22F-R1 custody/disposals split, APP-22F-R2 disposal-scoped verification (PILOT-007), APP-22F-R3 block-reason reconciliation (PILOT-008), APP-22G-R2 4G-canonical equity read model (PILOT-009), APP-22G-R3 canonical 4G result projected into the monthly UI (PILOT-010): hero/table show realized gain instead of taxable base, exemption rendered explicitly, zero tax no longer labelled as payable DARF (artifact built from 62aeb4c; test-only commit 94723c1 follows with no shipped-code delta)"
+      "sizeBytes": 44137104,
+      "sha256": "B8AF9E8E6784F257784586F7FC3531B541A2F5FC78882586DB560D5641C9319D",
+      "buildId": "0.4.0+4115a687ce89",
+      "notes": "APP-22F-R1 custody/disposals split, APP-22F-R2 disposal-scoped verification (PILOT-007), APP-22F-R3 block-reason reconciliation (PILOT-008), APP-22G-R2 4G-canonical equity read model (PILOT-009), APP-22G-R3 canonical 4G result projected into the monthly UI (PILOT-010), APP-22H inactive FII category semantics (PILOT-011): withholding requirement is sale-scoped, category activity is explicit, monthly completeness derives from canonical active categories, inactive rows render 'Sem operacoes tributaveis no mes' and the FII loss carryforward is preserved"
     }
   ],
   "stableArtifact": {
