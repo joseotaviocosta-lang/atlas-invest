@@ -5,7 +5,7 @@
   "status": "PERSONAL_PILOT_BUILD",
   "releaseDate": "2026-11-19",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "4115a687ce896572bec1fabe4bc065be56dc179b",
+  "sourceCommit": "10618b6d37c1973efbbbd66ca9313eacebc7cad5",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 51,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44137104,
-      "sha256": "B8AF9E8E6784F257784586F7FC3531B541A2F5FC78882586DB560D5641C9319D",
-      "buildId": "0.4.0+4115a687ce89",
-      "notes": "APP-22F-R1 custody/disposals split, APP-22F-R2 disposal-scoped verification (PILOT-007), APP-22F-R3 block-reason reconciliation (PILOT-008), APP-22G-R2 4G-canonical equity read model (PILOT-009), APP-22G-R3 canonical 4G result projected into the monthly UI (PILOT-010), APP-22H inactive FII category semantics (PILOT-011): withholding requirement is sale-scoped, category activity is explicit, monthly completeness derives from canonical active categories, inactive rows render 'Sem operacoes tributaveis no mes' and the FII loss carryforward is preserved"
+      "sizeBytes": 44129599,
+      "sha256": "7CC08EA4DD5A64FBDC3295389CC68088ED3AC9C26DD7F3F3DE9933C10D3CCF80",
+      "buildId": "0.4.0+10618b6d37c1",
+      "notes": "APP-22F-R1..R3 custody/verification (PILOT-007/008), APP-22G-R2 4G-canonical equity read model (PILOT-009), APP-22G-R3 canonical 4G result in the monthly UI (PILOT-010), APP-22H inactive FII category semantics (PILOT-011), APP-23A multi-institution ingestion foundation: canonical institution/source catalogue (Nubank, Avenue, B3 as market infrastructure), conservative source detector, preview/warning vocabulary, cross-source duplicate detection without merging, foreign tax isolation, and an honest import hub (B3 available by file; Nubank and Avenue em preparacao)"
     }
   ],
   "stableArtifact": {
