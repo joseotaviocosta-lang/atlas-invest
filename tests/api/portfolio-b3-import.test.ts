@@ -52,6 +52,26 @@ async function createB3NegotiationXlsxBase64(): Promise<string> {
   return Buffer.from(arrayBuffer).toString('base64');
 }
 
+/** APP-23B — a B3 file whose institution column is empty (custody not informed). */
+async function createB3NegotiationWithoutInstitutionBase64(): Promise<string> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Negociação');
+  ws.addRow([
+    'Data do Negócio',
+    'Tipo de Movimentação',
+    'Mercado',
+    'Prazo/Vencimento',
+    'Instituição',
+    'Código de Negociação',
+    'Quantidade',
+    'Preço',
+    'Valor',
+  ]);
+  ws.addRow(['15/01/2026', 'Compra', 'Mercado à Vista', '-', '', 'PETR4', 100, 38.5, 3850]);
+  const arrayBuffer = await wb.xlsx.writeBuffer();
+  return Buffer.from(arrayBuffer).toString('base64');
+}
+
 async function createMultiAssetInstitutionB3XlsxBase64(): Promise<string> {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Negociação');
@@ -265,6 +285,78 @@ describe('API Integration: Native B3 XLSX Import', () => {
       // Zero ledger writes gate
       const txCount = await prisma.transaction.count({ where: { portfolioId } });
       expect(txCount).toBe(0);
+    });
+
+    it('preserves B3 as the document source and Nubank as the custody (APP-23B)', async () => {
+      const base64Content = await createB3NegotiationXlsxBase64();
+
+      const res = await request(app.getHttpServer())
+        .post(previewUrl())
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({
+          sourceType: 'B3_NEGOTIATION_XLSX',
+          fileName: 'negociacao-2026-10-29.xlsx',
+          content: base64Content,
+          defaultAccountId: accountId,
+        })
+        .expect(200);
+
+      const preview = res.body.data;
+      expect(preview.sourceId).toBe('B3_INVESTOR_EXPORT');
+      expect(preview.sourceIssuerInstitutionCode).toBe('B3');
+
+      const nubank = preview.custodySummary.find(
+        (custody: { institutionCode: string | null }) => custody.institutionCode === 'NUBANK',
+      );
+      expect(nubank).toBeDefined();
+      expect(nubank.rowCount).toBe(1);
+
+      const unresolved = preview.custodySummary.find(
+        (custody: { status: string }) => custody.status === 'UNRESOLVED',
+      );
+      expect(unresolved.label).toContain('XP');
+
+      const xpRow = preview.candidates.find((c: { ticker: string }) => c.ticker === 'PETR4');
+      expect(xpRow.custodyInstitutionCode).toBeNull();
+      expect(xpRow.custodyStatus).toBe('UNRESOLVED');
+
+      const nubankRow = preview.candidates.find((c: { ticker: string }) => c.ticker === 'VALE3');
+      expect(nubankRow.custodyInstitutionCode).toBe('NUBANK');
+      expect(nubankRow.custodyStatus).toBe('RESOLVED');
+
+      // Market infrastructure is never recorded as a custodian.
+      expect(
+        preview.custodySummary.every(
+          (custody: { institutionCode: string | null }) =>
+            custody.institutionCode !== 'B3',
+        ),
+      ).toBe(true);
+      expect(preview.custodyWarnings).toEqual([]);
+
+      // Preview only — no ledger write.
+      expect(await prisma.transaction.count({ where: { portfolioId } })).toBe(0);
+    });
+
+    it('flags unknown custody when the B3 file carries no institution label', async () => {
+      const base64Content = await createB3NegotiationWithoutInstitutionBase64();
+
+      const res = await request(app.getHttpServer())
+        .post(previewUrl())
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({
+          sourceType: 'B3_NEGOTIATION_XLSX',
+          fileName: 'negociacao-sem-instituicao.xlsx',
+          content: base64Content,
+          defaultAccountId: accountId,
+        })
+        .expect(200);
+
+      const preview = res.body.data;
+      expect(preview.sourceId).toBe('B3_INVESTOR_EXPORT');
+      expect(preview.custodyWarnings).toContain('UNKNOWN_INSTITUTION');
+      expect(preview.custodySummary[0].status).toBe('NOT_INFORMED');
+      expect(preview.candidates[0].custodyInstitutionCode).toBeNull();
+      expect(preview.provider).toBe('B3');
     });
 
     it('detects the B3 Movimentação layout even when the client declares negociação', async () => {
