@@ -122,6 +122,13 @@ describe('CostEvidenceUseCase + Assessment (mocked I/O)', () => {
   }
 
   function useCases(r: ReturnType<typeof repos>) {
+    const assess = new CostEvidenceAssessmentUseCase(
+      r.evidenceRepository as never,
+      r.transactionRepository as never,
+      r.portfolioRepository as never,
+      r.accountRepository as never,
+      r.assetRepository as never,
+    );
     return {
       crud: new CostEvidenceUseCase(
         r.evidenceRepository as never,
@@ -129,14 +136,9 @@ describe('CostEvidenceUseCase + Assessment (mocked I/O)', () => {
         r.portfolioRepository as never,
         r.accountRepository as never,
         r.assetRepository as never,
+        assess as never,
       ),
-      assess: new CostEvidenceAssessmentUseCase(
-        r.evidenceRepository as never,
-        r.transactionRepository as never,
-        r.portfolioRepository as never,
-        r.accountRepository as never,
-        r.assetRepository as never,
-      ),
+      assess,
     };
   }
 

@@ -24,6 +24,8 @@
 | PILOT-005 | FISCAL / COST BASIS / PRODUCT_BUG | Apuração mensal bloqueada após correção da base de custo; UI não explica como revalidar | Evidências persistidas e vinculadas; gate lê evidências; apuração recalcula/refresh explica próximo passo | ITSA4/JHSF3/SAPR4 com custo pré-28/11/2019 não comprovado; após registrar comprovações, `Apuração Bloqueada (Fail-Closed)` persiste sem orientar revalidação | P2 | READY_FOR_USER_HOMOLOGATION |
 | PILOT-006 | FISCAL / COST BASIS / UX / PRODUCT_BUG | Base de Custo mostra "Cobertura Completa (Regularizado)" 100% enquanto Apuração lista ITSA4/JHSF3/SAPR4 como custo histórico não comprovado | Custódia atual e histórico fiscal separados; chips com faltam-X; deep-link por venda; sem "regularizado" global com pendência | Tela media cobertura da posição atual (ITSA4 1000.54/1000.54 = 100%) mas o gate fiscal exige cobertura pré-venda (1200.54: faltam 200; JHSF3 faltam 200; SAPR4 faltam 800) — contradição aparente | P2 | READY_FOR_USER_HOMOLOGATION |
 
+| PILOT-007 | FISCAL / COST BASIS EVIDENCE / PRODUCT_BUG | Clicar em Validar numa evidência REVIEW_REQUIRED não produz efeito perceptível (status permanece Aguardando validação) | Validar avança REVIEW_REQUIRED para VERIFIED; UI atualiza; blocker recalcula; erro sempre visível | JHSF3: evidência de 200 criada (Aguardando validação); clique em Validar sem mudança perceptível | P2 | READY_FOR_USER_HOMOLOGATION |
+
 ## APP-22E-R1 — rebuild, reinstall e homologação humana (2026-11-18)
 
 - Build: `release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe` (44.113.817 bytes, SHA256 `EDFED7B676D4CD8B5D0373797226455091D160FD31184F2BFEE9C7F3DEE15731`, source `46500c6`, buildId `0.4.0+46500c689f39`). Stable oficial intacto (`STABLE_ARTIFACT_UNTOUCHED`, 44.117.123 bytes, `5F65…C9898`).
@@ -92,3 +94,12 @@
 8. testar Fiscal se houver dados;
 9. gerar backup;
 10. anotar qualquer comportamento estranho.
+
+## APP-22F-R2 — validação de evidência de custo e desbloqueio fiscal (PILOT-007, 2026-11-19)
+
+- Causa raiz provada por código: `assertFitsPosition` (write path) validava a evidência candidata SOMENTE contra a custódia atual (`buildCostBasisAssessment` sobre a posição live). Para lotes de vendas (JHSF3: 200 vendidas, custódia 400 já 100% coberta), 400 + 200 > 400 disparam `COST_EVIDENCE_OVER_COVERAGE` (409) e o botão Validar nunca avança.
+- Correção (sem schema, sem regra fiscal, sem ledger): (1) fallback de disposal no `verify`: se a custódia rejeitar, a mesma `assess()` usada pelo gate fiscal procura um disposal com `missingQuantity >= candidate` e permite a verificação; (2) read model passa a atribuir os lotes VERIFIED mais antigos à custódia até a posição live (prefixo exato, sem float), mantendo BLOCKED fail-closed quando não há disposal que explique o excesso.
+- UI: botão Validar agora mostra estado de loading (`isLoading`) durante a mutação; erros de validação já eram exibidos (role=alert) e continuam; após sucesso a lista + assessment + monthly refazem fetch (invalidação já existente).
+- Testes novos: `tests/api/app-22f-r2-disposal-scoped-verification.test.ts` (11 casos: mirror PILOT-007, over-coverage genuína bloqueada, fully-sold com custódia null, parcial 100/200, rebuy, frações exatas, reject não reduz, invalid transition, 404, tenant isolation, legacy custody-only).
+- Regressão fiscal/API/app/typecheck executada; artefato stable intacto.
+- PILOT-007 `READY_FOR_USER_HOMOLOGATION`. Homologação humana pendente: Fiscal → Base de Custo → selecionar JHSF3 → Validar a evidência de 200 → confirmar VERIFIED + blocker da Apuração recalculado.
