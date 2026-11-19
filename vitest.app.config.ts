@@ -20,6 +20,7 @@ export default defineConfig({
       ),
       '@tauri-apps/api': path.resolve(__dirname, 'apps/atlas-app/node_modules/@tauri-apps/api'),
       '@atlas/ui': path.resolve(__dirname, 'packages/ui/src/index.ts'),
+      '@atlas/import-engine': path.resolve(__dirname, 'packages/import-engine/src/index.ts'),
       '@atlas/api-client': path.resolve(__dirname, 'packages/api-client/src/index.ts'),
     },
   },
