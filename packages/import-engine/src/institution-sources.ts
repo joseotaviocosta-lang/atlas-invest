@@ -495,6 +495,7 @@ export function detectImportSource(input: SourceDetectionInput): ImportSourceDet
 export const IMPORT_PREVIEW_WARNINGS = [
   'UNKNOWN_ASSET',
   'UNKNOWN_ACCOUNT',
+  'UNKNOWN_INSTITUTION',
   'UNSUPPORTED_EVENT',
   'MISSING_CURRENCY',
   'MISSING_COST',
