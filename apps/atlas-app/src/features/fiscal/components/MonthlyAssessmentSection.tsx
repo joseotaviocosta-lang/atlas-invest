@@ -79,6 +79,12 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
 
   const categories = effectiveLiability?.categories ?? [];
   const costBasisBlockers: CostBasisBlockerVM[] = effectiveLiability?.costBasisBlockers ?? [];
+  const blockedCategoryReasons = (effectiveLiability?.categories ?? [])
+    .filter((c) => c.status === 'BLOCKED')
+    .map((c) => ({
+      categoryLabel: c.categoryLabel,
+      reasons: (c.qualityLabels ?? []).filter(Boolean),
+    }));
   const tickerOf = (assetId: string): string =>
     assetTickerById?.[assetId] ?? `${assetId.slice(0, 8)}…`;
   const isExempt =
@@ -168,9 +174,11 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
                     color: colors.textSecondary,
                   }}
                 >
-                  {effectiveBlocked
+                  {costBasisBlockers.length > 0
                     ? 'Apuração bloqueada por ausência de custo de aquisição comprovado (Fail-Closed).'
-                    : 'Nenhuma alienação com apuração tributária nesta competência.'}
+                    : effectiveBlocked
+                      ? 'Apuração bloqueada por cobertura de regra fiscal de produção — o custo de aquisição está completo.'
+                      : 'Nenhuma alienação com apuração tributária nesta competência.'}
                 </td>
               </tr>
             ) : (
@@ -281,6 +289,54 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
         </table>
       </div>
 
+      {/* APP-22F-R3 (PILOT-008): when cost is complete, the block has another cause.
+          State it explicitly instead of sending the investor back to a regularized screen. */}
+      {effectiveBlocked && costBasisBlockers.length === 0 && (
+        <div
+          data-testid="monthly-blocked-rule-reason"
+          style={{
+            padding: `${spacing.sm}px ${spacing.lg}px ${spacing.md}px ${spacing.lg}px`,
+            borderTop: `1px solid ${colors.border}`,
+            backgroundColor: `${colors.negative}08`,
+          }}
+        >
+          <div
+            style={{
+              fontSize: '0.8125rem',
+              fontWeight: 700,
+              color: colors.textPrimary,
+              marginBottom: '6px',
+            }}
+          >
+            Bloqueio por cobertura de regra fiscal (não por custo)
+          </div>
+          <div style={{ fontSize: '0.8125rem', color: colors.textSecondary, lineHeight: 1.5 }}>
+            O custo de aquisição desta competência está completo e não há pendência documental. O
+            cálculo permanece bloqueado porque a categoria abaixo não possui regra de produção
+            verificada no Atlas.
+          </div>
+          {blockedCategoryReasons.length > 0 && (
+            <ul
+              style={{
+                margin: '6px 0 0 0',
+                paddingLeft: '18px',
+                fontSize: '0.8125rem',
+                color: colors.textSecondary,
+                lineHeight: 1.6,
+              }}
+            >
+              {blockedCategoryReasons.map((entry) => (
+                <li key={entry.categoryLabel}>
+                  <strong style={{ color: colors.textPrimary }}>{entry.categoryLabel}</strong>
+                  {entry.reasons.length > 0 ? ` — ${entry.reasons.join('; ')}` : ''}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+    
       {/* APP-22F: per-asset cost-basis blockers + recovery path (never a silent dead-end) */}
       {effectiveBlocked && costBasisBlockers.length > 0 && (
         <div

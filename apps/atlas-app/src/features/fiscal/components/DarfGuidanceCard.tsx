@@ -65,6 +65,20 @@ export const DarfGuidanceCard: React.FC<DarfGuidanceCardProps> = ({
   const blockerTickers = (affectedTickers ?? []).filter(Boolean);
   const hasBlockerTickers = blockerTickers.length > 0;
 
+  // APP-22F-R3 (PILOT-008): the block reason must come from the real data,
+  // never assumed to be cost basis. Cost blockers and rule coverage are
+  // distinct universes; a rule gap must not send the investor back to an
+  // already-regularized Base de Custo.
+  const costBlockers = effectiveLiability?.costBasisBlockers ?? [];
+  const isCostBlocked = costBlockers.length > 0;
+  const blockedCategoryReasons = (effectiveLiability?.categories ?? [])
+    .filter((c) => c.status === 'BLOCKED')
+    .map((c) => ({
+      categoryLabel: c.categoryLabel,
+      reasons: (c.qualityLabels ?? []).filter(Boolean),
+    }));
+  const hasBlockedCategories = blockedCategoryReasons.length > 0;
+
   return (
     <Card
       data-testid="darf-guidance-card"
@@ -130,45 +144,77 @@ export const DarfGuidanceCard: React.FC<DarfGuidanceCardProps> = ({
           <div style={{ fontWeight: 700, color: colors.negative, marginBottom: '6px' }}>
             🔒 Apuração bloqueada (Princípio Fail-Closed)
           </div>
-          <div>
-            <strong>Motivo:</strong> Custo de aquisição documentalmente incompleto. Custo de
-            aquisição não comprovado.
-          </div>
-          <div style={{ marginTop: '4px' }}>
-            <strong>Ativos afetados:</strong>{' '}
-            {hasBlockerTickers
-              ? blockerTickers.join(', ')
-              : 'ativos com custo de aquisição não comprovado (ver detalhamento na apuração)'}
-          </div>
-          <div style={{ marginTop: '4px' }}>
-            <strong>Cálculo do mês:</strong> Não concluído — DARF não determinado.
-          </div>
-          <div style={{ marginTop: '6px' }}>
-            <strong>Ação necessária:</strong> Registrar comprovação do custo de aquisição na aba{' '}
-            {onGoToEvidence ? (
-              <button
-                type="button"
-                onClick={onGoToEvidence}
-                data-testid="darf-goto-evidence-btn"
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  padding: 0,
-                  color: colors.accent,
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  textDecoration: 'underline',
-                  minHeight: '32px',
-                }}
-              >
-                Base de Custo &amp; Evidências
-              </button>
-            ) : (
-              <em>Base de Custo &amp; Evidências</em>
-            )}
-            .
-          </div>
+          {isCostBlocked ? (
+            <>
+              <div>
+                <strong>Motivo:</strong> Custo de aquisição documentalmente incompleto. Custo de
+                aquisição não comprovado.
+              </div>
+              <div style={{ marginTop: '4px' }}>
+                <strong>Ativos afetados:</strong>{' '}
+                {hasBlockerTickers
+                  ? blockerTickers.join(', ')
+                  : 'ativos com custo de aquisição não comprovado (ver detalhamento na apuração)'}
+              </div>
+              <div style={{ marginTop: '4px' }}>
+                <strong>Cálculo do mês:</strong> Não concluído — DARF não determinado.
+              </div>
+              <div style={{ marginTop: '6px' }}>
+                <strong>Ação necessária:</strong> Registrar comprovação do custo de aquisição na aba{' '}
+                {onGoToEvidence ? (
+                  <button
+                    type="button"
+                    onClick={onGoToEvidence}
+                    data-testid="darf-goto-evidence-btn"
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      color: colors.accent,
+                      fontSize: '0.8125rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      textDecoration: 'underline',
+                      minHeight: '32px',
+                    }}
+                  >
+                    Base de Custo &amp; Evidências
+                  </button>
+                ) : (
+                  <em>Base de Custo &amp; Evidências</em>
+                )}
+                .
+              </div>
+            </>
+          ) : (
+            <>
+              <div data-testid="darf-blocked-rule-reason">
+                <strong>Motivo:</strong> o custo de aquisição está completo; o bloqueio vem de
+                cobertura de regra fiscal de produção, não de pendência documental.
+              </div>
+              {hasBlockedCategories && (
+                <div style={{ marginTop: '4px' }}>
+                  <strong>Categorias sem regra verificada:</strong>{' '}
+                  {blockedCategoryReasons
+                    .map((entry) =>
+                      entry.reasons.length > 0
+                        ? `${entry.categoryLabel} (${entry.reasons.join('; ')})`
+                        : entry.categoryLabel,
+                    )
+                    .join(', ')}
+                </div>
+              )}
+              <div style={{ marginTop: '4px' }}>
+                <strong>Cálculo do mês:</strong> Não concluído — DARF não determinado. O Atlas não
+                estima imposto sem regra de produção verificada.
+              </div>
+              <div style={{ marginTop: '6px' }}>
+                <strong>Ação necessária:</strong> nenhuma pendência na Base de Custo &amp;
+                Evidências; a cobertura desta categoria depende de registro oficial de regra
+                fiscal.
+              </div>
+            </>
+          )}
         </div>
       ) : isAccumulated ? (
         <div
