@@ -148,3 +148,17 @@
 - Testes: nova suíte `app-22g-r2-equity-regime-convergence` (6: cópia verbatim, ausência de linha day trade sem atividade, segregação de buckets com day trade, mês bloqueado sem conclusão, isolamento FII, proveniência de regra). Regressão: tax-engine 815/815, app 427/427, typecheck limpo; API mantém exatamente o conjunto pré-existente (14 arquivos / 42 testes).
 - Artefato: `release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe`; backup pré-reinstall `C:\AtlasPilotBackup\post-pilot-51\atlas_local_pre_22gr2.sql` (1.035.361 bytes, SHA `B13F4DB6...A0B6670`).
 - PILOT-009 `READY_FOR_USER_HOMOLOGATION` após boot verificado; PILOT-008 fecha se o blocker residual desaparecer na homologação (agora desapareceu no read model, sem regra registrada e sem duplicação).
+
+## APP-22G-R3 - projeção do resultado canônico 4G na UI mensal (PILOT-010, 2026-11-19)
+
+- Finding humano (PILOT-010, P2, `FISCAL / READ MODEL / UI PROJECTION`): com o engine 4G retornando ganho realizado de R$ 6.416,00, isenção aplicada e imposto R$ 0,00, a tela mostrava `Ganhos Líquidos do Mês = R$ 0,00`, ganho R$ 0,00 na linha de ações e `DARF 6015 Gerado` com badge `A Recolher` de R$ 0,00.
+- Gate de API real (sessão owner válida, `GET /api/v1/fiscal/monthly/2026-10/liability`, HTTP 200, 7.956 bytes): `grossSales 12304`, `realizedResult 6416`, `taxableRealizedResult 6416`, `exemptionApplied true`, `exemptionStatus EXEMPT`, `taxableBaseBeforeLosses 0`, `taxDue "0"`, `ruleId BR-EQUITY-NORMAL`, `ruleVersion 1.0.0`, nenhuma linha DAY_TRADE, `costBasisBlockers 0`, FII `closingLoss 145.17`, mês `PARTIAL` com `MISSING_REQUIRED_WITHHOLDING` (FII inativo, sem regra de produção). A API já estava correta — o defeito era exclusivamente de projeção.
+- Causa raiz (três pontos, todos de apresentação):
+  1. Hero `Ganhos Líquidos do Mês` lia `categories[0].taxableBaseBeforeLossesFormatted` (base tributável = 0 por isenção) em vez do resultado realizado; e `categories[0]` era a linha FII (0), não a de ações.
+  2. Tabela de regime usava `cat.grossGain || cat.taxableBaseBeforeLossesFormatted`, exibindo base 0 em vez do ganho realizado.
+  3. `hasTaxDue` era `data.taxDue !== null` — um DARF de R$ 0,00 era tratado como pagável, gerando `A Recolher` e orientação de pagamento Sicalc.
+- Correção (zero cálculo novo, zero regra, zero migration): `hasTaxDue` passa a exigir valor estritamente não-zero (teste decimal exato, sem float); VM expõe `exemptionApplied` e `ruleId` por categoria; hero usa o resultado realizado da linha `regime=COMMON` com subtexto `Ganho isento no mês`; tabela mostra o ganho realizado, badge `Isenta`, e linha de detalhe `Alienações no mês · Base tributável · Regra BR-EQUITY-NORMAL v1.0.0`; o zero-DARF passa a `Sem imposto a recolher` / badge `Sem DARF Devido`, sem bloco Sicalc e sem destaque de vencimento.
+- Honestidade do total: quando o mês é `PARTIAL`, o card de imposto informa `Sem imposto nas categorias completas (mês parcial)` em vez de apresentar zero como total final; `null` (categoria PARTIAL) continua renderizando `—`, nunca `R$ 0,00`.
+- Testes: `tests/app/app-22g-r3-canonical-tax-ui-projection.test.tsx` (8: realizado vs base independentes, zero não-pagável, positivo pagável, `null` ≠ zero, hero, linha de regime com detalhe canônico, zero-DARF sem instrução de pagamento, controle tributável). Regressão: app 435+ (suíte completa), tax-engine, architecture e typecheck.
+- Sem regra fiscal, sem matcher, sem cost basis, sem IRRF, sem eleição, sem migrations (51) e sem alteração do 4G.
+
