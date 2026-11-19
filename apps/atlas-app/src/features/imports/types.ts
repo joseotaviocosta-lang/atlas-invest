@@ -46,6 +46,20 @@ export interface PreviewCandidate {
   accountId: string | null;
   duplicate: 'NEW' | 'EXACT_DUPLICATE' | 'PROBABLE_DUPLICATE' | 'CONFLICT';
   provider: string;
+  /** APP-23B: custody resolved from the document label (never from the source). */
+  custodyInstitutionCode?: string | null;
+  custodyLabel?: string | null;
+  custodyStatus?: 'RESOLVED' | 'UNRESOLVED' | 'NOT_INFORMED';
+}
+
+/** APP-23B: custody identity group shown in the preview header. */
+export interface ImportCustodySummary {
+  institutionCode: string | null;
+  label: string | null;
+  rowCount: number;
+  matchedInstitutionId: string | null;
+  matchedAccountId: string | null;
+  status: 'RESOLVED' | 'UNRESOLVED' | 'NOT_INFORMED';
 }
 
 export interface PreviewSummary {
@@ -91,6 +105,12 @@ export interface PreviewResponse {
   summary: PreviewSummary;
   assetSummary?: UniqueAssetSummary[];
   institutionSummary?: UniqueInstitutionSummary[];
+  /** APP-23B: document source (issuer), e.g. B3_INVESTOR_EXPORT. */
+  sourceId?: string;
+  sourceIssuerInstitutionCode?: string | null;
+  /** APP-23B: custody identity found in the document, per group. */
+  custodySummary?: ImportCustodySummary[];
+  custodyWarnings?: string[];
 }
 
 export interface PreviewPayload {

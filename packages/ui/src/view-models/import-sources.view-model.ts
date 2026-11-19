@@ -44,8 +44,9 @@ export const IMPORT_HUB_CARDS: readonly ImportHubCard[] = Object.freeze([
     status: 'IN_PREPARATION',
     statusLabel: 'Em preparação',
     notes: [
-      'Ações e FIIs listados na B3 continuam chegando pelo arquivo da B3.',
-      'CDB, LCI/LCA, Tesouro Direto, fundos e Caixinhas ainda não têm parser validado.',
+      'Investimentos negociados na B3 podem aparecer nos arquivos da Área do Investidor.',
+      'Bolsa: importe o arquivo da B3 · CDB, fundos e Caixinhas: documento específico, em preparação.',
+      'Ações e FIIs listados na B3 não precisam de nota Nubank para entrar no Atlas.',
     ],
     sourceIds: [
       'NUBANK_TRADE_NOTE',
@@ -81,4 +82,26 @@ export function importHubStatusVariant(
   if (status === 'AVAILABLE') return 'positive';
   if (status === 'IN_PREPARATION') return 'warning';
   return 'neutral';
+}
+
+/**
+ * APP-23B — display names for canonical institution codes. Presentation only;
+ * the identity itself belongs to `@atlas/import-engine` and a test pins this
+ * map to that catalogue.
+ */
+export const CANONICAL_INSTITUTION_LABELS = Object.freeze({
+  NUBANK: 'Nubank',
+  AVENUE: 'Avenue',
+  B3: 'B3',
+} as const);
+
+export function institutionDisplayName(
+  code: string | null | undefined,
+  fallbackLabel?: string | null,
+): string {
+  if (code && code in CANONICAL_INSTITUTION_LABELS) {
+    return CANONICAL_INSTITUTION_LABELS[code as keyof typeof CANONICAL_INSTITUTION_LABELS];
+  }
+  if (fallbackLabel && fallbackLabel.trim()) return fallbackLabel.trim();
+  return 'Instituição não identificada';
 }

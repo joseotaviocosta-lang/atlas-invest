@@ -6,6 +6,7 @@ import {
   formatCurrency,
   formatQuantity,
   formatCivilDateDisplay,
+  institutionDisplayName,
 } from '@atlas/ui';
 import { Card, Badge, StatCard } from '../../../components/ui';
 import { getEffectiveRowState } from '../helpers';
@@ -103,6 +104,62 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
           changeType={preview.summary.invalid + preview.summary.unsupported > 0 ? 'negative' : 'neutral'}
         />
       </div>
+
+      {/* APP-23B — source and custody are distinct facts */}
+      <Card style={{ padding: `${spacing.md}px ${spacing.lg}px` }}>
+        <div
+          data-testid="import-preview-identity"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: `${spacing.lg}px`,
+            alignItems: 'center',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Origem</div>
+            <div style={{ fontSize: '0.875rem', fontWeight: 600, color: colors.textPrimary }}>
+              {preview.sourceId === 'B3_INVESTOR_EXPORT'
+                ? 'B3 — Área do Investidor'
+                : preview.sourceId === 'GENERIC_CSV'
+                  ? 'CSV canônico do Atlas'
+                  : (preview.detectedName ?? 'Arquivo')}
+            </div>
+          </div>
+          <div style={{ width: '1px', alignSelf: 'stretch', backgroundColor: colors.border }} />
+          <div>
+            <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Instituição</div>
+            {(preview.custodySummary ?? []).length === 0 ? (
+              <div
+                data-testid="import-preview-custody-unknown"
+                style={{ fontSize: '0.875rem', fontWeight: 600, color: colors.warning }}
+              >
+                Instituição não identificada
+              </div>
+            ) : (
+              (preview.custodySummary ?? []).map((custody) => (
+                <div
+                  key={`${custody.institutionCode ?? 'none'}-${custody.label ?? ''}-${custody.status}`}
+                  data-testid={`import-preview-custody-${custody.status.toLowerCase()}`}
+                  style={{ fontSize: '0.875rem', fontWeight: 600, color: colors.textPrimary }}
+                >
+                  {institutionDisplayName(custody.institutionCode, custody.label)}
+                  <span style={{ fontWeight: 400, color: colors.textSecondary }}>
+                    {' '}
+                    · {custody.rowCount} {custody.rowCount === 1 ? 'linha' : 'linhas'}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+          <div style={{ flex: 1 }} />
+          {(preview.custodyWarnings ?? []).includes('UNKNOWN_INSTITUTION') && (
+            <Badge variant="warning" data-testid="import-preview-custody-warning">
+              Resolva a instituição antes de confirmar
+            </Badge>
+          )}
+        </div>
+      </Card>
 
       {/* Candidates Table */}
       <Card style={{ padding: 0, overflow: 'hidden' }}>
