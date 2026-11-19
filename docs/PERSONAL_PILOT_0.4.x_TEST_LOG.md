@@ -25,6 +25,7 @@
 | PILOT-006 | FISCAL / COST BASIS / UX / PRODUCT_BUG | Base de Custo mostra "Cobertura Completa (Regularizado)" 100% enquanto Apuração lista ITSA4/JHSF3/SAPR4 como custo histórico não comprovado | Custódia atual e histórico fiscal separados; chips com faltam-X; deep-link por venda; sem "regularizado" global com pendência | Tela media cobertura da posição atual (ITSA4 1000.54/1000.54 = 100%) mas o gate fiscal exige cobertura pré-venda (1200.54: faltam 200; JHSF3 faltam 200; SAPR4 faltam 800) — contradição aparente | P2 | READY_FOR_USER_HOMOLOGATION |
 
 | PILOT-007 | FISCAL / COST BASIS EVIDENCE / PRODUCT_BUG | Clicar em Validar numa evidência REVIEW_REQUIRED não produz efeito perceptível (status permanece Aguardando validação) | Validar avança REVIEW_REQUIRED para VERIFIED; UI atualiza; blocker recalcula; erro sempre visível | JHSF3: evidência de 200 criada (Aguardando validação); clique em Validar sem mudança perceptível | P2 | READY_FOR_USER_HOMOLOGATION |
+| PILOT-008 | FISCAL / MONTHLY ASSESSMENT / PRODUCT_BUG | Base de Custo mostra as 3 vendas regularizadas mas a Apuração Mensal segue bloqueada | Sem cost blockers após validação: a cobrança de custo some; qualquer bloqueio restante é de regra fiscal e explicitado | As 3 evidências foram validadas (v2 VERIFIED), costBasisBlockers = 0, mas a Apuração ainda dizia Bloqueado atribuindo o motivo a 'custo de aquisição incompleto' | P2 | READY_FOR_USER_HOMOLOGATION |
 
 ## APP-22E-R1 — rebuild, reinstall e homologação humana (2026-11-18)
 
@@ -103,3 +104,17 @@
 - Testes novos: `tests/api/app-22f-r2-disposal-scoped-verification.test.ts` (11 casos: mirror PILOT-007, over-coverage genuína bloqueada, fully-sold com custódia null, parcial 100/200, rebuy, frações exatas, reject não reduz, invalid transition, 404, tenant isolation, legacy custody-only).
 - Regressão fiscal/API/app/typecheck executada; artefato stable intacto.
 - PILOT-007 `READY_FOR_USER_HOMOLOGATION`. Homologação humana pendente: Fiscal → Base de Custo → selecionar JHSF3 → Validar a evidência de 200 → confirmar VERIFIED + blocker da Apuração recalculado.
+
+
+## APP-22F-R3 - reconcile pós-validação: blockers reais (PILOT-008, 2026-11-19)
+
+- Diagnóstico read-only no DB real (sem mutar evidências): as 3 vendas do pilot têm cobertura integral — `costBasisBlockers` = 0 e `missingQuantity` = 0 para ITSA4 (1200.54), JHSF3 (600) e SAPR4 (3300). A cadeia v1 REVIEW_REQUIRED -> v2 VERIFIED é aplicada corretamente (`listCurrentByScope` ignora superseded); nenhuma evidência duplicada ou stale.
+- Causa raiz: divergência de LEITURA, não de cálculo. O gate canônico (4A/4B, `PRODUCTION_TAX_RULE_REGISTRY`) só possui regra VERIFIED para FII; a categoria BRAZILIAN_EQUITY resolve em `MISSING_RULE_SET` e bloqueia por fail-closed — comportamento documentado (AGENTS §53), não regressão. O engine de ações (4G) já está COMPLETE com resultado realizado apurado.
+- Bug confirmado (PILOT-008): a UI atribuía QUALQUER bloqueio a "custo de aquisição documentalmente incompleto" e oferecia CTA para a Base de Custo, que estava 100% regularizada — loop sem saída para o investidor (§27 do spec).
+- Correção (UI/read-model only, sem tocar regra fiscal, ledger, FIFO, IRRF, isenção ou schema): o motivo do bloqueio passa a ser derivado dos dados reais. `DarfGuidanceCard` separa `isCostBlocked` (blockers de custo do servidor) de bloqueio por regra, exibindo `darf-blocked-rule-reason` + categorias sem regra verificada e sem CTA enganoso. `MonthlyAssessmentSection` adiciona `monthly-blocked-rule-reason` e corrige a mensagem do estado vazio.
+- Testes: `tests/api/app-22f-r3-post-validation-reconciliation.test.ts` (6: 3 vendas completas, revisions efetivas, unblock do caminho de ações, blocker restante é MISSING_RULE_SET e nunca custo, paridade de resultado realizado, consistência de releitura/restart) + `tests/app/app-22f-r3-block-reason-ui.test.tsx` (4: regra != custo, custo mantém CTA, seção mensal explica regra, zero blockers = sem UI de bloqueio). Fixtures de `app-15j`, `app-22f-cost-basis-revalidation` e `fiscal-workflows` atualizadas para carregar `costBasisBlockers` (um bloqueio de custo exige blockers do servidor).
+- Regressão: app 427/427, tax-engine, typecheck limpos. API mantém exatamente o conjunto pré-existente documentado (14 arquivos / 42 testes, incluindo `app-16s` confirmado pré-existente fora desta mudança).
+- Artefato: `release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe` (44.122.354 bytes, SHA256 `D0437835...65CFA`, source `849f224`, buildId `0.4.0+849f22415fab`). Stable oficial intacto (`5F65...C9898`).
+- Backup pré-reinstall: `C:\AtlasPilotBackup\post-pilot-51\atlas_local_pre_22fr3.sql` (1.029.002 bytes, SHA `0E13DCEF...A6061`).
+- Reinstalação in-place silenciosa; first boot PASS: `/ready` 200, 51/51 `up_to_date`, `Tax cost evidence enrichment: ENABLED`.
+- PILOT-008 `READY_FOR_USER_HOMOLOGATION`. Homologação humana: Fiscal -> Apuração Mensal & DARF -> 10/2026 confirmar 0 pendências de custo, blocker restante (se houver) explicitado como regra fiscal, cálculo/ganho visível e prejuízo coerente.
