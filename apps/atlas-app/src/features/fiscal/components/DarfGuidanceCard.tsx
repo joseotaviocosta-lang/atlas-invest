@@ -107,7 +107,7 @@ export const DarfGuidanceCard: React.FC<DarfGuidanceCardProps> = ({
                   ? 'DARF Acumulado (< R$ 10,00)'
                   : isPayable
                     ? `DARF ${darfCode} Gerado`
-                    : 'Sem DARF a Recolher'}
+                    : 'Sem imposto a recolher'}
             </h3>
             <Badge variant="info">{`Código ${darfCode}`}</Badge>
           </div>
@@ -275,27 +275,29 @@ export const DarfGuidanceCard: React.FC<DarfGuidanceCardProps> = ({
             color: colors.textSecondary,
           }}
         >
-          Não foram apurados lucros tributáveis no mês ou os ganhos foram integralmente compensados
-          por prejuízos anteriores acumulados.
+          Não foram apurados lucros tributáveis no mês, os ganhos foram isentos pela regra mensal
+          ou foram integralmente compensados por prejuízos anteriores acumulados.
         </div>
       )}
 
-      {/* Sicalc Guidance */}
-      <div
-        style={{
-          marginTop: `${spacing.md}px`,
-          padding: `${spacing.sm}px ${spacing.md}px`,
-          backgroundColor: 'rgba(59, 130, 246, 0.05)',
-          borderRadius: `${borderRadius.sm}px`,
-          fontSize: '0.75rem',
-          color: colors.textSecondary,
-          lineHeight: 1.5,
-        }}
-      >
-        💡 <strong>Orientações de Pagamento (Sicalc / Receita Federal):</strong> O recolhimento de
-        impostos sobre renda variável deve ser efetuado até o último dia útil do mês subsequente via{' '}
-        <strong>Sicalc Web</strong> com o código de receita <strong>6015</strong>.
-      </div>
+      {/* Sicalc guidance is shown only when a payment is actually due. */}
+      {(isPayable || isAccumulated) && (
+        <div
+          style={{
+            marginTop: `${spacing.md}px`,
+            padding: `${spacing.sm}px ${spacing.md}px`,
+            backgroundColor: 'rgba(59, 130, 246, 0.05)',
+            borderRadius: `${borderRadius.sm}px`,
+            fontSize: '0.75rem',
+            color: colors.textSecondary,
+            lineHeight: 1.5,
+          }}
+        >
+          <strong>Orientações de Pagamento (Sicalc / Receita Federal):</strong> O recolhimento de
+          impostos sobre renda variável deve ser efetuado até o último dia útil do mês subsequente via{' '}
+          <strong>Sicalc Web</strong> com o código de receita <strong>6015</strong>.
+        </div>
+      )}
     </Card>
   );
 };

@@ -109,6 +109,8 @@ export interface LiabilityCategoryVM {
   statusLabel: string;
   /** APP-22G-R2: equity regime (COMMON/DAY_TRADE) when applicable. */
   regime?: 'COMMON' | 'DAY_TRADE';
+  /** APP-22G-R3: monthly exemption applied to this category (common equity). */
+  exemptionApplied?: boolean;
   statusColor: string;
   ruleVersion: string | null;
   grossSalesFormatted: string;
@@ -222,6 +224,10 @@ function sumFiscalMoneyAmounts(items: Array<{ amount: FiscalMoney }>): string {
   return formatCurrency(sumStr, currency);
 }
 
+/** Exact decimal zero test (no float) used to separate "0,00" from "not determined". */
+function isZeroAmount(amount: string): boolean {
+  return /^-?0(?:\.0+)?$/.test(amount.trim());
+}
 export function mapToMonthlyTaxLiabilityViewModel(
   data: RawMonthlyTaxLiability | null,
 ): MonthlyTaxLiabilityViewModel | null {
@@ -239,12 +245,15 @@ export function mapToMonthlyTaxLiabilityViewModel(
           : fiscalCategoryLabel(c.category),
     currency: c.currency,
     ...(c.regime ? { regime: c.regime } : {}),
+    ...(typeof (c as unknown as { exemptionApplied?: boolean }).exemptionApplied === 'boolean'
+      ? { exemptionApplied: (c as unknown as { exemptionApplied?: boolean }).exemptionApplied }
+      : {}),
+    realizedResultFormatted: money(c.realizedResult),
     status: c.status,
     statusLabel: STATUS[c.status]?.label ?? c.status,
     statusColor: STATUS[c.status]?.color ?? colors.textMuted,
     ruleVersion: c.ruleVersion,
     grossSalesFormatted: money(c.grossSales),
-    realizedResultFormatted: money(c.realizedResult),
     taxableBaseBeforeLossesFormatted: money(c.taxableBaseBeforeLosses),
     openingLossFormatted: money(c.openingLossBalance),
     lossAppliedFormatted: money(c.lossApplied),
@@ -279,7 +288,7 @@ export function mapToMonthlyTaxLiabilityViewModel(
 
   const disclaimer =
     'Apuração fiscal (Fase 4B). Valores calculados exclusivamente pelo Tax Engine a partir do ' +
-    'livro-razão canônico e de regras vigentes verificadas. Não gera DARF, pagamento ou declaração.';
+    'livro-razão canÃ´nico e de regras vigentes verificadas. Não gera DARF, pagamento ou declaração.';
 
   const trace = (data.traceSummary ?? []).map((t) => ({
     stage: t.stage,
@@ -307,7 +316,9 @@ export function mapToMonthlyTaxLiabilityViewModel(
     isPartial: data.status === 'PARTIAL',
     isBlocked: data.status === 'BLOCKED',
     isNoActivity: data.status === 'NO_ACTIVITY',
-    hasTaxDue: data.taxDue !== null,
+    // APP-22G-R3: a zero amount is NOT a payable DARF. Distinguish 0 from null.
+    hasTaxDue:
+      data.taxDue !== null && data.taxDue !== undefined && !isZeroAmount(data.taxDue.amount),
     taxDueFormatted: data.taxDue ? money(data.taxDue) : '—',
     productionRuleVerified: data.capabilities.productionRuleVerified,
     categories,

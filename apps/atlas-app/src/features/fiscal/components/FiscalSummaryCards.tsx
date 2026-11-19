@@ -77,7 +77,16 @@ export const FiscalSummaryCards: React.FC<FiscalSummaryCardsProps> = ({
     taxableBaseBeforeLossesFormatted?: string;
     netGainFormatted?: string;
   };
-  const netGainFormatted = cat?.taxableBaseBeforeLossesFormatted ?? cat?.netGainFormatted ?? '—';
+  // APP-22G-R3: the hero must show the REALIZED gain (canonical 4G result),
+  // never the taxable base (which is legitimately 0 in an exempt month).
+  const equityCommonRow = (effectiveLiability?.categories ?? []).find(
+    (c) => (c as unknown as { regime?: string }).regime === 'COMMON',
+  ) as unknown as { realizedResultFormatted?: string } | undefined;
+  const netGainFormatted =
+    equityCommonRow?.realizedResultFormatted ??
+    cat?.taxableBaseBeforeLossesFormatted ??
+    cat?.netGainFormatted ??
+    '—';
 
   // Accumulated loss across all categories (PARTE D: must reflect total carryforward e.g. R$ 145,17)
   const lossFormatted =

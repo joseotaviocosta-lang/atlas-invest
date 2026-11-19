@@ -190,6 +190,7 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
                   taxRateLabel?: string;
                   rateFormatted?: string;
                   grossGain?: string;
+                  realizedResultFormatted?: string;
                   taxableBaseBeforeLossesFormatted?: string;
                   compensatedLoss?: string;
                   lossAppliedFormatted?: string;
@@ -204,7 +205,10 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
                 const rate = cat.taxRateLabel || cat.rateFormatted || '15%';
                 const gain = catBlocked
                   ? '— (Bloqueado)'
-                  : cat.grossGain || cat.taxableBaseBeforeLossesFormatted || 'R$ 0,00';
+                  : cat.realizedResultFormatted ||
+                    cat.grossGain ||
+                    cat.taxableBaseBeforeLossesFormatted ||
+                    'R$ 0,00';
                 const lossComp = catBlocked
                   ? '—'
                   : cat.compensatedLoss || cat.lossAppliedFormatted || 'R$ 0,00';
@@ -223,6 +227,20 @@ export const MonthlyAssessmentSection: React.FC<MonthlyAssessmentSectionProps> =
                       }}
                     >
                       {catLabel}
+                      {!catBlocked &&
+                        (cat as unknown as { exemptionApplied?: boolean }).exemptionApplied && (
+                          <span
+                            data-testid="equity-exempt-badge"
+                            style={{
+                              marginLeft: '6px',
+                              fontSize: '0.6875rem',
+                              fontWeight: 600,
+                              color: colors.positive,
+                            }}
+                          >
+                            Isenta
+                          </span>
+                        )}
                       {catBlocked && (
                         <span
                           style={{
