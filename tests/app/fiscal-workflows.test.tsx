@@ -256,7 +256,7 @@ describe('Atlas Desktop Fiscal Workflows (APP-8)', () => {
       expect(html).toContain('R$ 1.450,00');
       expect(html).toContain('Imposto Devido / DARF');
       expect(html).toContain('R$ 10.000,00');
-      expect(html).toContain('Ganhos Líquidos do Mês');
+      expect(html).toContain('Ganhos Realizados no Mês');
       expect(html).toContain('R$ 500,00'); // Prejuízos acumulados a compensar
       expect(html).toContain('Custódia 100%');
     });

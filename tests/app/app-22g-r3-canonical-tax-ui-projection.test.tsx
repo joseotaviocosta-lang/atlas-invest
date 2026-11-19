@@ -26,6 +26,7 @@ function rawLiability(overrides: Record<string, unknown> = {}) {
         regime: 'COMMON',
         currency: 'BRL',
         status: 'COMPLETE',
+        ruleId: 'BR-EQUITY-NORMAL',
         ruleVersion: '1.0.0',
         ruleSetStatus: 'VERIFIED',
         grossSales: money('12304'),
@@ -125,10 +126,24 @@ describe('APP-22G-R3: canonical 4G result projected into the monthly UI', () => 
         incompleteCostCount={0}
       />,
     );
-    expect(html).toContain('Ganhos L');
+    expect(html).toContain('Ganhos Realizados no M');
     expect(html).toContain('6.416,00');
-    expect(html).toContain('Sem imposto a recolher');
+    expect(html).toContain('Ganho isento no m');
+    // PARTIAL month: the total is honest about the incomplete category.
+    expect(html).toContain('Sem imposto nas categorias completas (mês parcial)');
     expect(html).not.toContain('DARF a recolher');
+  });
+
+  it('a COMPLETE month with zero tax states "Sem imposto a recolher"', () => {
+    const html = renderToString(
+      <FiscalSummaryCards
+        monthlyLiability={mapToMonthlyTaxLiabilityViewModel(rawLiability({ status: 'COMPLETE' }))}
+        totalPositionsCount={36}
+        incompleteCostCount={0}
+      />,
+    );
+    expect(html).toContain('Sem imposto a recolher');
+    expect(html).not.toContain('mês parcial');
   });
 
   it('regime row shows realized gain and the exempt badge', () => {
@@ -141,6 +156,11 @@ describe('APP-22G-R3: canonical 4G result projected into the monthly UI', () => 
     expect(html).toContain('6.416,00');
     expect(html).toContain('Isenta');
     expect(html).toContain('equity-exempt-badge');
+    // Gross sales and taxable base remain separate, auditable facts.
+    expect(html).toContain('Aliena');
+    expect(html).toContain('12.304,00');
+    expect(html).toContain('Base tribut');
+    expect(html).toContain('BR-EQUITY-NORMAL');
     // The exempt month must not be labelled blocked for equity.
     expect(html).not.toContain('MISSING_RULE_SET');
   });
