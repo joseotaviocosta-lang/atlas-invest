@@ -140,6 +140,17 @@ anonimizada, preview e validação humana — sem escrita no ledger.
 
 Compra e venda estrangeiras passaram a ser persistidas no ledger canônico pelo Modelo do Atlas (moeda nativa, frações exatas, ativo por exchange+ticker+currency). A jurisdição é derivada de exchange+moeda e a operação nunca entra nos motores brasileiros. Proventos com retenção e eventos de caixa seguem prévia-apenas. O parser Avenue real continua DISCOVERY_REQUIRED.
 
+## 14c. Mapeamento de seções do extrato (preparação)
+
+| Seção futura | Destino |
+| --- | --- |
+| Posições | ativo/quantidade (exchange+ticker+currency) |
+| Ordens/negociações | BUY/SELL |
+| Rendimentos | DIVIDEND com bruto/retenção/líquido |
+| Caixa | DEPOSIT/WITHDRAWAL/FEE (saldo derivado) |
+| Remessas/câmbio | FX — prévia-apenas até existir modelo de dois lados |
+| Ajustes corporativos | não suportados |
+
 ## 15. Fora de escopo
 
 Motor de imposto estrangeiro, IRPF internacional, lógica cambial fiscal,

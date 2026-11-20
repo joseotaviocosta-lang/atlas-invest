@@ -257,3 +257,13 @@
 - Testes: `tests/import-engine/app-23f-foreign-income.test.ts` (13), `tests/api/app-23f-foreign-income.test.ts` (6: persistência USD gross/withholding/net, read-back, idempotência, null vs zero, mismatch sem escrita, sem efeito em posição/custo/fiscal) e `tests/app/app-23f-foreign-income-preview.test.tsx` (3). Regressão: import-engine 374/374, app 462/462, API 49/49, fiscal-api 11/11, portfolio-engine 302/302; typecheck limpo.
 - Sem push. Fiscal 10/2026 e ledger real (160) revalidados no build instalado; nenhuma migração (51).
 
+## APP-23G - caixa estrangeiro e fundação de FX (2026-11-20)
+
+- Objetivo: representar caixa USD e movimentações (depósito, retirada, tarifa) sem ativo fictício, com saldo derivado por conta+moeda; FX permanece sem modelo de dois lados.
+- Auditoria do modelo de caixa: `DEPOSIT`/`WITHDRAWAL` (`createCashMovement`) e `FEE` (`createExpense`) já existem no domínio, mas não havia saldo projetado. Adicionado saldo **derivado** em `GET /portfolios/:id/state` (`cashBalances` por conta+moeda e `cashTotalsByCurrency`), somando eventos de caixa (inflows − outflows) com `Money` decimal; dividendos não entram (evita dupla contagem). Sem snapshot/reconciliação (`CASH_SNAPSHOT_DISCOVERY_REQUIRED`).
+- Import: `DEPOSIT`/`WITHDRAWAL`/`FEE` deixaram de ser prévia-apenas; são confirmáveis com conta, data, moeda e valor, sem ativo. Idempotência por impressão digital de caixa (portfólio+conta+tipo+data+valor+moeda) e detecção cross-source. Nenhuma posição, custo, rendimento ou categoria fiscal é criada; BRL e USD nunca se somam.
+- FX: **bloqueado por schema** (`FX_SCHEMA_GAP`): o ledger tem uma única moeda por transação e nenhum campo para o segundo lado. `FX` continua `UNSUPPORTED` na prévia; proposta mínima (`fx_events` com from/to currency+amount, rate, fee, provenance) documentada em `docs/imports/FOREIGN_CASH_FX_FOUNDATION.md`, sem migração.
+- UI: linha de caixa mostra `Movimentação de caixa · sem apuração tributária nesta etapa`; card do Modelo explica depósitos/retiradas/tarifas e que câmbio permanece em prévia.
+- Testes: `tests/import-engine/app-23g-foreign-cash.test.ts` (11), `tests/api/app-23g-foreign-cash.test.ts` (7: depósito USD, retirada/tarifa reduzindo saldo, idempotência, BRL≠USD, mês fiscal intacto, caixa≠rendimento/ativo, FX sem escrita) e `tests/app/app-23g-cash-preview.test.tsx` (2). Regressão: import-engine 385/385, app 464/464, API 56/56; typecheck limpo.
+- Sem push. Fiscal 10/2026 e ledger real (160) revalidados no build instalado; 51 migrations.
+
