@@ -3,9 +3,9 @@
   "artifactKind": "PERSONAL_PILOT",
   "version": "0.4.0",
   "status": "PERSONAL_PILOT_BUILD",
-  "releaseDate": "2026-11-19",
+  "releaseDate": "2026-11-20",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "c9a957acb51c92e4904372b7cce4681d47ba2e51",
+  "sourceCommit": "2a225684adce5a4efa739742fd07df707eae1d81",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 51,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44152081,
-      "sha256": "8A1022AF0A541543A1E3750485FC06A86E41825324CEED28086A8103354A97C7",
-      "buildId": "0.4.0+c9a957acb51c",
-      "notes": "APP-22G-R2/R3 equity canonicalization and monthly UI, APP-22H inactive FII semantics, APP-23A multi-institution foundation, APP-23B B3/Nubank custody identity, APP-23C Avenue foreign foundation, APP-23D universal investment template: versioned CSV/XLSX transport with strict civil dates and decimals, canonical row contract, preview-only foreign/cash/withholding rows, Brazilian BUY/SELL/dividend confirm through the canonical ledger, authenticated template download in the import hub"
+      "sizeBytes": 44151292,
+      "sha256": "A7792022E87B2DCF6B0EE9F953C0CFDF50A4C55211A575CE459A3EFEC1577B88",
+      "buildId": "0.4.0+2a225684adce",
+      "notes": "APP-22G-R2/R3 equity canonicalization and monthly UI, APP-22H inactive FII semantics, APP-23A multi-institution foundation, APP-23B B3/Nubank custody identity, APP-23C Avenue foreign foundation, APP-23D universal investment template, APP-23E foreign persistence with a canonical jurisdiction boundary: BVMF/B3 assets reach the Brazilian engines, foreign (NASDAQ/USD) trades persist in the ledger with native currency and fractional quantities but never enter 4G/FII/6015; foreign withholding stays preview-only"
     }
   ],
   "stableArtifact": {
