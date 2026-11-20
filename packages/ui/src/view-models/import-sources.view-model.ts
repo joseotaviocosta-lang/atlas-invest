@@ -63,8 +63,9 @@ export const IMPORT_HUB_CARDS: readonly ImportHubCard[] = Object.freeze([
     status: 'IN_PREPARATION',
     statusLabel: 'Em preparação',
     notes: [
+      'Extratos de investimentos em USD, dividendos e operações internacionais serão suportados por arquivo.',
       'Conta em dólar, com ações fracionadas e rendimentos no exterior.',
-      'Ativos no exterior ficam fora do escopo fiscal atual: nenhum cálculo de imposto é feito.',
+      'Cálculo tributário internacional ainda não disponível; ativos no exterior ficam fora do escopo fiscal atual.',
     ],
     sourceIds: [
       'AVENUE_INVESTMENT_STATEMENT',
@@ -105,3 +106,13 @@ export function institutionDisplayName(
   if (fallbackLabel && fallbackLabel.trim()) return fallbackLabel.trim();
   return 'Instituição não identificada';
 }
+
+/**
+ * APP-23C — copy for the future foreign preview. The badge and the note are
+ * presentation-only and never claim a tax result.
+ */
+export const FOREIGN_PREVIEW_COPY = Object.freeze({
+  badge: 'Exterior',
+  taxNote: 'Cálculo tributário internacional ainda não disponível.',
+  currencyNote: 'Valores na moeda original da conta (USD).',
+});
