@@ -42,7 +42,14 @@ export interface TradeTransaction extends BaseTransactionData {
 export interface IncomeTransaction extends BaseTransactionData {
   type: 'DIVIDEND' | 'JCP' | 'FII_INCOME';
   assetId: AssetId;
+  /** Gross credited amount (net + withholding). */
   amount: Money;
+  /**
+   * APP-23F — tax withheld at source on this income event, in the event
+   * currency. For foreign assets this is FOREIGN_WITHHOLDING (never IRRF).
+   * Optional: absent means "not provided" and is distinct from a known zero.
+   */
+  taxes?: Money;
 }
 
 export interface SplitTransaction extends BaseTransactionData {
@@ -342,6 +349,7 @@ export class TransactionFactory {
     assetId: string;
     type: 'DIVIDEND' | 'JCP' | 'FII_INCOME';
     amount: string | Money;
+    taxes?: string | Money;
     currency: string;
     tradeDate: string | LocalDate;
     settlementDate?: string | LocalDate;
@@ -362,11 +370,21 @@ export class TransactionFactory {
       );
     }
 
+    const taxes = props.taxes
+      ? props.taxes instanceof Money
+        ? props.taxes
+        : Money.from(props.taxes, common.currency)
+      : undefined;
+    if (taxes && taxes.isNegative()) {
+      throw new InvalidTransactionError('Income withholding must have a positive magnitude');
+    }
+
     const tx: IncomeTransaction = {
       ...common,
       type: props.type,
       assetId,
       amount,
+      ...(taxes ? { taxes } : {}),
     };
     return Object.freeze(tx);
   }

@@ -189,6 +189,7 @@ export class CreateTransactionUseCase {
           type: command.type,
           assetId: command.assetId,
           amount: command.amount,
+          ...(command.taxes ? { taxes: command.taxes } : {}),
         });
       }
 

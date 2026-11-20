@@ -143,6 +143,8 @@ export interface NormalizedCandidate {
   quantity: string;
   unitPrice: string;
   fees: string;
+  /** APP-23F — tax withheld at source (foreign income), never IRRF. */
+  taxes?: string;
   /**
    * Phase 5M — income value carriage (exact decimal string, never float).
    * Populated by source adapters (e.g. B3 `amount`) for income-family rows.

@@ -60,6 +60,8 @@ export class TransactionMapper {
           ...base,
           assetId: tx.assetId,
           amount: DecimalConverter.toPersistence(tx.amount.amount),
+          // APP-23F — gross is the amount; withholding (foreign) is taxes.
+          taxes: DecimalConverter.toPersistence(tx.taxes?.amount),
         };
       }
       case 'SPLIT':
@@ -210,8 +212,10 @@ export class TransactionMapper {
           throw new PersistenceMappingError(`${raw.type} transaction requires assetId and amount`);
         }
         const amount = DecimalConverter.toCanonicalString(raw.amount)!;
+        const incomeTaxes = DecimalConverter.toCanonicalString(raw.taxes) ?? undefined;
         return TransactionFactory.createIncome({
           ...common,
+          taxes: incomeTaxes,
           type: raw.type as 'DIVIDEND' | 'JCP' | 'FII_INCOME',
           assetId: raw.assetId,
           amount,
