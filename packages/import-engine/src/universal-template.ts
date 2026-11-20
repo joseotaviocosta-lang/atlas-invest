@@ -1,0 +1,703 @@
+/**
+ * APP-23D — Atlas universal investment template (pure).
+ *
+ * One canonical transport for every origin (manual fill, future Nubank/Avenue
+ * adapters). It is NOT a second engine: it emits `CanonicalInvestmentImportRow`
+ * and the existing pipeline (classify → preview → confirm) does the rest.
+ *
+ * Safety rules encoded here:
+ * - the layout version is a column, not a guess from headers alone;
+ * - dates are civil `YYYY-MM-DD` only (no locale guessing);
+ * - decimals are plain strings with `.` (no locale comma, no NaN/Infinity);
+ * - a foreign row is never confirmable while foreign persistence is unsafe
+ *   (it previews, but `confirmCapable === false`);
+ * - withholding is never silently dropped: a row carrying it is preview-only.
+ */
+
+import { LocalDate } from '@atlas/domain';
+import type { ImportPreviewWarning } from './institution-sources';
+import { isForeignInstitution, resolveCanonicalInstitution } from './institution-sources';
+
+export const ATLAS_TEMPLATE_ID = 'ATLAS-INVESTMENTS';
+export const ATLAS_TEMPLATE_VERSION = '1';
+export const ATLAS_TEMPLATE_PARSER_VERSION = 'atlas-universal-template@1';
+export const ATLAS_TEMPLATE_XLSX_FILE = 'Atlas_Importacao_Investimentos.xlsx';
+export const ATLAS_TEMPLATE_CSV_FILE = 'Atlas_Importacao_Investimentos.csv';
+export const ATLAS_TEMPLATE_SHEET = 'Operacoes';
+
+/** Core columns required in every template file. */
+export const UNIVERSAL_TEMPLATE_CORE_COLUMNS = [
+  'template_version',
+  'institution',
+  'account',
+  'date',
+  'event_type',
+  'asset',
+  'exchange',
+  'currency',
+  'quantity',
+  'unit_price',
+  'gross_amount',
+  'fees',
+] as const;
+
+/** Optional columns understood by the parser. */
+export const UNIVERSAL_TEMPLATE_OPTIONAL_COLUMNS = [
+  'settlement_date',
+  'withholding',
+  'withholding_kind',
+  'net_amount',
+  'external_id',
+  'description',
+  'source_reference',
+  'notes',
+] as const;
+
+export const UNIVERSAL_TEMPLATE_COLUMNS = [
+  ...UNIVERSAL_TEMPLATE_CORE_COLUMNS,
+  ...UNIVERSAL_TEMPLATE_OPTIONAL_COLUMNS,
+] as const;
+
+export type UniversalTemplateColumn = (typeof UNIVERSAL_TEMPLATE_COLUMNS)[number];
+
+/** Event labels accepted by the template. */
+export const TEMPLATE_EVENT_TYPES = [
+  'BUY',
+  'SELL',
+  'DIVIDEND',
+  'DEPOSIT',
+  'WITHDRAWAL',
+  'FEE',
+] as const;
+export type TemplateEventType = (typeof TEMPLATE_EVENT_TYPES)[number];
+
+/** Recognized labels that are explicitly not representable yet. */
+export const TEMPLATE_UNSUPPORTED_EVENT_LABELS = ['FX', 'CORPORATE_ACTION'] as const;
+
+export const TEMPLATE_CURRENCIES = ['BRL', 'USD'] as const;
+export const TEMPLATE_WITHHOLDING_KINDS = ['FOREIGN_WITHHOLDING'] as const;
+
+export type TemplateRowStatus = 'READY' | 'NEEDS_REVIEW' | 'UNSUPPORTED' | 'INVALID';
+
+export interface TemplateIssue {
+  readonly code: string;
+  readonly field?: string;
+  readonly message: string;
+}
+
+/**
+ * Canonical import row — the single normalizer contract every adapter converges
+ * to (B3, future Nubank/Avenue, universal template).
+ */
+export interface CanonicalInvestmentImportRow {
+  readonly rowNumber: number;
+  readonly templateVersion: string;
+  readonly institutionRaw: string;
+  readonly institutionCode: string | null;
+  readonly accountLabel: string | null;
+  readonly date: string;
+  readonly settlementDate: string | null;
+  readonly eventType: string;
+  readonly asset: string | null;
+  readonly exchange: string | null;
+  readonly currency: string;
+  readonly quantity: string | null;
+  readonly unitPrice: string | null;
+  readonly grossAmount: string | null;
+  readonly fees: string | null;
+  readonly withholding: string | null;
+  readonly withholdingKind: string | null;
+  readonly netAmount: string | null;
+  readonly externalId: string | null;
+  readonly description: string | null;
+  readonly sourceReference: string | null;
+  readonly notes: string | null;
+  readonly status: TemplateRowStatus;
+  /** False when the row may preview but must never be written to the ledger. */
+  readonly confirmCapable: boolean;
+  readonly issues: readonly TemplateIssue[];
+  readonly warnings: readonly ImportPreviewWarning[];
+}
+
+export interface ParsedUniversalTemplate {
+  readonly version: string | null;
+  readonly rows: readonly CanonicalInvestmentImportRow[];
+  readonly duplicateHeaders: readonly string[];
+  readonly ignoredColumns: readonly string[];
+  readonly headerIssues: readonly TemplateIssue[];
+  readonly empty: boolean;
+}
+
+const DECIMAL_PATTERN = /^-?(?:0|[1-9]\d*)(?:\.\d{1,18})?$/;
+const CIVIL_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function normalizeHeader(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\s-]+/g, '_');
+}
+
+/** Exact decimal string validation. Rejects NaN, Infinity, locale commas, `1e3`. */
+export function isStrictDecimal(value: string): boolean {
+  return DECIMAL_PATTERN.test(value.trim());
+}
+
+export function isValidCivilDate(value: string): boolean {
+  const trimmed = value.trim();
+  if (!CIVIL_DATE_PATTERN.test(trimmed)) return false;
+  try {
+    LocalDate.from(trimmed);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isNonZeroDecimal(value: string | null): boolean {
+  if (value === null) return false;
+  return !/^-?0(?:\.0+)?$/.test(value.trim());
+}
+
+function cell(row: readonly string[], index: number | undefined): string {
+  if (index === undefined) return '';
+  return (row[index] ?? '').trim();
+}
+
+type EventFamily = 'TRADE' | 'INCOME' | 'CASH' | 'UNSUPPORTED';
+
+function eventFamily(eventType: string): EventFamily {
+  if (eventType === 'BUY' || eventType === 'SELL') return 'TRADE';
+  if (eventType === 'DIVIDEND') return 'INCOME';
+  if (eventType === 'DEPOSIT' || eventType === 'WITHDRAWAL' || eventType === 'FEE') return 'CASH';
+  return 'UNSUPPORTED';
+}
+
+/**
+ * Parses a matrix (rows of cells) already extracted from CSV or XLSX.
+ * Column order is irrelevant; unknown columns are ignored and reported.
+ */
+export function parseUniversalTemplateMatrix(
+  matrix: readonly (readonly string[])[],
+  options: { maxRows?: number } = {},
+): ParsedUniversalTemplate {
+  const maxRows = options.maxRows ?? 2000;
+  const headerRow = matrix[0] ?? [];
+  const normalizedHeaders = headerRow.map(normalizeHeader);
+
+  const indexByColumn = new Map<UniversalTemplateColumn, number>();
+  const duplicateHeaders: string[] = [];
+  const ignoredColumns: string[] = [];
+
+  normalizedHeaders.forEach((header, index) => {
+    if (!header) return;
+    const known = (UNIVERSAL_TEMPLATE_COLUMNS as readonly string[]).includes(header)
+      ? (header as UniversalTemplateColumn)
+      : null;
+    if (!known) {
+      ignoredColumns.push(headerRow[index] ?? header);
+      return;
+    }
+    if (indexByColumn.has(known)) {
+      duplicateHeaders.push(known);
+      return;
+    }
+    indexByColumn.set(known, index);
+  });
+
+  const headerIssues: TemplateIssue[] = [];
+  if (duplicateHeaders.length > 0) {
+    headerIssues.push({
+      code: 'DUPLICATE_HEADER',
+      message: `Colunas duplicadas no modelo: ${[...new Set(duplicateHeaders)].join(', ')}`,
+    });
+  }
+  const missing = UNIVERSAL_TEMPLATE_CORE_COLUMNS.filter((column) => !indexByColumn.has(column));
+  if (missing.length > 0) {
+    headerIssues.push({
+      code: 'MISSING_REQUIRED_COLUMN',
+      message: `Colunas obrigatórias ausentes: ${missing.join(', ')}`,
+    });
+  }
+
+  const versionIndex = indexByColumn.get('template_version');
+  const version = versionIndex !== undefined ? (matrix[1]?.[versionIndex] ?? '').trim() || null : null;
+
+  const rows: CanonicalInvestmentImportRow[] = [];
+  const dataRows = matrix.slice(1);
+
+  for (let i = 0; i < dataRows.length; i += 1) {
+    if (rows.length >= maxRows) break;
+    const raw = dataRows[i]!;
+    if (raw.every((value) => (value ?? '').trim() === '')) continue; // empty row: ignored
+    rows.push(
+      buildRow({
+        rowNumber: i + 2, // 1-based sheet row (header is row 1)
+        raw,
+        indexByColumn,
+        expectedVersion: version,
+      }),
+    );
+  }
+
+  return {
+    version,
+    rows,
+    duplicateHeaders: [...new Set(duplicateHeaders)],
+    ignoredColumns,
+    headerIssues,
+    empty: rows.length === 0,
+  };
+}
+
+function buildRow(input: {
+  rowNumber: number;
+  raw: readonly string[];
+  indexByColumn: Map<UniversalTemplateColumn, number>;
+  expectedVersion: string | null;
+}): CanonicalInvestmentImportRow {
+  const get = (column: UniversalTemplateColumn): string => {
+    const index = input.indexByColumn.get(column);
+    return index === undefined ? '' : cell(input.raw, index);
+  };
+
+  const issues: TemplateIssue[] = [];
+  const warnings = new Set<ImportPreviewWarning>();
+
+  const templateVersion = get('template_version') || input.expectedVersion || '';
+  if (templateVersion !== ATLAS_TEMPLATE_VERSION) {
+    issues.push({
+      code: 'UNSUPPORTED_TEMPLATE_VERSION',
+      field: 'template_version',
+      message: `Versão de modelo não suportada: "${templateVersion || '(vazia)'}". Esperado: ${ATLAS_TEMPLATE_VERSION}.`,
+    });
+  }
+
+  const institutionRaw = get('institution');
+  const institutionCode = resolveCanonicalInstitution(institutionRaw);
+  if (!institutionRaw) {
+    issues.push({
+      code: 'MISSING_INSTITUTION',
+      field: 'institution',
+      message: 'Instituição é obrigatória.',
+    });
+  } else if (!institutionCode) {
+    warnings.add('UNKNOWN_INSTITUTION');
+  }
+
+  const accountLabel = get('account') || null;
+  if (!accountLabel) {
+    issues.push({ code: 'MISSING_ACCOUNT', field: 'account', message: 'Conta é obrigatória.' });
+    warnings.add('UNKNOWN_ACCOUNT');
+  }
+
+  const date = get('date');
+  if (!date) {
+    issues.push({ code: 'MISSING_DATE', field: 'date', message: 'Data é obrigatória.' });
+  } else if (!isValidCivilDate(date)) {
+    issues.push({
+      code: 'INVALID_DATE',
+      field: 'date',
+      message: `Data inválida: "${date}". Use YYYY-MM-DD.`,
+    });
+  }
+
+  const settlementDate = get('settlement_date') || null;
+  if (settlementDate && !isValidCivilDate(settlementDate)) {
+    issues.push({
+      code: 'INVALID_DATE',
+      field: 'settlement_date',
+      message: `Data de liquidação inválida: "${settlementDate}". Use YYYY-MM-DD.`,
+    });
+  }
+
+  const eventRaw = get('event_type').toUpperCase();
+  const eventType = eventRaw;
+  const family = eventFamily(eventType);
+  if (!eventType) {
+    issues.push({ code: 'MISSING_EVENT', field: 'event_type', message: 'Tipo de evento é obrigatório.' });
+  } else if (family === 'UNSUPPORTED') {
+    issues.push({
+      code: 'UNSUPPORTED_EVENT',
+      field: 'event_type',
+      message: `Evento "${eventType}" ainda não é suportado pelo modelo.`,
+    });
+  }
+
+  const asset = get('asset').toUpperCase() || null;
+  const exchange = get('exchange').toUpperCase() || null;
+  const currency = get('currency').toUpperCase();
+  if (!currency) {
+    issues.push({ code: 'MISSING_CURRENCY', field: 'currency', message: 'Moeda é obrigatória.' });
+    warnings.add('MISSING_CURRENCY');
+  } else if (!(TEMPLATE_CURRENCIES as readonly string[]).includes(currency)) {
+    issues.push({
+      code: 'UNSUPPORTED_CURRENCY',
+      field: 'currency',
+      message: `Moeda "${currency}" não suportada. Use BRL ou USD.`,
+    });
+  }
+
+  const quantity = get('quantity') || null;
+  const unitPrice = get('unit_price') || null;
+  const grossAmount = get('gross_amount') || null;
+  const fees = get('fees') || null;
+  const withholding = get('withholding') || null;
+  const netAmount = get('net_amount') || null;
+  const withholdingKind = get('withholding_kind').toUpperCase() || null;
+
+  for (const [field, value] of [
+    ['quantity', quantity],
+    ['unit_price', unitPrice],
+    ['gross_amount', grossAmount],
+    ['fees', fees],
+    ['withholding', withholding],
+    ['net_amount', netAmount],
+  ] as const) {
+    if (value !== null && !isStrictDecimal(value)) {
+      issues.push({
+        code: 'INVALID_DECIMAL',
+        field,
+        message: `Valor decimal inválido em "${field}": "${value}". Use ponto decimal e nenhum separador de milhar.`,
+      });
+    }
+  }
+
+  const foreignByCurrency = currency !== '' && currency !== 'BRL';
+  const foreignByInstitution = isForeignInstitution(
+    institutionCode as Parameters<typeof isForeignInstitution>[0],
+  );
+  const isForeign = foreignByCurrency || foreignByInstitution;
+
+  // Required fields per event family.
+  if (family === 'TRADE') {
+    if (!asset) issues.push({ code: 'MISSING_ASSET', field: 'asset', message: 'Ativo é obrigatório para compra/venda.' });
+    if (!quantity) issues.push({ code: 'MISSING_QUANTITY', field: 'quantity', message: 'Quantidade é obrigatória.' });
+    if (!unitPrice) issues.push({ code: 'MISSING_UNIT_PRICE', field: 'unit_price', message: 'Preço unitário é obrigatório.' });
+    if (isForeign && !exchange) {
+      issues.push({
+        code: 'MISSING_EXCHANGE',
+        field: 'exchange',
+        message: 'Exchange é obrigatória para ativos estrangeiros.',
+      });
+      warnings.add('UNKNOWN_EXCHANGE');
+    }
+  }
+  if (family === 'INCOME') {
+    if (!asset) issues.push({ code: 'MISSING_ASSET', field: 'asset', message: 'Ativo é obrigatório para proventos.' });
+    if (!grossAmount) issues.push({ code: 'MISSING_AMOUNT', field: 'gross_amount', message: 'Valor bruto é obrigatório.' });
+  }
+  if (family === 'CASH') {
+    if (!grossAmount) issues.push({ code: 'MISSING_AMOUNT', field: 'gross_amount', message: 'Valor é obrigatório.' });
+  }
+
+  if (withholdingKind && !(TEMPLATE_WITHHOLDING_KINDS as readonly string[]).includes(withholdingKind)) {
+    issues.push({
+      code: 'UNSUPPORTED_WITHHOLDING_KIND',
+      field: 'withholding_kind',
+      message: `Tipo de retenção "${withholdingKind}" não suportado. Use FOREIGN_WITHHOLDING.`,
+    });
+  }
+  if (isNonZeroDecimal(withholding) && withholdingKind !== 'FOREIGN_WITHHOLDING') {
+    issues.push({
+      code: 'MISSING_WITHHOLDING_KIND',
+      field: 'withholding_kind',
+      message: 'Informe withholding_kind = FOREIGN_WITHHOLDING quando houver retenção.',
+    });
+  }
+
+  // Gross amount is authoritative. No derived arithmetic is performed here
+  // (zero float in financial paths); a divergence is resolved in preview review.
+
+  const hasBlockingIssue = issues.length > 0;
+  const confirmCapable = !hasBlockingIssue && canConfirmRow({
+    eventType,
+    currency,
+    isForeign,
+    withholding,
+  });
+
+  let status: TemplateRowStatus;
+  if (hasBlockingIssue) {
+    status = family === 'UNSUPPORTED' ? 'UNSUPPORTED' : 'INVALID';
+  } else if (!confirmCapable) {
+    status = 'UNSUPPORTED';
+  } else {
+    status = 'READY';
+  }
+
+  if (!confirmCapable && isForeign) warnings.add('FOREIGN_TAX_UNSUPPORTED');
+
+  return Object.freeze({
+    rowNumber: input.rowNumber,
+    templateVersion,
+    institutionRaw,
+    institutionCode,
+    accountLabel,
+    date,
+    settlementDate,
+    eventType,
+    asset,
+    exchange,
+    currency,
+    quantity,
+    unitPrice,
+    grossAmount,
+    fees,
+    withholding,
+    withholdingKind,
+    netAmount,
+    externalId: get('external_id') || null,
+    description: get('description') || null,
+    sourceReference: get('source_reference') || null,
+    notes: get('notes') || null,
+    status,
+    confirmCapable,
+    issues: Object.freeze(issues),
+    warnings: Object.freeze([...warnings].sort() as ImportPreviewWarning[]),
+  });
+}
+
+/**
+ * APP-23D capability gate.
+ *
+ * Today the ledger is safe for Brazilian trades and Brazilian dividends. Foreign
+ * rows are preview-only: a foreign STOCK would be classified as
+ * BRAZILIAN_EQUITY by the tax projection (asset type → category), and foreign
+ * withholding has no persisted field. Cash events remain deferred by the import
+ * pipeline. None of this is weakened to make the template look complete.
+ */
+export function canConfirmRow(input: {
+  eventType: string;
+  currency: string;
+  isForeign: boolean;
+  withholding: string | null;
+}): boolean {
+  if (input.isForeign) return false;
+  if (input.currency !== 'BRL') return false;
+  if (isNonZeroDecimal(input.withholding)) return false; // never drop withholding
+  return input.eventType === 'BUY' || input.eventType === 'SELL' || input.eventType === 'DIVIDEND';
+}
+
+/** Detects the Atlas template from a header sample (never from the filename). */
+export function detectUniversalTemplate(input: {
+  headerRow: readonly string[];
+}): { isAtlasTemplate: boolean; version: string | null; reason: string } {
+  const headers = input.headerRow.map(normalizeHeader);
+  const has = (column: string): boolean => headers.includes(column);
+  const versionIndex = headers.indexOf('template_version');
+  const hasMarker = versionIndex >= 0 || has('institution');
+  const expected = ['template_version', 'institution', 'event_type', 'asset', 'currency'];
+  const matches = expected.filter((column) => has(column)).length;
+
+  if (hasMarker && matches >= 4 && has('event_type') && has('institution')) {
+    return {
+      isAtlasTemplate: true,
+      version: null,
+      reason: 'Cabeçalho do Modelo do Atlas reconhecido.',
+    };
+  }
+  return {
+    isAtlasTemplate: false,
+    version: null,
+    reason: 'Cabeçalho não corresponde ao Modelo do Atlas.',
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Generation
+// ---------------------------------------------------------------------------
+
+/** Deterministic CSV cell formatting (quotes/commas). Content is Atlas-owned. */
+function csvCell(value: string): string {
+  if (/[",\r\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
+  return value;
+}
+
+/**
+ * CSV representation of the `Operacoes` sheet: header only, no example rows
+ * (examples live in the XLSX `Exemplos` sheet so they can never be imported by
+ * accident). CRLF keeps Windows/Excel interoperability.
+ */
+export function buildUniversalTemplateCsv(): string {
+  return `${UNIVERSAL_TEMPLATE_COLUMNS.map(csvCell).join(',')}\r\n`;
+}
+
+export interface UniversalTemplateExample {
+  readonly label: string;
+  readonly cells: readonly string[];
+}
+
+/** Synthetic examples only — never user data. Marked as examples in the sheet. */
+export const UNIVERSAL_TEMPLATE_EXAMPLES: readonly UniversalTemplateExample[] = Object.freeze([
+  {
+    label: 'EXEMPLO — REMOVER ANTES DE IMPORTAR (Brasil)',
+    cells: [
+      ATLAS_TEMPLATE_VERSION,
+      'NUBANK',
+      'Nubank — Conta de Investimentos',
+      '2026-10-08',
+      'BUY',
+      'ITSA4',
+      'B3',
+      'BRL',
+      '100',
+      '10.50',
+      '1050.00',
+      '0',
+      '',
+      '',
+      '',
+      '',
+      'exemplo-br-1',
+      'Compra exemplo',
+      'exemplo sintético',
+      '',
+    ],
+  },
+  {
+    label: 'EXEMPLO — REMOVER ANTES DE IMPORTAR (Exterior)',
+    cells: [
+      ATLAS_TEMPLATE_VERSION,
+      'AVENUE',
+      'Avenue — Investment Account',
+      '2026-10-15',
+      'BUY',
+      'AAPL',
+      'NASDAQ',
+      'USD',
+      '0.5',
+      '212.34',
+      '106.17',
+      '0',
+      '',
+      '',
+      '',
+      '',
+      'exemplo-us-1',
+      'Compra fracionada exemplo',
+      'exemplo sintético',
+      '',
+    ],
+  },
+  {
+    label: 'EXEMPLO — REMOVER ANTES DE IMPORTAR (Dividendo)',
+    cells: [
+      ATLAS_TEMPLATE_VERSION,
+      'AVENUE',
+      'Avenue — Investment Account',
+      '2026-10-20',
+      'DIVIDEND',
+      'AAPL',
+      'NASDAQ',
+      'USD',
+      '',
+      '',
+      '10.00',
+      '',
+      '',
+      '3.00',
+      'FOREIGN_WITHHOLDING',
+      '7.00',
+      'exemplo-div-1',
+      'Dividendo exemplo',
+      'exemplo sintético',
+      '',
+    ],
+  },
+]);
+
+export const UNIVERSAL_TEMPLATE_INSTRUCTIONS: readonly string[] = Object.freeze([
+  'Modelo de importação do Atlas — formato de transporte, não é backup nem extrato da corretora.',
+  'Preencha apenas a aba Operacoes. A aba Exemplos é ilustrativa e não é importada.',
+  'template_version deve ser 1. Datas no formato YYYY-MM-DD. Decimais com ponto (ex.: 10.50); não use vírgula.',
+  'Eventos aceitos: BUY, SELL, DIVIDEND, DEPOSIT, WITHDRAWAL, FEE. FX e eventos corporativos ainda não são suportados.',
+  'institution: use o código conhecido (NUBANK, AVENUE, B3) ou o nome exato da corretora.',
+  'account: nome da conta no Atlas. Se houver mais de uma conta compatível, a linha vai para revisão.',
+  'Ativos estrangeiros exigem asset + exchange + currency (ex.: AAPL / NASDAQ / USD).',
+  'Retenção estrangeira: preencha withholding e withholding_kind = FOREIGN_WITHHOLDING. Nunca é IRRF.',
+  'Hoje só é possível confirmar operações brasileiras (BRL) de compra, venda e proventos sem retenção.',
+  'Linhas estrangeiras e eventos de caixa aparecem na prévia, mas não podem ser confirmadas nesta fase.',
+  'Duplicidades entre arquivos diferentes aparecem como possível duplicidade; nada é mesclado automaticamente.',
+]);
+
+/** XLSX template with Operacoes / Instrucoes / Listas / Exemplos sheets. */
+export async function buildUniversalTemplateXlsx(): Promise<Buffer> {
+  const ExcelJS = await import('exceljs');
+  const workbook = new (ExcelJS.default ?? ExcelJS).Workbook();
+  workbook.creator = 'Project Atlas';
+  workbook.title = 'Modelo de Importação de Investimentos';
+
+  const operations = workbook.addWorksheet(ATLAS_TEMPLATE_SHEET);
+  operations.addRow([...UNIVERSAL_TEMPLATE_COLUMNS]);
+  operations.getRow(1).font = { bold: true };
+  operations.views = [{ state: 'frozen', ySplit: 1 }];
+  UNIVERSAL_TEMPLATE_COLUMNS.forEach((column, index) => {
+    operations.getColumn(index + 1).width = Math.max(14, column.length + 4);
+  });
+
+  const listSheet = workbook.addWorksheet('Listas');
+  listSheet.addRow(['event_type', 'currency', 'withholding_kind']);
+  listSheet.getRow(1).font = { bold: true };
+  const maxList = Math.max(
+    TEMPLATE_EVENT_TYPES.length,
+    TEMPLATE_CURRENCIES.length,
+    TEMPLATE_WITHHOLDING_KINDS.length,
+  );
+  for (let i = 0; i < maxList; i += 1) {
+    listSheet.addRow([
+      TEMPLATE_EVENT_TYPES[i] ?? '',
+      TEMPLATE_CURRENCIES[i] ?? '',
+      TEMPLATE_WITHHOLDING_KINDS[i] ?? '',
+    ]);
+  }
+
+  const instructions = workbook.addWorksheet('Instrucoes');
+  instructions.columns = [{ width: 120 }];
+  for (const line of UNIVERSAL_TEMPLATE_INSTRUCTIONS) instructions.addRow([line]);
+
+  const examples = workbook.addWorksheet('Exemplos');
+  examples.addRow(['#', ...UNIVERSAL_TEMPLATE_COLUMNS]);
+  examples.getRow(1).font = { bold: true };
+  for (const example of UNIVERSAL_TEMPLATE_EXAMPLES) {
+    examples.addRow([example.label, ...example.cells]);
+  }
+
+  // Dropdowns are intentionally omitted: exceljs 4 typing is unstable and the
+  // server validates every value regardless (no macros, no formulas).
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  return Buffer.from(buffer);
+}
+
+/** Converts the XLSX `Operacoes` sheet into the parser matrix. */
+export async function readUniversalTemplateXlsx(
+  buffer: Buffer,
+): Promise<{ matrix: string[][]; sheetFound: boolean }> {
+  const ExcelJS = await import('exceljs');
+  const workbook = new (ExcelJS.default ?? ExcelJS).Workbook();
+  await workbook.xlsx.load(buffer as unknown as never);
+  const sheet = workbook.getWorksheet(ATLAS_TEMPLATE_SHEET) ?? workbook.worksheets[0];
+  if (!sheet) return { matrix: [], sheetFound: false };
+
+  const matrix: string[][] = [];
+  sheet.eachRow({ includeEmpty: false }, (row) => {
+    const cells: string[] = [];
+    row.eachCell({ includeEmpty: true }, (cell) => {
+      const value = cell.value;
+      if (value === null || value === undefined) {
+        cells.push('');
+      } else if (typeof value === 'object' && 'text' in value) {
+        cells.push(String((value as { text: unknown }).text ?? ''));
+      } else if (typeof value === 'object' && 'result' in value) {
+        cells.push(String((value as { result: unknown }).result ?? ''));
+      } else {
+        cells.push(String(value));
+      }
+    });
+    matrix.push(cells);
+  });
+  return { matrix, sheetFound: true };
+}

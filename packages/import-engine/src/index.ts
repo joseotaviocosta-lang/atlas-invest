@@ -3,6 +3,7 @@ export * from './types';
 export * from './institution-sources';
 export * from './custody-identity';
 export * from './foreign-ingestion';
+export * from './universal-template';
 export * from './csv';
 export * from './template';
 export * from './normalize';
