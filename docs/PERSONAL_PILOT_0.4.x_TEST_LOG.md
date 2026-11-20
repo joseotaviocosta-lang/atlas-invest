@@ -245,3 +245,15 @@
 - Testes: `tests/import-engine/app-23e-foreign-jurisdiction.test.ts` (5: venues BR, venues estrangeiros, falha fechada para UNKNOWN, mesmo ticker em jurisdições distintas, labels), `tests/api/app-23e-foreign-persistence.test.ts` (5: BUY fracionário em USD com posição, SELL com replay nativo, idempotência na reimportação, mês fiscal inalterado, ativo canônico único) e `tests/app/app-23e-foreign-preview.test.tsx` (2). Regressão: import-engine 360/360, app 459/459, API 43/43; typecheck limpo em domain, import-engine, api, atlas-app e ui.
 - Sem push. Fiscal 10/2026 e ledger real (160) revalidados no build instalado; nenhuma migração.
 
+## APP-23F - rendimentos estrangeiros com retenção preservada (2026-11-20)
+
+- Objetivo: registrar dividendo estrangeiro com bruto, retenção no exterior e líquido exatos, sem IRRF, sem conversão cambial e sem entrar no fiscal brasileiro.
+- Lacuna provada: `Transaction.createIncome` só aceitava `amount`; o mapper de leitura descartava `taxes`. O `FOREIGN_WITHHOLDING` não tinha onde persistir.
+- Solução **sem migration** (`NO_SCHEMA_CHANGE`): a coluna genérica `transactions.taxes` (já existente, utilizada em SELL para encargos) passa a carregar a retenção do rendimento na moeda do evento. `createIncome` aceita `taxes` opcional (valida não-negativo), o mapper persistente/leitura reconstrói o campo e o import preenche a partir de `withholding`. Bruto = `amount`; líquido = derivado exato (`amount − taxes`), nunca persistido inventado. `null` (não informado) ≠ `"0"` (zero conhecido) preservados.
+- Validações do Modelo do Atlas: retenção negativa → `INVALID_WITHHOLDING`; retenção > bruto → `WITHHOLDING_EXCEEDS_GROSS`; `bruto − retenção ≠ líquido` → `NEEDS_REVIEW` (`NET_MISMATCH`); líquido diferente do bruto sem retenção informada → `NEEDS_REVIEW` (`UNEXPLAINED_NET_DIFFERENCE`); retenção sem `FOREIGN_WITHHOLDING` → `MISSING_WITHHOLDING_KIND`. Divergência nunca é recalculada nem sobrescrita.
+- Dedupe: `findForeignDividendDuplicates` usa conta+ativo+data+bruto+moeda (fonte fora da chave) e classifica retenção divergente entre fontes como `CONFLICTING_SOURCE`; sem merge.
+- Isolamento: rendimento estrangeiro não entra em monthly liability/4G/FII/6015 (filtro de jurisdição APP-23E); dividendos/JCP/FII brasileiros intactos; registro ≠ apuração.
+- UI: preview mostra `Bruto · Retenção no exterior · Líquido` na moeda do evento, nunca "IRRF"; badges `Exterior`/`Fiscal não suportado`; card do Modelo atualizado. Tela de proventos já formata por moeda e agrega por moeda.
+- Testes: `tests/import-engine/app-23f-foreign-income.test.ts` (13), `tests/api/app-23f-foreign-income.test.ts` (6: persistência USD gross/withholding/net, read-back, idempotência, null vs zero, mismatch sem escrita, sem efeito em posição/custo/fiscal) e `tests/app/app-23f-foreign-income-preview.test.tsx` (3). Regressão: import-engine 374/374, app 462/462, API 49/49, fiscal-api 11/11, portfolio-engine 302/302; typecheck limpo.
+- Sem push. Fiscal 10/2026 e ledger real (160) revalidados no build instalado; nenhuma migração (51).
+

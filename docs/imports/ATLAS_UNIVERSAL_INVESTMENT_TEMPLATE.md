@@ -68,7 +68,7 @@ rejeitadas. A ordem das colunas não importa.
 | --- | --- | --- | --- | --- |
 | BUY / SELL | sim | **sim** (BRL) | **sim** (USD/estrangeiro) | motor BR apenas para BRL; exterior `FOREIGN_TAX_UNSUPPORTED` |
 | DIVIDEND sem retenção | sim | **sim** (BRL) | não | motor BR existente |
-| DIVIDEND com retenção | sim | não | não | `FOREIGN_WITHHOLDING_PERSISTENCE_GAP` |
+| DIVIDEND com retenção | sim | não (IRRF) | **sim** (USD, `FOREIGN_WITHHOLDING`) | exterior `FOREIGN_TAX_UNSUPPORTED` |
 | DEPOSIT / WITHDRAWAL / FEE | sim | não (pipeline atual difere) | não | fora do escopo |
 | FX | sim (unsupported) | não | não | `FX_EVENT_GAP` |
 | CORPORATE_ACTION | sim (unsupported) | não | não | `CORPORATE_ACTION_GAP` |
