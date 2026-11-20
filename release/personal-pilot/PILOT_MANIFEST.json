@@ -5,7 +5,7 @@
   "status": "PERSONAL_PILOT_BUILD",
   "releaseDate": "2026-11-20",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "2a225684adce5a4efa739742fd07df707eae1d81",
+  "sourceCommit": "d2004f020770dca522443459cdcc9fac19946b54",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 51,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44151292,
-      "sha256": "A7792022E87B2DCF6B0EE9F953C0CFDF50A4C55211A575CE459A3EFEC1577B88",
-      "buildId": "0.4.0+2a225684adce",
-      "notes": "APP-22G-R2/R3 equity canonicalization and monthly UI, APP-22H inactive FII semantics, APP-23A multi-institution foundation, APP-23B B3/Nubank custody identity, APP-23C Avenue foreign foundation, APP-23D universal investment template, APP-23E foreign persistence with a canonical jurisdiction boundary: BVMF/B3 assets reach the Brazilian engines, foreign (NASDAQ/USD) trades persist in the ledger with native currency and fractional quantities but never enter 4G/FII/6015; foreign withholding stays preview-only"
+      "sizeBytes": 44145716,
+      "sha256": "F366AADA6D719E8C310205B57B9158738710C2117F04857D6324BBD77F6B44AC",
+      "buildId": "0.4.0+d2004f020770",
+      "notes": "APP-22G-R2/R3 equity canonicalization and monthly UI, APP-22H inactive FII semantics, APP-23A multi-institution foundation, APP-23B B3/Nubank custody identity, APP-23C Avenue foreign foundation, APP-23D universal investment template, APP-23E foreign BUY/SELL persistence with a canonical jurisdiction boundary, APP-23F foreign income: gross in amount, FOREIGN_WITHHOLDING in the generic taxes field, net derived exactly; inconsistent documents go to review; Brazilian tax isolation preserved"
     }
   ],
   "stableArtifact": {
