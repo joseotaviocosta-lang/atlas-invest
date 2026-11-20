@@ -36,28 +36,17 @@ trazem conta, data, moeda e valor. Requisitos: `gross_amount` obrigatório; ativ
 opcional. Idempotência pela impressão digital de caixa
 (`portfolio+account+tipo+data+valor+moeda`), independente de `external_id`.
 
-## 4. FX — decisão
+## 4. FX — Modelo e Persistência Canônica (APP-23G-R1)
 
-FX **não** é representável com fidelidade hoje. Um evento BRL→USD precisa de
-dois lados (moeda/valor de origem e destino), taxa, data e tarifa; o ledger atual
-tem uma única moeda por transação e nenhum campo para o segundo lado. Alongar
-`amount`/`conversionRatio` para isso seria sobrecarga semântica (proibida).
+Na APP-23G-R1, o evento de câmbio ganhou persistência canônica e suporte oficial no Modelo de Importação (v2) através da migration 52 (`fx_events`).
 
-Portanto: **FX permanece prévia-apenas** (`UNSUPPORTED_EVENT`). Proposta mínima
-para fase futura (migração **não autorizada** nesta fase):
+O modelo preserva integralmente:
+- Duas pernas de moeda e valor: `from_currency`, `from_amount`, `to_currency`, `to_amount`;
+- Taxa informada (`rate`) em precisão arbitrária;
+- Tarifa (`fee_amount`, `fee_currency`);
+- Rastreabilidade de proveniência (`source`, `provider`, `source_reference`, `external_id`).
 
-```
-fx_events
-  id, portfolio_id, account_id,
-  from_currency, from_amount,
-  to_currency, to_amount,
-  fx_rate (opcional, informado),
-  event_date, fee_amount (opcional), fee_currency (opcional),
-  source, source_reference, external_id, notes, created_at
-```
-
-Alternativa: estender `transactions` com `from_currency/from_amount/to_*` —
-rejeitada por transformar a tabela do ledger em duas entidades distintas.
+O saldo derivado reflete simultaneamente a saída na moeda de origem e a entrada na moeda de destino, mantendo conservação estrita de caixa e isolamento total em relação a posições de securities e apuração fiscal brasileira.
 
 ## 5. Isolamento
 
