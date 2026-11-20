@@ -2,7 +2,10 @@ import React from 'react';
 import { describe, it, expect } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { FOREIGN_PREVIEW_COPY, IMPORT_HUB_CARDS } from '@atlas/ui';
-import { InstitutionSourcesCard } from '../../apps/atlas-app/src/features/imports/components/InstitutionSourcesCard';
+import {
+  InstitutionSourcesCard,
+  AvenueCard,
+} from '../../apps/atlas-app/src/features/imports/components';
 
 /**
  * APP-23C — Avenue stays honest: preparation only, no connection, no tax claim.
@@ -52,5 +55,18 @@ describe('APP-23C — Avenue card', () => {
         'AVENUE_ANNUAL_REPORT',
       ]),
     );
+  });
+
+  it('renders AvenueCard with partial file support copy and safety invariants', () => {
+    const avenueHtml = renderToString(<AvenueCard />);
+    expect(avenueHtml).toContain('Avenue Securities');
+    expect(avenueHtml).toContain(
+      'Suporte parcial por arquivo: Statement mensal e Confirmação de operação',
+    );
+    expect(avenueHtml).toContain('Extrato Mensal (Statement)');
+    expect(avenueHtml).toContain('Confirmação de Operação (Trade Confirmation)');
+    expect(avenueHtml).toContain('Visualização preliminar (preview)');
+    expect(avenueHtml).toContain('FOREIGN_WITHHOLDING');
+    expect(avenueHtml).toContain('Nenhuma conexão automática');
   });
 });

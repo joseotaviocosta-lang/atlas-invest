@@ -1,0 +1,62 @@
+2601 Bayshore DR.
+Suite 1100 - Miami. FL 33133
+customer@avenue.us
+PAGE 1 OF 6
+TEST INVESTOR
+AVENUE ACCOUNT NUMBER: 012345678
+Total Cash & Cash Equivalents
+$ 1.67
+Net Account Balance
+1.67
+Securities
+1,997.01
+Total Priced Portfolio
+1,997.01
+Taxable dividends
+$ 0.40
+$ 21.47
+Non-resident tax paid
+$ 0.12
+$ 3.07
+
+Portfolio Summary
+XP Inc - Class A
+XP
+C
+23.3454
+14.29
+$ 333.61
+Salesforce Inc
+CRM
+C
+0.9173
+229.17
+210.22
+StoneCo Ltd - Class A
+STNE
+C
+5.13513
+7.75
+39.80
+
+Account Activity
+DIVIDEND
+09/10/2026
+C
+Retenção Impostos sobre Dividendos CRM
+$ 0.12
+DIVIDEND
+09/10/2026
+C
+Crédito dividendos CRM
+$ 0.40
+
+Cash & Cash Equivalents
+Total Cash & Cash Equivalents
+$ 1.67
+JP Morgan U.S Government Money Market
+$ 1.67
+Apex Cash
+$ 0.00
+Velocity Cash
+$ 0.00

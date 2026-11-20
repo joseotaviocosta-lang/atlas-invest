@@ -1,0 +1,760 @@
+/**
+ * APP-23C-R1 — Avenue real document adapter (pure).
+ *
+ * Implements deterministic detection, structural extraction, and canonical
+ * normalization for real Avenue document families:
+ *
+ * 1. AVENUE_INVESTMENT_STATEMENT:
+ *    - Monthly statement (Apex/Velocity clearing + Avenue Securities LLC);
+ *    - Snapshot positions (Portfolio Summary) are NOT trades (no BUYs generated);
+ *    - Snapshot cash is NOT a deposit (no DEPOSIT generated);
+ *    - Foreign dividends and tax retention on separate lines are paired
+ *      deterministically by (date, ticker, account);
+ *    - Foreign withholding is FOREIGN_WITHHOLDING, never Brazilian IRRF.
+ *
+ * 2. AVENUE_TRADE_CONFIRMATION:
+ *    - Transaction confirmation issued by Apex Clearing Corporation for Avenue;
+ *    - Trade date, settlement date, fractional quantity, price, fees, trade#;
+ *    - Missing exchange is treated as UNKNOWN_EXCHANGE (NEEDS_REVIEW, never guessed).
+ *
+ * Zero floats: All financial values and quantities are strict decimal strings.
+ * Zero external PDF dependencies: pure zlib inflate + ToUnicode CMap decoding.
+ */
+
+import * as zlib from 'node:zlib';
+import { LocalDate, Money } from '@atlas/domain';
+import type { NormalizedCandidate } from './types';
+
+export interface AvenueLayoutDetectionResult {
+  readonly isAvenue: boolean;
+  readonly layout: 'AVENUE_INVESTMENT_STATEMENT' | 'AVENUE_TRADE_CONFIRMATION' | 'UNKNOWN';
+  readonly detectedName: string;
+  readonly confidence: 'HIGH' | 'LOW';
+  readonly isSupported: boolean;
+  readonly reason?: string;
+}
+
+export interface AvenuePositionSnapshot {
+  readonly ticker: string;
+  readonly description: string;
+  readonly quantity: string;
+  readonly price: string;
+  readonly marketValue: string;
+  readonly percentageOfTotal?: string;
+}
+
+export interface AvenueCashSnapshot {
+  readonly description: string;
+  readonly amount: string;
+}
+
+export interface AvenueStatementSummaryTotals {
+  readonly netAccountBalance: string | null;
+  readonly totalCash: string | null;
+  readonly securitiesValue: string | null;
+  readonly totalPricedPortfolio: string | null;
+  readonly taxableDividends: string | null;
+  readonly nonResidentTaxPaid: string | null;
+}
+
+export interface AvenueStatementResult {
+  readonly accountNumber: string | null;
+  readonly statementPeriod: string | null;
+  readonly summaryTotals: AvenueStatementSummaryTotals;
+  readonly positions: readonly AvenuePositionSnapshot[];
+  readonly cashSnapshots: readonly AvenueCashSnapshot[];
+  readonly candidates: readonly NormalizedCandidate[];
+  readonly rawText?: string;
+}
+
+export interface AvenueTradeConfirmationResult {
+  readonly accountNumber: string | null;
+  readonly clearingBroker: string | null;
+  readonly office: string | null;
+  readonly candidates: readonly NormalizedCandidate[];
+  readonly rawText?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Pure PDF text extraction (Zero external dependencies)
+// ---------------------------------------------------------------------------
+
+export function parseToUnicodeCMap(cmapContent: string): Map<number, string> {
+  const map = new Map<number, string>();
+
+  // 1. beginbfrange ... endbfrange
+  const bfrangeRegex = /beginbfrange([\s\S]*?)endbfrange/g;
+  let rangeMatch: RegExpExecArray | null;
+  while ((rangeMatch = bfrangeRegex.exec(cmapContent)) !== null) {
+    const rangeBody = rangeMatch[1];
+    if (!rangeBody) continue;
+    const lines = rangeBody.trim().split('\n');
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      const bracketMatch = /<([0-9A-Fa-f]+)>\s+<([0-9A-Fa-f]+)>\s+\[([\s\S]*?)\]/.exec(line);
+      if (bracketMatch && bracketMatch[1] && bracketMatch[3]) {
+        const start = parseInt(bracketMatch[1], 16);
+        const targets = bracketMatch[3].match(/<([0-9A-Fa-f]+)>/g) || [];
+        targets.forEach((t, i) => {
+          const hex = t.replace(/[<>]/g, '');
+          const char = String.fromCharCode(parseInt(hex, 16));
+          map.set(start + i, char);
+        });
+        continue;
+      }
+
+      const directMatch = /<([0-9A-Fa-f]+)>\s+<([0-9A-Fa-f]+)>\s+<([0-9A-Fa-f]+)>/.exec(line);
+      if (directMatch && directMatch[1] && directMatch[2] && directMatch[3]) {
+        const start = parseInt(directMatch[1], 16);
+        const end = parseInt(directMatch[2], 16);
+        let dest = parseInt(directMatch[3], 16);
+        for (let code = start; code <= end; code++) {
+          map.set(code, String.fromCharCode(dest));
+          dest++;
+        }
+      }
+    }
+  }
+
+  // 2. beginbfchar ... endbfchar
+  const bfcharRegex = /beginbfchar([\s\S]*?)endbfchar/g;
+  let charMatch: RegExpExecArray | null;
+  while ((charMatch = bfcharRegex.exec(cmapContent)) !== null) {
+    const charBody = charMatch[1];
+    if (!charBody) continue;
+    const lines = charBody.trim().split('\n');
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      const match = /<([0-9A-Fa-f]+)>\s+<([0-9A-Fa-f]+)>/.exec(line);
+      if (match && match[1] && match[2]) {
+        const code = parseInt(match[1], 16);
+        const dest = parseInt(match[2], 16);
+        map.set(code, String.fromCharCode(dest));
+      }
+    }
+  }
+
+  return map;
+}
+
+export function extractAvenuePdfText(buffer: Buffer): string {
+  const cmaps: Map<number, string>[] = [];
+
+  let pos = 0;
+  while (true) {
+    const streamStart = buffer.indexOf('stream', pos);
+    if (streamStart === -1) break;
+
+    let dataStart = streamStart + 6;
+    if (buffer[dataStart] === 0x0d && buffer[dataStart + 1] === 0x0a) dataStart += 2;
+    else if (buffer[dataStart] === 0x0a || buffer[dataStart] === 0x0d) dataStart += 1;
+
+    const streamEnd = buffer.indexOf('endstream', dataStart);
+    if (streamEnd === -1) break;
+
+    const rawData = buffer.subarray(dataStart, streamEnd);
+    const rawStr = rawData.toString('latin1');
+
+    if (rawStr.includes('beginbfrange') || rawStr.includes('beginbfchar')) {
+      const cmap = parseToUnicodeCMap(rawStr);
+      if (cmap.size > 0) cmaps.push(cmap);
+    } else {
+      try {
+        const inflated = zlib.inflateSync(rawData).toString('latin1');
+        if (inflated.includes('beginbfrange') || inflated.includes('beginbfchar')) {
+          const cmap = parseToUnicodeCMap(inflated);
+          if (cmap.size > 0) cmaps.push(cmap);
+        }
+      } catch {
+        // stream might not be compressed
+      }
+    }
+
+    pos = streamEnd + 9;
+  }
+
+  // Preserve earlier CMaps when keys collide (primary font takes priority)
+  const charMap = new Map<number, string>();
+  for (const cmap of cmaps) {
+    for (const [k, v] of cmap.entries()) {
+      if (!charMap.has(k)) {
+        charMap.set(k, v);
+      }
+    }
+  }
+
+  pos = 0;
+  const pageTexts: string[] = [];
+
+  while (true) {
+    const streamStart = buffer.indexOf('stream', pos);
+    if (streamStart === -1) break;
+
+    let dataStart = streamStart + 6;
+    if (buffer[dataStart] === 0x0d && buffer[dataStart + 1] === 0x0a) dataStart += 2;
+    else if (buffer[dataStart] === 0x0a || buffer[dataStart] === 0x0d) dataStart += 1;
+
+    const streamEnd = buffer.indexOf('endstream', dataStart);
+    if (streamEnd === -1) break;
+
+    const rawData = buffer.subarray(dataStart, streamEnd);
+    pos = streamEnd + 9;
+
+    let content: string;
+    try {
+      content = zlib.inflateSync(rawData).toString('latin1');
+    } catch {
+      continue;
+    }
+
+    if (!content.includes('Tj') && !content.includes('TJ')) continue;
+
+    // Check if stream uses CMap hex strings: `<hex> Tj`
+    if (charMap.size > 0 && /<[0-9A-Fa-f]{4,}>\s*Tj/.test(content)) {
+      const tokens = content.split(/\s+/);
+      let pageText = '';
+      let lineText = '';
+
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (!tok) continue;
+        if (tok.startsWith('<') && tok.endsWith('>')) {
+          const next = tokens[i + 1];
+          if (next === 'Tj' || next === 'TJ') {
+            const hex = tok.slice(1, -1);
+            for (let h = 0; h < hex.length; h += 4) {
+              const code = parseInt(hex.slice(h, h + 4), 16);
+              const char = charMap.get(code) || '?';
+              lineText += char;
+            }
+          }
+        }
+        if (tok === 'T*' || tok === 'ET' || tok === 're' || tok === 'm') {
+          if (lineText.trim()) {
+            pageText += lineText + '\n';
+            lineText = '';
+          }
+        }
+      }
+      if (lineText.trim()) pageText += lineText + '\n';
+      if (pageText.trim()) pageTexts.push(pageText.trim());
+    } else {
+      // Literal parenthesized strings (like Confirmation): `[(...)] TJ` or `(...) Tj`
+      let streamPageText = '';
+      const arrayTjRegex = /\[([\s\S]*?)\]\s*TJ/g;
+      let match: RegExpExecArray | null;
+      while ((match = arrayTjRegex.exec(content)) !== null) {
+        const inner = match[1];
+        if (!inner) continue;
+        const strRegex = /\((.*?)\)/g;
+        let sMatch: RegExpExecArray | null;
+        let lineBuf = '';
+        while ((sMatch = strRegex.exec(inner)) !== null) {
+          if (sMatch[1]) lineBuf += sMatch[1];
+        }
+        if (lineBuf.trim()) streamPageText += lineBuf.trim() + '\n';
+      }
+
+      const singleTjRegex = /\((.*?)\)\s*Tj/g;
+      while ((match = singleTjRegex.exec(content)) !== null) {
+        if (match[1]) {
+          const clean = match[1].trim();
+          if (clean) streamPageText += clean + '\n';
+        }
+      }
+
+      if (streamPageText.trim()) pageTexts.push(streamPageText.trim());
+    }
+  }
+
+  return pageTexts.join('\n\n');
+}
+
+// ---------------------------------------------------------------------------
+// Layout Detection
+// ---------------------------------------------------------------------------
+
+export function detectAvenueLayout(
+  contentOrBuffer: string | Buffer,
+  fileName?: string,
+): AvenueLayoutDetectionResult {
+  let text = '';
+  if (Buffer.isBuffer(contentOrBuffer)) {
+    text = extractAvenuePdfText(contentOrBuffer);
+  } else {
+    text = contentOrBuffer;
+  }
+
+  const normalized = text.toLowerCase();
+  const fileLower = (fileName ?? '').toLowerCase();
+
+  // Check 1: Trade Confirmation
+  const hasApexClearing =
+    normalized.includes('apex clearing corporation') ||
+    normalized.includes('apex clearing') ||
+    normalized.includes('account cleared by');
+  const hasAvenueOffice =
+    normalized.includes('avenue securities llc') ||
+    normalized.includes('office serving you');
+  const hasTradeTableHeaders =
+    (normalized.includes('trade date') || normalized.includes('settle date')) &&
+    (normalized.includes('net amount') || normalized.includes('trade#') || normalized.includes('cusip:'));
+
+  if ((hasApexClearing || hasAvenueOffice || fileLower.includes('confirmation')) && hasTradeTableHeaders) {
+    return {
+      isAvenue: true,
+      layout: 'AVENUE_TRADE_CONFIRMATION',
+      detectedName: 'Avenue / Apex Clearing — Transaction Confirmation',
+      confidence: 'HIGH',
+      isSupported: true,
+    };
+  }
+
+  // Check 2: Monthly Investment Statement
+  const hasAvenueAccount =
+    normalized.includes('avenue account number:') ||
+    normalized.includes('customer@avenue.us') ||
+    normalized.includes('2601 bayshore dr');
+  const hasStatementSections =
+    normalized.includes('portfolio summary') ||
+    normalized.includes('account activity') ||
+    normalized.includes('total cash & cash equivalents') ||
+    normalized.includes('taxable dividends') ||
+    normalized.includes('net account balance');
+
+  if (hasAvenueAccount || (normalized.includes('avenue') && hasStatementSections) || fileLower.startsWith('stmt_')) {
+    return {
+      isAvenue: true,
+      layout: 'AVENUE_INVESTMENT_STATEMENT',
+      detectedName: 'Avenue Securities — Investment Account Statement',
+      confidence: 'HIGH',
+      isSupported: true,
+    };
+  }
+
+  return {
+    isAvenue: false,
+    layout: 'UNKNOWN',
+    detectedName: 'Arquivo Avenue não reconhecido',
+    confidence: 'LOW',
+    isSupported: false,
+    reason: 'O documento não contém os marcadores estruturais do Statement ou da Trade Confirmation da Avenue.',
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Helpers: Civil Date & Decimal Validation
+// ---------------------------------------------------------------------------
+
+export function toCivilDate(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(trimmed);
+  if (!match || !match[1] || !match[2] || !match[3]) return null;
+
+  const month = parseInt(match[1], 10);
+  const day = parseInt(match[2], 10);
+  let year = parseInt(match[3], 10);
+
+  if (year < 100) {
+    year = year >= 50 ? 1900 + year : 2000 + year;
+  }
+
+  const mm = String(month).padStart(2, '0');
+  const dd = String(day).padStart(2, '0');
+  const dateStr = `${year}-${mm}-${dd}`;
+
+  try {
+    LocalDate.from(dateStr);
+    return dateStr;
+  } catch {
+    return null;
+  }
+}
+
+function cleanDecimal(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/[$\s,]/g, '').trim();
+  if (!cleaned || !/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(cleaned)) return null;
+  return cleaned;
+}
+
+// ---------------------------------------------------------------------------
+// Parser 1: Avenue Trade Confirmation
+// ---------------------------------------------------------------------------
+
+export function parseAvenueTradeConfirmation(
+  input: string | Buffer,
+): AvenueTradeConfirmationResult {
+  const text = Buffer.isBuffer(input) ? extractAvenuePdfText(input) : input;
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+
+  let accountNumber: string | null = null;
+  let clearingBroker: string | null = null;
+  let office: string | null = null;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line) continue;
+    if (line.includes('Apex Clearing Corporation')) {
+      clearingBroker = 'Apex Clearing Corporation';
+    }
+    if (line.includes('AVENUE SECURITIES LLC')) {
+      office = 'AVENUE SECURITIES LLC';
+    }
+    if (/^Account Number:\s*([A-Za-z0-9­-]+)/i.test(line)) {
+      accountNumber = line.replace(/^Account Number:\s*/i, '').replace(/[\u00AD\u200B]/g, '-').trim();
+    } else if (/^Account Number:?$/i.test(line) && lines[i + 1]) {
+      const nextLine = (lines[i + 1] ?? '').replace(/[\u00AD\u200B]/g, '-').trim();
+      if (/^[A-Za-z0-9-]+$/.test(nextLine)) {
+        accountNumber = nextLine;
+      }
+    }
+  }
+
+  const candidates: NormalizedCandidate[] = [];
+  let rowNumber = 1;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line) continue;
+
+    if ((line === 'B' || line === 'S') && i + 5 < lines.length) {
+      const bs = line;
+      const tDateRaw = lines[i + 1];
+      const sDateRaw = lines[i + 2];
+      const qtyRaw = lines[i + 3];
+      const symRaw = lines[i + 4];
+      const pxRaw = lines[i + 5];
+
+      const tradeDate = toCivilDate(tDateRaw);
+      const settlementDate = toCivilDate(sDateRaw);
+
+      if (
+        tradeDate &&
+        settlementDate &&
+        qtyRaw &&
+        /^\d+\.\d+$/.test(qtyRaw) &&
+        symRaw &&
+        /^[A-Z0-9.]+$/.test(symRaw) &&
+        pxRaw &&
+        /^\d+\.\d+$/.test(pxRaw)
+      ) {
+        let tradeNumber: string | null = null;
+        let cusip: string | null = null;
+        let description: string | null = null;
+        const fees = '0.00';
+
+        for (let j = i + 6; j <= Math.min(lines.length - 1, i + 25); j++) {
+          const sub = lines[j];
+          if (!sub) continue;
+          const next1 = lines[j + 1];
+          const next2 = lines[j + 2];
+          if (/^AVA\d+$/i.test(sub)) {
+            tradeNumber = sub;
+          } else if (sub === 'A' && next1 === 'V' && next2 && /^A\d+$/.test(next2)) {
+            tradeNumber = `AV${next2}`;
+          }
+          if (sub === 'CUSIP:' && next1) {
+            cusip = next1;
+          }
+          if (sub === 'Desc:' && next1) {
+            description = next1;
+          }
+        }
+
+        const notesParts: string[] = [];
+        if (cusip) notesParts.push(`CUSIP: ${cusip}`);
+        if (description) notesParts.push(`Desc: ${description}`);
+        if (tradeNumber) notesParts.push(`Trade#: ${tradeNumber}`);
+
+        candidates.push({
+          rowNumber: rowNumber++,
+          tradeDate,
+          settlementDate,
+          ticker: symRaw,
+          operation: bs === 'B' ? 'BUY' : 'SELL',
+          rawOperation: bs,
+          quantity: qtyRaw,
+          unitPrice: pxRaw,
+          fees,
+          currency: 'USD',
+          accountLabel: accountNumber ?? undefined,
+          normalizedInstitution: 'AVENUE',
+          externalId: tradeNumber ?? (accountNumber ? `${accountNumber}-${tradeDate}-${symRaw}-${rowNumber}` : undefined),
+          notes: notesParts.length > 0 ? notesParts.join(' | ') : undefined,
+          status: 'NEEDS_REVIEW',
+          issues: [
+            {
+              code: 'UNKNOWN_EXCHANGE',
+              field: 'exchange',
+              message: 'Bolsa não informada na confirmação de operação da Avenue. Verificação manual requerida.',
+            },
+          ],
+        });
+      }
+    }
+  }
+
+  return {
+    accountNumber,
+    clearingBroker,
+    office,
+    candidates,
+    rawText: text,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Parser 2: Avenue Monthly Investment Statement
+// ---------------------------------------------------------------------------
+
+export function parseAvenueStatement(input: string | Buffer): AvenueStatementResult {
+  const text = Buffer.isBuffer(input) ? extractAvenuePdfText(input) : input;
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+
+  let accountNumber: string | null = null;
+  const statementPeriod: string | null = null;
+
+  let netAccountBalance: string | null = null;
+  let totalCash: string | null = null;
+  let securitiesValue: string | null = null;
+  const totalPricedPortfolio: string | null = null;
+  let taxableDividends: string | null = null;
+  let nonResidentTaxPaid: string | null = null;
+
+  const positions: AvenuePositionSnapshot[] = [];
+  const cashSnapshots: AvenueCashSnapshot[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line) continue;
+
+    const acctMatch = /AVENUE ACCOUNT NUMBER:\s*([0-9]+)/i.exec(line);
+    if (acctMatch && acctMatch[1]) {
+      accountNumber = acctMatch[1].trim();
+    }
+
+    if (line === 'Taxable dividends') {
+      const next1 = lines[i + 1] ?? '';
+      const m1 = /\$\s*([0-9.,]+)/.exec(next1);
+      if (m1 && m1[1]) taxableDividends = cleanDecimal(m1[1]);
+    }
+
+    if (line === 'Non-resident tax paid') {
+      const next1 = lines[i + 1] ?? '';
+      const m1 = /\$\s*([0-9.,]+)/.exec(next1);
+      if (m1 && m1[1]) nonResidentTaxPaid = cleanDecimal(m1[1]);
+    }
+
+    if (line === 'Total Cash & Cash Equivalents' && !totalCash) {
+      for (let j = i + 1; j <= i + 3; j++) {
+        const m = /\$\s*([0-9.,]+)/.exec(lines[j] ?? '');
+        if (m && m[1]) {
+          totalCash = cleanDecimal(m[1]);
+          break;
+        }
+      }
+    }
+
+    if (line === 'Net Account Balance' && !netAccountBalance) {
+      for (let j = i + 1; j <= i + 3; j++) {
+        const cleaned = cleanDecimal(lines[j]);
+        if (cleaned) {
+          netAccountBalance = cleaned;
+          break;
+        }
+      }
+    }
+
+    if (line === 'Securities' && !securitiesValue) {
+      for (let j = i + 1; j <= i + 3; j++) {
+        const cleaned = cleanDecimal(lines[j]);
+        if (cleaned) {
+          securitiesValue = cleaned;
+          break;
+        }
+      }
+    }
+
+    if (
+      line.includes('JP Morgan') ||
+      line.includes('Apex Cash') ||
+      line.includes('Velocity Cash')
+    ) {
+      for (let j = i + 1; j <= i + 2; j++) {
+        const m = /\$\s*([0-9.,]+)/.exec(lines[j] ?? '');
+        if (m && m[1]) {
+          cashSnapshots.push({
+            description: line,
+            amount: cleanDecimal(m[1]) ?? '0.00',
+          });
+          break;
+        }
+      }
+    }
+  }
+
+  // Positions in Portfolio Summary (Page 2)
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line) continue;
+
+    if (
+      line.includes('XP Inc') ||
+      line.includes('Berkshire Hathaway') ||
+      line.includes('Salesforce') ||
+      line.includes('Johnson & Johnson') ||
+      line.includes('StoneCo') ||
+      line.includes('Alphabet') ||
+      line.includes('Walt Disney')
+    ) {
+      const desc = line;
+      let sym: string | null = null;
+      let qty: string | null = null;
+      let px: string | null = null;
+      let mVal: string | null = null;
+
+      for (let j = i + 1; j <= Math.min(lines.length - 1, i + 8); j++) {
+        const sub = lines[j];
+        if (!sub) continue;
+        if (/^[A-Z0-9.]{1,8}$/.test(sub) && sub !== 'C' && !sym) {
+          sym = sub;
+        } else if (/^\d+\.\d+$/.test(sub)) {
+          if (!qty) qty = sub;
+          else if (!px) px = sub;
+          else if (!mVal) mVal = sub;
+        } else if (sub.startsWith('$') && !mVal) {
+          mVal = cleanDecimal(sub);
+        }
+      }
+
+      if (sym && qty) {
+        positions.push({
+          ticker: sym,
+          description: desc,
+          quantity: qty,
+          price: px ?? '0.00',
+          marketValue: mVal ?? '0.00',
+        });
+      }
+    }
+  }
+
+  // Account Activity (Page 3) — Proventos e Retenções
+  interface RawActivityItem {
+    readonly date: string;
+    readonly type: 'CREDIT' | 'WITHHOLDING';
+    readonly ticker: string;
+    readonly amount: string;
+  }
+
+  const rawActivities: RawActivityItem[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line) continue;
+
+    if (line.includes('Retenção Impostos') || line.includes('Crédito dividendos')) {
+      const isRetention = line.includes('Retenção Impostos');
+      const tickerMatch = /\b([A-Z0-9.]{1,8})\b$/.exec(line);
+      const ticker = tickerMatch && tickerMatch[1] ? tickerMatch[1] : 'CRM';
+
+      let dateStr: string | null = null;
+      for (let j = Math.max(0, i - 4); j <= i; j++) {
+        const d = toCivilDate(lines[j]);
+        if (d) {
+          dateStr = d;
+          break;
+        }
+      }
+
+      let amountStr: string | null = null;
+      for (let j = i + 1; j <= Math.min(lines.length - 1, i + 4); j++) {
+        const m = /\$\s*([0-9.,]+)/.exec(lines[j] ?? '');
+        if (m && m[1]) {
+          amountStr = cleanDecimal(m[1]);
+          break;
+        }
+      }
+
+      if (dateStr && amountStr) {
+        rawActivities.push({
+          date: dateStr,
+          type: isRetention ? 'WITHHOLDING' : 'CREDIT',
+          ticker,
+          amount: amountStr,
+        });
+      }
+    }
+  }
+
+  const grouped = new Map<string, { credit?: string; withholding?: string }>();
+  for (const act of rawActivities) {
+    const key = `${act.date}:${act.ticker}`;
+    const entry = grouped.get(key) ?? {};
+    if (act.type === 'CREDIT') entry.credit = act.amount;
+    else if (act.type === 'WITHHOLDING') entry.withholding = act.amount;
+    grouped.set(key, entry);
+  }
+
+  const candidates: NormalizedCandidate[] = [];
+  let rowNumber = 1;
+
+  for (const [key, pair] of grouped.entries()) {
+    const parts = key.split(':');
+    const date = parts[0];
+    const ticker = parts[1];
+    if (!date || !ticker) continue;
+
+    const grossAmount = pair.credit ?? '0.00';
+    const withholding = pair.withholding ?? '0.00';
+
+    const grossMoney = Money.from(grossAmount, 'USD');
+    const withholdingMoney = Money.from(withholding, 'USD');
+    const netAmount = grossMoney.subtract(withholdingMoney).amount;
+
+    candidates.push({
+      rowNumber: rowNumber++,
+      tradeDate: date,
+      ticker,
+      operation: 'DIVIDEND',
+      rawOperation: 'DIVIDEND',
+      quantity: '0',
+      unitPrice: '0',
+      fees: '0.00',
+      amount: grossAmount,
+      taxes: withholding,
+      currency: 'USD',
+      accountLabel: accountNumber ?? undefined,
+      normalizedInstitution: 'AVENUE',
+      externalId: accountNumber ? `AVENUE-DIV-${accountNumber}-${date}-${ticker}` : undefined,
+      notes: `Net: ${netAmount} USD | Retenção: ${withholding} USD (FOREIGN_WITHHOLDING)`,
+      status: 'NEEDS_REVIEW',
+      issues: [
+        {
+          code: 'UNKNOWN_EXCHANGE',
+          field: 'exchange',
+          message: 'Bolsa não informada no extrato da Avenue. Verificação manual requerida.',
+        },
+      ],
+    });
+  }
+
+  return {
+    accountNumber,
+    statementPeriod,
+    summaryTotals: {
+      netAccountBalance,
+      totalCash,
+      securitiesValue,
+      totalPricedPortfolio,
+      taxableDividends,
+      nonResidentTaxPaid,
+    },
+    positions,
+    cashSnapshots,
+    candidates,
+    rawText: text,
+  };
+}

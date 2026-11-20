@@ -2,6 +2,7 @@ export * from './FileDropzone';
 export * from './ImportSourceGuidanceCard';
 export * from './InstitutionSourcesCard';
 export * from './AtlasTemplateCard';
+export * from './AvenueCard';
 export * from './ImportPreviewSection';
 export * from './ConfirmationGateSection';
 export * from './ImportReceiptCard';

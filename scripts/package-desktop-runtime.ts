@@ -65,11 +65,16 @@ console.log(`Copying background monitor binary: ${monitorExeSource} -> ${monitor
 fs.copyFileSync(monitorExeSource, monitorExeTarget);
 
 // 5. Write runtime-manifest.json with deterministic buildId and SHA-256 digests
+const migrationsDir = path.join(rootDir, 'packages/database/prisma/migrations');
+const schemaExpectedMigrations = fs.existsSync(migrationsDir)
+  ? fs.readdirSync(migrationsDir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')).length
+  : 52;
+
 const manifest = {
   atlasVersion: tauriVersion,
   monitorVersion,
   apiBundleVersion: tauriVersion,
-  schemaExpectedMigrations: 51,
+  schemaExpectedMigrations,
   buildId: atlasBuildId,
   files: {
     monitorExeSha256: sha256File(monitorExeTarget),

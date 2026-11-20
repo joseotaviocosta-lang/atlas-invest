@@ -1,0 +1,45 @@
+Account Number:
+6AU-99999
+TEST INVESTOR
+OFFICE SERVING YOU
+AVENUE SECURITIES LLC
+Apex Clearing Corporation
+P.O. Box 9007
+South Windsor, CT 06074-9007
+Acct
+Type
+B/S
+Trade Date
+Settle Date
+QTY
+SYM
+PRICE
+Principal
+COMM
+Tran Fee
+Add'l
+Fees
+Tag
+Number
+Net Amount
+Trade#
+1
+B
+08/14/26
+08/17/26
+2.53778
+STNE
+9.5477000
+24.23
+0.00
+0.00
+0.00
+O2227
+24.23
+AVA0817
+Desc:
+***STONECO LTD CLASS A COMMON SHARES
+CUSIP:
+G85158106
+Currency:
+USD
