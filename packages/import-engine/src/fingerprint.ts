@@ -197,3 +197,28 @@ export function probableIncomeMatchKey(
   ].join('|');
   return createHash('sha256').update(canonical, 'utf8').digest('hex');
 }
+
+export interface CanonicalCashFingerprintInput {
+  readonly portfolioId: string;
+  readonly accountId: string;
+  readonly type: string;
+  readonly tradeDate: string;
+  readonly amount: string | null;
+  readonly currency: string;
+}
+
+/**
+ * APP-23G — cash events carry no asset, so their identity is the account plus
+ * the direction/date/amount/currency. Same semantics as income fingerprints.
+ */
+export function canonicalCashFingerprint(input: CanonicalCashFingerprintInput): string {
+  const canonical = [
+    input.portfolioId,
+    input.accountId,
+    input.type,
+    input.tradeDate,
+    canonicalDecimal(input.amount),
+    input.currency,
+  ].join('|');
+  return createHash('sha256').update(canonical, 'utf8').digest('hex');
+}

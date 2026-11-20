@@ -21,6 +21,7 @@ import {
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
   SUPPORTED_IMPORT_SOURCES,
+  canonicalCashFingerprint,
   canonicalConversionFingerprint,
   canonicalFingerprint,
   classifyOne,
@@ -429,7 +430,13 @@ export class PreviewPortfolioImportUseCase {
           quantity: row.quantity ?? '0',
           unitPrice: row.unitPrice ?? '0',
           fees: row.fees ?? '0',
-          ...(row.eventType === 'DIVIDEND' && row.grossAmount ? { amount: row.grossAmount } : {}),
+          ...((row.eventType === 'DIVIDEND' ||
+            row.eventType === 'DEPOSIT' ||
+            row.eventType === 'WITHDRAWAL' ||
+            row.eventType === 'FEE') &&
+          row.grossAmount
+            ? { amount: row.grossAmount }
+            : {}),
           ...(row.eventType === 'DIVIDEND' && row.withholding
             ? { taxes: row.withholding }
             : {}),
@@ -1064,7 +1071,18 @@ export class PreviewPortfolioImportUseCase {
       // Phase 5O-A: income rows carry the credited value; trades carry null.
       amount: json.amount?.amount ?? null,
       currency: json.currency,
-      fingerprint: isConversion
+      fingerprint:
+        !json.assetId &&
+        (json.type === 'DEPOSIT' || json.type === 'WITHDRAWAL' || json.type === 'FEE')
+          ? canonicalCashFingerprint({
+              portfolioId: json.portfolioId,
+              accountId: json.accountId,
+              type: json.type,
+              tradeDate: json.tradeDate,
+              amount: json.amount?.amount ?? null,
+              currency: json.currency,
+            })
+          : isConversion
         ? canonicalConversionFingerprint({
             portfolioId: json.portfolioId,
             accountId: json.accountId,

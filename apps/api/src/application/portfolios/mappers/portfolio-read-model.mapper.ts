@@ -4,9 +4,10 @@ import {
   AccountState,
   RealizedSummary,
   IncomeSummary,
+  CashFlowEvent,
   CashFlowSummary,
 } from '@atlas/portfolio-engine';
-import { Currency } from '@atlas/domain';
+import { Currency, Money } from '@atlas/domain';
 import { BadRequestException } from '@nestjs/common';
 import {
   PortfolioStateReadModel,
@@ -31,6 +32,40 @@ export interface HistoryFilterOptions {
 }
 
 export class PortfolioReadModelMapper {
+  /**
+   * APP-23G — derived cash balance from cash-flow events only.
+   * Inflows add, outflows subtract; grouped by account+currency so currencies
+   * are never summed. Dividends are not cash events and are not double counted.
+   */
+  static deriveCashBalances(
+    events: readonly CashFlowEvent[],
+  ): { byAccount: { accountId: string; currency: string; balance: string }[]; totals: { currency: string; balance: string }[] } {
+    const byAccount = new Map<string, Money>();
+    const totals = new Map<string, Money>();
+    for (const event of events) {
+      const currency = event.currency;
+      const key = `${String(event.accountId)}::${currency}`;
+      const signed =
+        event.direction === 'INFLOW'
+          ? event.amount
+          : Money.from(event.amount.amount, currency).negate();
+      const current = byAccount.get(key);
+      byAccount.set(key, current ? current.add(signed) : signed);
+      const total = totals.get(currency);
+      totals.set(currency, total ? total.add(signed) : signed);
+    }
+    return {
+      byAccount: [...byAccount.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, balance]) => {
+          const [accountId, currency] = key.split('::') as [string, string];
+          return { accountId, currency, balance: balance.amount };
+        }),
+      totals: [...totals.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([currency, balance]) => ({ currency, balance: balance.amount })),
+    };
+  }
   static toStateReadModel(
     result: ReplayResult,
     portfolioId: string,
@@ -66,6 +101,9 @@ export class PortfolioReadModelMapper {
     const cashFlowSummaries = PortfolioReadModelMapper.mapCashFlowSummaries(
       result.state.cashFlowSummary,
     );
+    const cashBalanceData = PortfolioReadModelMapper.deriveCashBalances(
+      [...result.state.accounts.values()].flatMap((account) => [...account.cashFlowEvents]),
+    );
 
     // 4. Completeness
     const hasIncompleteCostBasis = Array.from<AssetState>(result.state.assets.values()).some(
@@ -84,6 +122,8 @@ export class PortfolioReadModelMapper {
       realizedSummaries,
       incomeSummaries,
       cashFlowSummaries,
+      cashBalances: cashBalanceData.byAccount,
+      cashTotalsByCurrency: cashBalanceData.totals,
       replayMetadata: {
         engineVersion: result.engineVersion,
         asOfDate: asOfDate ?? null,

@@ -73,6 +73,9 @@ export const SUPPORTED_IMPORT_OPERATIONS = [
   'BONUS',
   'SUBSCRIPTION',
   'RECEIPT_CONVERSION',
+  'DEPOSIT',
+  'WITHDRAWAL',
+  'FEE',
 ] as const;
 export type SupportedImportOperation = (typeof SUPPORTED_IMPORT_OPERATIONS)[number];
 
@@ -84,9 +87,6 @@ export const DEFERRED_IMPORT_OPERATIONS = [
   'SPLIT',
   'REVERSE_SPLIT',
   'AMORTIZATION',
-  'DEPOSIT',
-  'WITHDRAWAL',
-  'FEE',
   'TAX',
 ] as const;
 

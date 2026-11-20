@@ -75,6 +75,18 @@ export interface PortfolioCompletenessReadModel {
   readonly costBasis: 'COMPLETE' | 'INCOMPLETE';
 }
 
+/** APP-23G — derived cash balance per account+currency (never cross-currency). */
+export interface CashBalanceReadModel {
+  readonly accountId: string;
+  readonly currency: string;
+  readonly balance: string;
+}
+
+export interface CashBalanceTotalReadModel {
+  readonly currency: string;
+  readonly balance: string;
+}
+
 export interface PortfolioStateReadModel {
   readonly portfolioId: string;
   readonly asOfDate: string | null;
@@ -85,6 +97,10 @@ export interface PortfolioStateReadModel {
   readonly realizedSummaries: readonly RealizedSummaryReadModel[];
   readonly incomeSummaries: readonly IncomeSummaryReadModel[];
   readonly cashFlowSummaries: readonly CashFlowSummaryReadModel[];
+  /** Derived from cash events only (no dividends, no FX) — per account+currency. */
+  readonly cashBalances: readonly CashBalanceReadModel[];
+  /** Derived totals per currency; currencies are never summed together. */
+  readonly cashTotalsByCurrency: readonly CashBalanceTotalReadModel[];
   readonly replayMetadata: ReplayMetadataReadModel;
 }
 

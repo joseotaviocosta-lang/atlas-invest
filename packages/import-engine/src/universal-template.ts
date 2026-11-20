@@ -547,6 +547,16 @@ export function canConfirmRow(input: {
     return input.isForeign || input.currency === 'BRL';
   }
 
+  // Cash movements and operational fees are value-only events in the native
+  // currency; the ledger already supports them (no asset required).
+  if (
+    input.eventType === 'DEPOSIT' ||
+    input.eventType === 'WITHDRAWAL' ||
+    input.eventType === 'FEE'
+  ) {
+    return true;
+  }
+
   return false;
 }
 

@@ -437,7 +437,12 @@ export class ConfirmPortfolioImportUseCase {
     command: ConfirmPortfolioImportCommand,
     candidate: ClassifiedCandidate,
   ): CreateTransactionCommand | null {
-    if (!candidate.assetId || !candidate.accountId) {
+    // APP-23G — cash events have no asset; they still require an account.
+    const isCashEvent =
+      candidate.operation === 'DEPOSIT' ||
+      candidate.operation === 'WITHDRAWAL' ||
+      candidate.operation === 'FEE';
+    if ((!candidate.assetId && !isCashEvent) || !candidate.accountId) {
       return null;
     }
     const base = {
@@ -457,8 +462,24 @@ export class ConfirmPortfolioImportUseCase {
       provider: candidate.provider,
       externalId: candidate.externalId,
       notes: this.buildNotes(command.fileName, candidate),
-      assetId: candidate.assetId,
+      ...(candidate.assetId ? { assetId: candidate.assetId } : {}),
     };
+    // APP-23G — cash movements and operational fees are value-only events in
+    // their native currency. They never touch positions or cost basis.
+    if (
+      candidate.operation === 'DEPOSIT' ||
+      candidate.operation === 'WITHDRAWAL' ||
+      candidate.operation === 'FEE'
+    ) {
+      if (!candidate.amount) return null;
+      return {
+        ...base,
+        ...(candidate.assetId ? { assetId: candidate.assetId } : {}),
+        type: candidate.operation,
+        amount: candidate.amount,
+        userId: command.userId,
+      };
+    }
     // Phase 5O-A: income events persist through the canonical income path
     // (value-only: amount, never quantity/price/fees). No withholding is
     // ever inferred: the ledger carries the known credited value as-is.

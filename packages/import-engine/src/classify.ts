@@ -12,6 +12,7 @@
 
 import {
   canonicalConversionFingerprint,
+  canonicalCashFingerprint,
   canonicalFingerprint,
   canonicalIncomeFingerprint,
   normalizeDecimalValue,
@@ -122,6 +123,12 @@ export function classifyOne(input: ClassifyInput): ClassifiedCandidate {
   // Income identity is value-only (amount), conversions use the dual-asset
   // key, trades use the full economic key.
   const isIncome = candidate.amount !== undefined;
+  // APP-23G — cash events have no asset: identity is account/date/amount/currency.
+  const isCashEvent =
+    candidate.operation === 'DEPOSIT' ||
+    candidate.operation === 'WITHDRAWAL' ||
+    candidate.operation === 'FEE';
+  const requiresAsset = !isCashEvent;
   const isConversion = candidate.operation === 'RECEIPT_CONVERSION';
   const targetAssetId = isConversion ? (targetAssetMatch?.asset?.id ?? null) : null;
   const targetAssetResolution: AssetMatch['resolution'] = isConversion
@@ -129,7 +136,16 @@ export function classifyOne(input: ClassifyInput): ClassifiedCandidate {
     : 'NOT_FOUND';
 
   let fingerprint: string | null = null;
-  if (assetId && accountId) {
+  if (isCashEvent && accountId) {
+    fingerprint = canonicalCashFingerprint({
+      portfolioId,
+      accountId,
+      type: candidate.operation,
+      tradeDate: candidate.tradeDate,
+      amount: candidate.amount ?? candidate.unitPrice ?? null,
+      currency: candidate.currency,
+    });
+  } else if (assetId && accountId) {
     fingerprint = isIncome
       ? canonicalIncomeFingerprint({
           portfolioId,
@@ -290,7 +306,7 @@ export function classifyOne(input: ClassifyInput): ClassifiedCandidate {
     } else if (
       duplicate === 'PROBABLE_DUPLICATE' ||
       duplicate === 'CONFLICT' ||
-      assetMatch.resolution !== 'RESOLVED' ||
+      (requiresAsset && assetMatch.resolution !== 'RESOLVED') ||
       (isConversion && targetAssetResolution !== 'RESOLVED') ||
       accountId === null ||
       conversionIssues.length > 0
