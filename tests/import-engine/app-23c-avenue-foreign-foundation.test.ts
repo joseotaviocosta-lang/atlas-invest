@@ -127,6 +127,11 @@ describe('APP-23C — foreign trade rows', () => {
     );
     expect(resolution.status).toBe('UNKNOWN_SECURITY');
     expect(resolution.asset).toBeNull();
+
+    // An unresolved security is never READY for import.
+    const row = build({ ticker: 'MSFT' });
+    expect(row.warnings).toContain('UNKNOWN_SECURITY');
+    expect(row.status).toBe('NEEDS_REVIEW');
   });
 });
 

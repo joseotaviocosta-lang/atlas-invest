@@ -258,9 +258,14 @@ export function buildForeignPreviewRow(input: ForeignPreviewInput): ForeignPrevi
   if (input.hasAccount === false) warnings.add('UNKNOWN_ACCOUNT');
 
   const ledgerMapped = hasCanonicalLedgerType(input.eventKind);
+  const needsReview =
+    warnings.has('MISSING_CURRENCY') ||
+    warnings.has('UNKNOWN_ACCOUNT') ||
+    warnings.has('UNKNOWN_EXCHANGE') ||
+    warnings.has('UNKNOWN_SECURITY');
   const status: ForeignPreviewRow['status'] = !ledgerMapped
     ? 'UNSUPPORTED'
-    : warnings.has('MISSING_CURRENCY') || warnings.has('UNKNOWN_ACCOUNT')
+    : needsReview
       ? 'NEEDS_REVIEW'
       : 'READY';
 
