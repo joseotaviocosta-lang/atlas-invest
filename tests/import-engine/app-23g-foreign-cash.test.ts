@@ -82,8 +82,10 @@ describe('APP-23G — cash events', () => {
     expect(row.issues.map((issue) => issue.code)).toContain('UNSUPPORTED_CURRENCY');
   });
 
-  it('CASE 4 — FX remains unsupported (no two-sided model yet)', () => {
-    const row = parseRow(cashRow({ event_type: 'FX', gross_amount: '5400.00' }));
+  it('CASE 4 — FX remains unsupported in v1 (no two-sided model yet)', () => {
+    const row = parseRow(
+      cashRow({ template_version: '1', event_type: 'FX', gross_amount: '5400.00' }),
+    );
     expect(row.status).toBe('UNSUPPORTED');
     expect(row.confirmCapable).toBe(false);
     expect(row.issues.map((issue) => issue.code)).toContain('UNSUPPORTED_EVENT');

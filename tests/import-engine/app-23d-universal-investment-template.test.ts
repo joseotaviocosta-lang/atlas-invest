@@ -86,7 +86,7 @@ describe('APP-23D — template generation and detection', () => {
   });
 
   it('fails closed on an unsupported template version', () => {
-    const rowParsed = firstRow([row({ template_version: '2' })]);
+    const rowParsed = firstRow([row({ template_version: '3' })]);
     expect(rowParsed.status).toBe('INVALID');
     expect(rowParsed.issues.map((issue) => issue.code)).toContain('UNSUPPORTED_TEMPLATE_VERSION');
     expect(rowParsed.confirmCapable).toBe(false);
@@ -218,8 +218,17 @@ describe('APP-23D — foreign rows', () => {
 });
 
 describe('APP-23D — unsupported events and cash', () => {
-  it('CASE 16 — FX is recognized as unsupported (never coerced into a trade)', () => {
-    const parsed = firstRow([row({ event_type: 'FX', asset: '', exchange: '', quantity: '', unit_price: '' })]);
+  it('CASE 16 — FX without two-sided fields (or v1) is recognized as unsupported (never coerced into a trade)', () => {
+    const parsed = firstRow([
+      row({
+        template_version: '1',
+        event_type: 'FX',
+        asset: '',
+        exchange: '',
+        quantity: '',
+        unit_price: '',
+      }),
+    ]);
     expect(parsed.status).toBe('UNSUPPORTED');
     expect(parsed.issues.map((issue) => issue.code)).toContain('UNSUPPORTED_EVENT');
     expect(parsed.confirmCapable).toBe(false);
