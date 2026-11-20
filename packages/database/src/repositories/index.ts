@@ -4,6 +4,7 @@ export * from './institution.repository';
 export * from './portfolio.repository';
 export * from './account.repository';
 export * from './transaction.repository';
+export * from './fx-event.repository';
 export * from './integration-run.repository';
 export * from './transaction-rectification.repository';
 export * from './transaction-rectification.repository';

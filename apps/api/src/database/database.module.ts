@@ -7,6 +7,7 @@ import {
   AssetRepository,
   AssetFiscalProfileRepository,
   TransactionRepository,
+  FxEventRepository,
   UserRepository,
   SessionRepository,
   PasswordResetTokenRepository,
@@ -60,6 +61,7 @@ import {
   ACCOUNT_REPOSITORY,
   ASSET_REPOSITORY,
   TRANSACTION_REPOSITORY,
+  FX_EVENT_REPOSITORY,
   USER_REPOSITORY,
   SESSION_REPOSITORY,
   PASSWORD_RESET_TOKEN_REPOSITORY,
@@ -140,6 +142,11 @@ type AtlasPrismaClient = ReturnType<typeof getPrismaClient>;
     {
       provide: TRANSACTION_REPOSITORY,
       useFactory: (prisma: AtlasPrismaClient) => new TransactionRepository(prisma),
+      inject: [PRISMA_CLIENT],
+    },
+    {
+      provide: FX_EVENT_REPOSITORY,
+      useFactory: (prisma: AtlasPrismaClient) => new FxEventRepository(prisma),
       inject: [PRISMA_CLIENT],
     },
     {
@@ -380,6 +387,7 @@ type AtlasPrismaClient = ReturnType<typeof getPrismaClient>;
     ACCOUNT_REPOSITORY,
     ASSET_REPOSITORY,
     TRANSACTION_REPOSITORY,
+  FX_EVENT_REPOSITORY,
     INTEGRATION_RUN_REPOSITORY,
     RECONCILIATION_DECISION_REPOSITORY,
     TRANSACTION_RECTIFICATION_REPOSITORY,

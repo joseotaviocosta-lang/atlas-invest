@@ -127,6 +127,7 @@ model Portfolio {
   contributionGoals           PortfolioContributionGoal[]
   aiConversations        AiConversation[]
   annualOpeningPositions AnnualOpeningPositionInputRecord[]
+  fxEvents               FxEvent[]
   reconciliationDecisions ReconciliationDecisionRecord[]
   transactionRectifications TransactionRectificationRecord[]
   costBasisEvidence      CostBasisEvidenceRecord[]
@@ -151,6 +152,7 @@ model Account {
   portfolio              Portfolio                          @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
   institution            Institution                        @relation(fields: [institutionId], references: [id], onDelete: Restrict)
   transactions           Transaction[]
+  fxEvents               FxEvent[]
   annualOpeningPositions AnnualOpeningPositionInputRecord[]
   costBasisEvidence      CostBasisEvidenceRecord[]
 
@@ -1808,3 +1810,33 @@ model AssetFiscalProfileRecord {
   @@map("asset_fiscal_profiles")
 }
 
+
+/// APP-23G-R1 — canonical two-sided FX conversion event.
+/// Append-only; never a security trade, never an income event.
+model FxEvent {
+  id              String    @id @default(uuid()) @db.Uuid
+  portfolioId     String    @map("portfolio_id") @db.Uuid
+  accountId       String    @map("account_id") @db.Uuid
+  eventDate       DateTime  @map("event_date") @db.Date
+  fromCurrency    String    @map("from_currency") @db.VarChar(3)
+  fromAmount      Decimal   @map("from_amount") @db.Decimal(38, 18)
+  toCurrency      String    @map("to_currency") @db.VarChar(3)
+  toAmount        Decimal   @map("to_amount") @db.Decimal(38, 18)
+  feeAmount       Decimal?  @map("fee_amount") @db.Decimal(38, 18)
+  feeCurrency     String?   @map("fee_currency") @db.VarChar(3)
+  rate            Decimal?  @db.Decimal(38, 18)
+  source          String    @default("MANUAL") @db.VarChar(50)
+  provider        String?   @db.VarChar(100)
+  sourceReference String?   @map("source_reference") @db.VarChar(255)
+  externalId      String?   @map("external_id") @db.VarChar(255)
+  notes           String?
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  account   Account   @relation(fields: [accountId, portfolioId], references: [id, portfolioId], onDelete: Cascade)
+
+  @@unique([portfolioId, provider, externalId])
+  @@index([portfolioId, eventDate])
+  @@index([accountId])
+  @@map("fx_events")
+}
