@@ -45,7 +45,7 @@ import {
   parseUniversalTemplateMatrix,
   detectUniversalTemplate,
   readUniversalTemplateXlsx,
-  ATLAS_TEMPLATE_VERSION,
+  SUPPORTED_TEMPLATE_VERSIONS,
   summarize,
   CsvParseError,
   type AccountRef,
@@ -108,6 +108,16 @@ export type PreviewCandidate = ClassifiedCandidate & {
   /** APP-23F — income with foreign withholding (display + persistence). */
   readonly withholding?: string | null;
   readonly netAmount?: string | null;
+  /** APP-23G-R1 — two-sided FX payload (only for event_type FX). */
+  readonly fx?: {
+    readonly fromCurrency: string;
+    readonly fromAmount: string;
+    readonly toCurrency: string;
+    readonly toAmount: string;
+    readonly rate: string | null;
+    readonly feeAmount: string | null;
+    readonly feeCurrency: string | null;
+  } | null;
 };
 
 export interface PortfolioImportPreview {
@@ -159,6 +169,8 @@ interface PipelineContext {
   nonConfirmableRows?: CanonicalInvestmentImportRow[];
   /** APP-23F — all rows of the universal template (display fields). */
   universalRows?: CanonicalInvestmentImportRow[];
+  /** APP-23G-R1 — valid FX rows (persisted as FxEvent, not transactions). */
+  fxRows?: CanonicalInvestmentImportRow[];
   notices: MovementNotice[];
   detectedLayout: B3LayoutType | null;
   detectedName: string | null;
@@ -299,6 +311,7 @@ export class PreviewPortfolioImportUseCase {
     let movementNotices: MovementNotice[] = [];
     let nonConfirmableRows: CanonicalInvestmentImportRow[] = [];
     let universalRows: CanonicalInvestmentImportRow[] = [];
+    let fxRows: CanonicalInvestmentImportRow[] = [];
     let defaultProviderName = 'CSV';
     // Hotfix B1 — detected layout is the source of truth for parsing AND
     // safety gates. Declared sourceType is only a client hint.
@@ -407,9 +420,9 @@ export class PreviewPortfolioImportUseCase {
           parsedTemplate.headerIssues.map((issue) => issue.message).join(' '),
         );
       }
-      if (parsedTemplate.version !== ATLAS_TEMPLATE_VERSION) {
+      if (!(SUPPORTED_TEMPLATE_VERSIONS as readonly string[]).includes(parsedTemplate.version ?? '')) {
         throw new ImportValidationError(
-          `Versão do modelo não suportada (${parsedTemplate.version ?? 'ausente'}). Esperado: ${ATLAS_TEMPLATE_VERSION}.`,
+          `Versão do modelo não suportada (${parsedTemplate.version ?? 'ausente'}). Suportadas: ${SUPPORTED_TEMPLATE_VERSIONS.join(', ')}.`,
         );
       }
       if (parsedTemplate.empty) {
@@ -417,9 +430,12 @@ export class PreviewPortfolioImportUseCase {
       }
 
       universalRows = [...parsedTemplate.rows];
+      fxRows = parsedTemplate.rows.filter(
+        (row) => row.eventType === 'FX' && row.confirmCapable,
+      );
       nonConfirmableRows = parsedTemplate.rows.filter((row) => !row.confirmCapable);
       normalized = parsedTemplate.rows
-        .filter((row) => row.confirmCapable)
+        .filter((row) => row.confirmCapable && row.eventType !== 'FX')
         .map((row) => ({
           rowNumber: row.rowNumber,
           tradeDate: row.date,
@@ -604,6 +620,7 @@ export class PreviewPortfolioImportUseCase {
       normalized,
       ...(nonConfirmableRows.length > 0 ? { nonConfirmableRows } : {}),
       ...(universalRows.length > 0 ? { universalRows: [...universalRows] } : {}),
+      ...(fxRows.length > 0 ? { fxRows: [...fxRows] } : {}),
       notices: movementNotices,
       detectedLayout,
       detectedName,
@@ -848,7 +865,63 @@ export class PreviewPortfolioImportUseCase {
       },
     );
 
-    const allCandidates: PreviewCandidate[] = [...gated, ...previewOnlyCandidates];
+    // APP-23G-R1 — FX rows preview as their own event (two currencies).
+    const fxCandidates: PreviewCandidate[] = (context.fxRows ?? []).map((row) => {
+      const accountMatches = row.accountLabel
+        ? context.accounts.filter(
+            (account) =>
+              account.name.trim().toLowerCase() === row.accountLabel!.trim().toLowerCase(),
+          )
+        : [];
+      const account = accountMatches.length === 1 ? accountMatches[0] : null;
+      return {
+        rowNumber: row.rowNumber,
+        tradeDate: row.date,
+        ticker: '',
+        operation: 'FX' as unknown as ClassifiedCandidate['operation'],
+        rawOperation: 'FX',
+        quantity: '0',
+        unitPrice: '0',
+        fees: row.fees ?? '0',
+        currency: row.fromCurrency ?? row.currency,
+        ...(row.institutionRaw ? { brokerLabel: row.institutionRaw } : {}),
+        ...(row.accountLabel ? { accountLabel: row.accountLabel } : {}),
+        ...(row.institutionRaw
+          ? { normalizedInstitution: normalizeB3InstitutionName(row.institutionRaw) }
+          : {}),
+        ...(row.externalId ? { externalId: row.externalId } : {}),
+        ...(row.notes || row.description || row.sourceReference
+          ? {
+              notes: [row.notes, row.description, row.sourceReference]
+                .filter(Boolean)
+                .join(' | '),
+            }
+          : {}),
+        status: account ? ('READY' as const) : ('NEEDS_REVIEW' as const),
+        issues: account
+          ? []
+          : [{ code: 'UNKNOWN_ACCOUNT', message: 'Conta não identificada.' }],
+        assetId: null,
+        assetResolution: 'NOT_FOUND' as const,
+        targetAssetId: null,
+        targetAssetResolution: 'NOT_FOUND' as const,
+        accountId: account?.id ?? null,
+        accountResolution: account ? ('RESOLVED' as const) : ('NOT_FOUND' as const),
+        fingerprint: null,
+        duplicate: 'NEW' as const,
+        provider: context.provider,
+        fx: {
+          fromCurrency: String(row.fromCurrency),
+          fromAmount: String(row.fromAmount),
+          toCurrency: String(row.toCurrency),
+          toAmount: String(row.toAmount),
+          rate: row.fxRate,
+          feeAmount: row.fees,
+          feeCurrency: row.feeCurrency,
+        },
+      };
+    });
+    const allCandidates: PreviewCandidate[] = [...gated, ...previewOnlyCandidates, ...fxCandidates];
 
     // Unique Asset Summary
     const assetSummaryMap = new Map<string, UniqueAssetSummary>();

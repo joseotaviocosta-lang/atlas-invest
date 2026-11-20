@@ -1,7 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { LocalDate } from '@atlas/domain';
-import { DuplicateExternalTransactionError } from '@atlas/database';
+import { LocalDate, Money } from '@atlas/domain';
+import {
+  DuplicateExternalTransactionError,
+  type IFxEventRepository,
+} from '@atlas/database';
 import type { ClassifiedCandidate } from '@atlas/import-engine';
 import {
   verifyUnsettledTradeResolution,
@@ -15,6 +18,7 @@ import {
   type PreviewPortfolioImportCommand,
 } from './preview-portfolio-import.use-case';
 import { IntegrationRunService } from './integration-run.service';
+import { FX_EVENT_REPOSITORY } from '../../database/tokens';
 
 export interface ConfirmRowDecision {
   rowNumber: number;
@@ -74,6 +78,8 @@ export interface PortfolioImportReceipt {
   unsupportedCount: number;
   errorCount: number;
   transactionIds: string[];
+  /** APP-23G-R1 — FX events persisted by this confirmation (not transactions). */
+  fxEventIds?: string[];
   confirmedAt: string;
 }
 
@@ -98,6 +104,8 @@ export class ConfirmPortfolioImportUseCase {
     private readonly createTransactionUseCase: CreateTransactionUseCase,
     @Inject(IntegrationRunService)
     private readonly runService: IntegrationRunService,
+    @Inject(FX_EVENT_REPOSITORY)
+    private readonly fxEventRepository: IFxEventRepository,
   ) {}
 
   async execute(command: ConfirmPortfolioImportCommand): Promise<PortfolioImportReceipt> {
@@ -150,6 +158,7 @@ export class ConfirmPortfolioImportUseCase {
 
     const commands: CreateTransactionCommand[] = [];
     const failed: ImportRowFailure[] = [];
+    const fxEventIds: string[] = [];
     let skippedDuplicates = 0;
     let skippedByUser = 0;
 
@@ -157,6 +166,22 @@ export class ConfirmPortfolioImportUseCase {
       const decision = decisions.get(candidate.rowNumber);
       if (decision?.action === 'skip') {
         skippedByUser += 1;
+        continue;
+      }
+
+      if (candidate.fx) {
+        const outcome = await this.persistFxCandidate(command, candidate);
+        if (outcome.status === 'created') {
+          fxEventIds.push(outcome.id);
+        } else if (outcome.status === 'duplicate') {
+          skippedDuplicates += 1;
+        } else {
+          failed.push({
+            rowNumber: candidate.rowNumber,
+            message: 'Câmbio com identificador externo já existente e valores diferentes',
+            kind: 'error',
+          });
+        }
         continue;
       }
 
@@ -261,7 +286,7 @@ export class ConfirmPortfolioImportUseCase {
       provider: preview.provider,
       fileName: command.fileName,
       totalRows: preview.summary.totalRows,
-      created: created.length,
+      created: created.length + fxEventIds.length,
       skippedDuplicates,
       skippedByUser,
       failed,
@@ -269,6 +294,7 @@ export class ConfirmPortfolioImportUseCase {
       unsupportedCount,
       errorCount,
       transactionIds: created.map((transaction) => transaction.id),
+      ...(fxEventIds.length > 0 ? { fxEventIds } : {}),
       confirmedAt: new Date().toISOString(),
     };
     // Phase 5P-PRE: the run records what the ledger actually received —
@@ -293,7 +319,7 @@ export class ConfirmPortfolioImportUseCase {
         portfolioId: command.portfolioId,
         userId: command.userId,
         status: runPendingReviewCount > 0 ? 'PARTIAL' : 'COMPLETED',
-        confirmed: created.length,
+        confirmed: created.length + fxEventIds.length,
         // Rejected rows (invalid, unsupported, undecided) count as ignored:
         // confirmed + ignored always reconciles to the previewed total.
         ignored: skippedDuplicates + skippedByUser + failed.length,
@@ -433,6 +459,78 @@ export class ConfirmPortfolioImportUseCase {
     };
   }
 
+  /**
+   * APP-23G-R1 — persists a validated FX row as a two-sided FxEvent.
+   * Idempotency: provider+externalId when present, otherwise the economic
+   * identity (account, date, both currencies and amounts). Never merges and
+   * never rewrites an existing event.
+   */
+  private async persistFxCandidate(
+    command: ConfirmPortfolioImportCommand,
+    candidate: ClassifiedCandidate & {
+      fx?: {
+        fromCurrency: string;
+        fromAmount: string;
+        toCurrency: string;
+        toAmount: string;
+        rate: string | null;
+        feeAmount: string | null;
+        feeCurrency: string | null;
+      } | null;
+    },
+  ): Promise<{ status: 'created'; id: string } | { status: 'duplicate' } | { status: 'conflict' }> {
+    const fx = candidate.fx;
+    if (!fx || !candidate.accountId) return { status: 'conflict' };
+
+    const sameEconomic = (row: {
+      accountId: string;
+      eventDate: string;
+      fromCurrency: string;
+      fromAmount: string;
+      toCurrency: string;
+      toAmount: string;
+    }): boolean =>
+      row.accountId === candidate.accountId &&
+      row.eventDate === candidate.tradeDate &&
+      row.fromCurrency === fx.fromCurrency &&
+      row.toCurrency === fx.toCurrency &&
+      Money.from(row.fromAmount, fx.fromCurrency).equals(
+        Money.from(fx.fromAmount, fx.fromCurrency),
+      ) &&
+      Money.from(row.toAmount, fx.toCurrency).equals(Money.from(fx.toAmount, fx.toCurrency));
+
+    if (candidate.externalId) {
+      const existing = await this.fxEventRepository.findByProviderExternalId(
+        command.portfolioId,
+        candidate.provider,
+        candidate.externalId,
+      );
+      if (existing) {
+        return sameEconomic(existing) ? { status: 'duplicate' } : { status: 'conflict' };
+      }
+    }
+
+    const events = await this.fxEventRepository.findByPortfolioId(command.portfolioId);
+    if (events.some(sameEconomic)) return { status: 'duplicate' };
+
+    const created = await this.fxEventRepository.create({
+      portfolioId: command.portfolioId,
+      accountId: candidate.accountId,
+      eventDate: candidate.tradeDate,
+      fromCurrency: fx.fromCurrency,
+      fromAmount: fx.fromAmount,
+      toCurrency: fx.toCurrency,
+      toAmount: fx.toAmount,
+      ...(fx.feeAmount ? { feeAmount: fx.feeAmount } : {}),
+      ...(fx.feeCurrency ? { feeCurrency: fx.feeCurrency } : {}),
+      ...(fx.rate ? { rate: fx.rate } : {}),
+      source: 'CSV',
+      provider: candidate.provider,
+      ...(candidate.externalId ? { externalId: candidate.externalId } : {}),
+      ...(candidate.notes ? { sourceReference: candidate.notes.slice(0, 255) } : {}),
+    });
+    return { status: 'created', id: created.id };
+  }
   private buildCommand(
     command: ConfirmPortfolioImportCommand,
     candidate: ClassifiedCandidate,

@@ -19,7 +19,9 @@ import type { ImportPreviewWarning } from './institution-sources';
 import { isForeignInstitution, resolveCanonicalInstitution } from './institution-sources';
 
 export const ATLAS_TEMPLATE_ID = 'ATLAS-INVESTMENTS';
-export const ATLAS_TEMPLATE_VERSION = '1';
+export const ATLAS_TEMPLATE_VERSION = '2';
+/** v1 files remain valid forever; v2 adds the two-sided FX fields. */
+export const SUPPORTED_TEMPLATE_VERSIONS = ['1', '2'] as const;
 export const ATLAS_TEMPLATE_PARSER_VERSION = 'atlas-universal-template@1';
 export const ATLAS_TEMPLATE_XLSX_FILE = 'Atlas_Importacao_Investimentos.xlsx';
 export const ATLAS_TEMPLATE_CSV_FILE = 'Atlas_Importacao_Investimentos.csv';
@@ -39,11 +41,17 @@ export const UNIVERSAL_TEMPLATE_CORE_COLUMNS = [
   'unit_price',
   'gross_amount',
   'fees',
+  'from_currency',
+  'from_amount',
+  'to_currency',
+  'to_amount',
 ] as const;
 
 /** Optional columns understood by the parser. */
 export const UNIVERSAL_TEMPLATE_OPTIONAL_COLUMNS = [
   'asset_type',
+  'fx_rate',
+  'fee_currency',
   'settlement_date',
   'withholding',
   'withholding_kind',
@@ -69,11 +77,12 @@ export const TEMPLATE_EVENT_TYPES = [
   'DEPOSIT',
   'WITHDRAWAL',
   'FEE',
+  'FX',
 ] as const;
 export type TemplateEventType = (typeof TEMPLATE_EVENT_TYPES)[number];
 
 /** Recognized labels that are explicitly not representable yet. */
-export const TEMPLATE_UNSUPPORTED_EVENT_LABELS = ['FX', 'CORPORATE_ACTION'] as const;
+export const TEMPLATE_UNSUPPORTED_EVENT_LABELS = ['CORPORATE_ACTION'] as const;
 
 export const TEMPLATE_CURRENCIES = ['BRL', 'USD'] as const;
 export const TEMPLATE_WITHHOLDING_KINDS = ['FOREIGN_WITHHOLDING'] as const;
@@ -107,6 +116,13 @@ export interface CanonicalInvestmentImportRow {
   readonly unitPrice: string | null;
   readonly grossAmount: string | null;
   readonly fees: string | null;
+  /** APP-23G-R1 — two-sided FX fields (v2). Null for non-FX rows. */
+  readonly fromCurrency: string | null;
+  readonly fromAmount: string | null;
+  readonly toCurrency: string | null;
+  readonly toAmount: string | null;
+  readonly fxRate: string | null;
+  readonly feeCurrency: string | null;
   readonly withholding: string | null;
   readonly withholdingKind: string | null;
   readonly netAmount: string | null;
@@ -168,12 +184,13 @@ function cell(row: readonly string[], index: number | undefined): string {
   return (row[index] ?? '').trim();
 }
 
-type EventFamily = 'TRADE' | 'INCOME' | 'CASH' | 'UNSUPPORTED';
+type EventFamily = 'TRADE' | 'INCOME' | 'CASH' | 'FX' | 'UNSUPPORTED';
 
 function eventFamily(eventType: string): EventFamily {
   if (eventType === 'BUY' || eventType === 'SELL') return 'TRADE';
   if (eventType === 'DIVIDEND') return 'INCOME';
   if (eventType === 'DEPOSIT' || eventType === 'WITHDRAWAL' || eventType === 'FEE') return 'CASH';
+  if (eventType === 'FX') return 'FX';
   return 'UNSUPPORTED';
 }
 
@@ -269,11 +286,11 @@ function buildRow(input: {
   const warnings = new Set<ImportPreviewWarning>();
 
   const templateVersion = get('template_version') || input.expectedVersion || '';
-  if (templateVersion !== ATLAS_TEMPLATE_VERSION) {
+  if (!(SUPPORTED_TEMPLATE_VERSIONS as readonly string[]).includes(templateVersion)) {
     issues.push({
       code: 'UNSUPPORTED_TEMPLATE_VERSION',
       field: 'template_version',
-      message: `Versão de modelo não suportada: "${templateVersion || '(vazia)'}". Esperado: ${ATLAS_TEMPLATE_VERSION}.`,
+      message: `Versão de modelo não suportada: "${templateVersion || '(vazia)'}". Suportadas: ${SUPPORTED_TEMPLATE_VERSIONS.join(', ')}.`,
     });
   }
 
@@ -317,7 +334,9 @@ function buildRow(input: {
 
   const eventRaw = get('event_type').toUpperCase();
   const eventType = eventRaw;
-  const family = eventFamily(eventType);
+  const isV1 = templateVersion === '1';
+  // In v1, FX is not representable because v1 lacks two-sided columns.
+  const family = isV1 && eventType === 'FX' ? 'UNSUPPORTED' : eventFamily(eventType);
   if (!eventType) {
     issues.push({ code: 'MISSING_EVENT', field: 'event_type', message: 'Tipo de evento é obrigatório.' });
   } else if (family === 'UNSUPPORTED') {
@@ -332,15 +351,17 @@ function buildRow(input: {
   const assetType = get('asset_type').toUpperCase() || null;
   const exchange = get('exchange').toUpperCase() || null;
   const currency = get('currency').toUpperCase();
-  if (!currency) {
-    issues.push({ code: 'MISSING_CURRENCY', field: 'currency', message: 'Moeda é obrigatória.' });
-    warnings.add('MISSING_CURRENCY');
-  } else if (!(TEMPLATE_CURRENCIES as readonly string[]).includes(currency)) {
-    issues.push({
-      code: 'UNSUPPORTED_CURRENCY',
-      field: 'currency',
-      message: `Moeda "${currency}" não suportada. Use BRL ou USD.`,
-    });
+  if (family !== 'FX') {
+    if (!currency) {
+      issues.push({ code: 'MISSING_CURRENCY', field: 'currency', message: 'Moeda é obrigatória.' });
+      warnings.add('MISSING_CURRENCY');
+    } else if (!(TEMPLATE_CURRENCIES as readonly string[]).includes(currency)) {
+      issues.push({
+        code: 'UNSUPPORTED_CURRENCY',
+        field: 'currency',
+        message: `Moeda "${currency}" não suportada. Use BRL ou USD.`,
+      });
+    }
   }
 
   const quantity = get('quantity') || null;
@@ -350,6 +371,13 @@ function buildRow(input: {
   const withholding = get('withholding') || null;
   const netAmount = get('net_amount') || null;
   const withholdingKind = get('withholding_kind').toUpperCase() || null;
+  // APP-23G-R1 — two-sided FX fields (v2). Ignored for non-FX rows.
+  const fromCurrency = get('from_currency').toUpperCase() || null;
+  const fromAmount = get('from_amount') || null;
+  const toCurrency = get('to_currency').toUpperCase() || null;
+  const toAmount = get('to_amount') || null;
+  const fxRate = get('fx_rate') || null;
+  const feeCurrency = get('fee_currency').toUpperCase() || null;
 
   for (const [field, value] of [
     ['quantity', quantity],
@@ -358,6 +386,9 @@ function buildRow(input: {
     ['fees', fees],
     ['withholding', withholding],
     ['net_amount', netAmount],
+    ['from_amount', fromAmount],
+    ['to_amount', toAmount],
+    ['fx_rate', fxRate],
   ] as const) {
     if (value !== null && !isStrictDecimal(value)) {
       issues.push({
@@ -447,6 +478,64 @@ function buildRow(input: {
   if (family === 'CASH') {
     if (!grossAmount) issues.push({ code: 'MISSING_AMOUNT', field: 'gross_amount', message: 'Valor é obrigatório.' });
   }
+  if (family === 'FX') {
+    // APP-23G-R1 — both sides are mandatory and must be distinct currencies.
+    if (!fromCurrency) {
+      issues.push({ code: 'MISSING_FROM_CURRENCY', field: 'from_currency', message: 'Moeda de origem é obrigatória.' });
+    }
+    if (!fromAmount) {
+      issues.push({ code: 'MISSING_FROM_AMOUNT', field: 'from_amount', message: 'Valor de origem é obrigatório.' });
+    }
+    if (!toCurrency) {
+      issues.push({ code: 'MISSING_TO_CURRENCY', field: 'to_currency', message: 'Moeda de destino é obrigatória.' });
+    }
+    if (!toAmount) {
+      issues.push({ code: 'MISSING_TO_AMOUNT', field: 'to_amount', message: 'Valor de destino é obrigatório.' });
+    }
+    for (const [field, value] of [
+      ['from_currency', fromCurrency],
+      ['to_currency', toCurrency],
+    ] as const) {
+      if (value && !(TEMPLATE_CURRENCIES as readonly string[]).includes(value)) {
+        issues.push({
+          code: 'UNSUPPORTED_CURRENCY',
+          field,
+          message: `Moeda "${value}" não suportada. Use BRL ou USD.`,
+        });
+      }
+    }
+    if (fromCurrency && toCurrency && fromCurrency === toCurrency) {
+      issues.push({
+        code: 'SAME_CURRENCY_FX',
+        field: 'to_currency',
+        message: 'Câmbio exige moedas de origem e destino diferentes.',
+      });
+    }
+    const positive = (value: string | null): boolean =>
+      value !== null && isStrictDecimal(value) && Money.from(value, 'BRL').isPositive();
+    if (fromAmount && isStrictDecimal(fromAmount) && !positive(fromAmount)) {
+      issues.push({ code: 'INVALID_FX_AMOUNT', field: 'from_amount', message: 'Valor de origem deve ser positivo.' });
+    }
+    if (toAmount && isStrictDecimal(toAmount) && !positive(toAmount)) {
+      issues.push({ code: 'INVALID_FX_AMOUNT', field: 'to_amount', message: 'Valor de destino deve ser positivo.' });
+    }
+    if (fxRate && isStrictDecimal(fxRate) && !positive(fxRate)) {
+      issues.push({ code: 'INVALID_FX_RATE', field: 'fx_rate', message: 'Taxa deve ser positiva.' });
+    }
+    if (fees && !feeCurrency) {
+      issues.push({ code: 'MISSING_FEE_CURRENCY', field: 'fee_currency', message: 'Tarifa exige moeda.' });
+    }
+    if (feeCurrency && !fees) {
+      issues.push({ code: 'MISSING_FEE_AMOUNT', field: 'fees', message: 'Moeda da tarifa exige valor.' });
+    }
+    if (feeCurrency && !(TEMPLATE_CURRENCIES as readonly string[]).includes(feeCurrency)) {
+      issues.push({
+        code: 'UNSUPPORTED_CURRENCY',
+        field: 'fee_currency',
+        message: `Moeda da tarifa "${feeCurrency}" não suportada. Use BRL ou USD.`,
+      });
+    }
+  }
 
   if (withholdingKind && !(TEMPLATE_WITHHOLDING_KINDS as readonly string[]).includes(withholdingKind)) {
     issues.push({
@@ -505,6 +594,12 @@ function buildRow(input: {
     unitPrice,
     grossAmount,
     fees,
+    fromCurrency,
+    fromAmount,
+    toCurrency,
+    toAmount,
+    fxRate,
+    feeCurrency,
     withholding,
     withholdingKind,
     netAmount,
@@ -533,6 +628,8 @@ export function canConfirmRow(input: {
   isForeign: boolean;
   withholding: string | null;
 }): boolean {
+  // APP-23G-R1 — a valid two-sided FX row is persistable as its own event.
+  if (input.eventType === 'FX') return true;
   // Trades: Brazilian or foreign, both persistable with native currency.
   if (input.eventType === 'BUY' || input.eventType === 'SELL') return true;
 
@@ -609,88 +706,99 @@ export interface UniversalTemplateExample {
   readonly cells: readonly string[];
 }
 
+function exampleRow(
+  label: string,
+  values: Readonly<Record<string, string>>,
+): UniversalTemplateExample {
+  return { label, cells: UNIVERSAL_TEMPLATE_COLUMNS.map((column) => values[column] ?? '') };
+}
+
 /** Synthetic examples only — never user data. Marked as examples in the sheet. */
 export const UNIVERSAL_TEMPLATE_EXAMPLES: readonly UniversalTemplateExample[] = Object.freeze([
-  {
-    label: 'EXEMPLO — REMOVER ANTES DE IMPORTAR (Brasil)',
-    cells: [
-      ATLAS_TEMPLATE_VERSION,
-      'NUBANK',
-      'Nubank — Conta de Investimentos',
-      '2026-10-08',
-      'BUY',
-      'ITSA4',
-      'STOCK',
-      'B3',
-      'BRL',
-      '100',
-      '10.50',
-      '1050.00',
-      '0',
-      '',
-      '',
-      '',
-      '',
-      'exemplo-br-1',
-      'Compra exemplo',
-      'exemplo sintético',
-      '',
-    ],
-  },
-  {
-    label: 'EXEMPLO — REMOVER ANTES DE IMPORTAR (Exterior)',
-    cells: [
-      ATLAS_TEMPLATE_VERSION,
-      'AVENUE',
-      'Avenue — Investment Account',
-      '2026-10-15',
-      'BUY',
-      'AAPL',
-      'STOCK',
-      'NASDAQ',
-      'USD',
-      '0.5',
-      '212.34',
-      '106.17',
-      '0',
-      '',
-      '',
-      '',
-      '',
-      'exemplo-us-1',
-      'Compra fracionada exemplo',
-      'exemplo sintético',
-      '',
-    ],
-  },
-  {
-    label: 'EXEMPLO — REMOVER ANTES DE IMPORTAR (Dividendo)',
-    cells: [
-      ATLAS_TEMPLATE_VERSION,
-      'AVENUE',
-      'Avenue — Investment Account',
-      '2026-10-20',
-      'DIVIDEND',
-      'AAPL',
-      'STOCK',
-      'NASDAQ',
-      'USD',
-      '',
-      '',
-      '10.00',
-      '',
-      '',
-      '3.00',
-      'FOREIGN_WITHHOLDING',
-      '7.00',
-      'exemplo-div-1',
-      'Dividendo exemplo',
-      'exemplo sintético',
-      '',
-    ],
-  },
+  exampleRow('EXEMPLO — REMOVER ANTES DE IMPORTAR (Brasil)', {
+    template_version: ATLAS_TEMPLATE_VERSION,
+    institution: 'NUBANK',
+    account: 'Nubank — Conta de Investimentos',
+    date: '2026-10-08',
+    event_type: 'BUY',
+    asset: 'ITSA4',
+    asset_type: 'STOCK',
+    exchange: 'B3',
+    currency: 'BRL',
+    quantity: '100',
+    unit_price: '10.50',
+    gross_amount: '1050.00',
+    fees: '0',
+    external_id: 'exemplo-br-1',
+    description: 'Compra exemplo',
+    source_reference: 'exemplo sintético',
+  }),
+  exampleRow('EXEMPLO — REMOVER ANTES DE IMPORTAR (Exterior)', {
+    template_version: ATLAS_TEMPLATE_VERSION,
+    institution: 'AVENUE',
+    account: 'Avenue — Investment Account',
+    date: '2026-10-15',
+    event_type: 'BUY',
+    asset: 'AAPL',
+    asset_type: 'STOCK',
+    exchange: 'NASDAQ',
+    currency: 'USD',
+    quantity: '0.5',
+    unit_price: '212.34',
+    gross_amount: '106.17',
+    fees: '0',
+    external_id: 'exemplo-us-1',
+    description: 'Compra fracionada exemplo',
+    source_reference: 'exemplo sintético',
+  }),
+  exampleRow('EXEMPLO — REMOVER ANTES DE IMPORTAR (Dividendo)', {
+    template_version: ATLAS_TEMPLATE_VERSION,
+    institution: 'AVENUE',
+    account: 'Avenue — Investment Account',
+    date: '2026-10-20',
+    event_type: 'DIVIDEND',
+    asset: 'AAPL',
+    asset_type: 'STOCK',
+    exchange: 'NASDAQ',
+    currency: 'USD',
+    gross_amount: '10.00',
+    withholding: '3.00',
+    withholding_kind: 'FOREIGN_WITHHOLDING',
+    net_amount: '7.00',
+    external_id: 'exemplo-div-1',
+    description: 'Dividendo exemplo',
+    source_reference: 'exemplo sintético',
+  }),
+  exampleRow('EXEMPLO — REMOVER ANTES DE IMPORTAR (Câmbio BRL → USD)', {
+    template_version: ATLAS_TEMPLATE_VERSION,
+    institution: 'AVENUE',
+    account: 'Avenue — Investment Account',
+    date: '2026-10-21',
+    event_type: 'FX',
+    from_currency: 'BRL',
+    from_amount: '5400.00',
+    to_currency: 'USD',
+    to_amount: '1000.00',
+    fx_rate: '5.40',
+    fees: '20.00',
+    fee_currency: 'BRL',
+    external_id: 'exemplo-fx-1',
+    description: 'Conversão exemplo',
+    source_reference: 'exemplo sintético',
+  }),
+  exampleRow('EXEMPLO — REMOVER ANTES DE IMPORTAR (Depósito USD)', {
+    template_version: ATLAS_TEMPLATE_VERSION,
+    institution: 'AVENUE',
+    account: 'Avenue — Investment Account',
+    date: '2026-10-22',
+    event_type: 'DEPOSIT',
+    currency: 'USD',
+    gross_amount: '1000.00',
+    external_id: 'exemplo-cash-1',
+    description: 'Depósito exemplo',
+    source_reference: 'exemplo sintético',
+  }),
 ]);
-
 export const UNIVERSAL_TEMPLATE_INSTRUCTIONS: readonly string[] = Object.freeze([
   'Modelo de importação do Atlas — formato de transporte, não é backup nem extrato da corretora.',
   'Preencha apenas a aba Operacoes. A aba Exemplos é ilustrativa e não é importada.',
