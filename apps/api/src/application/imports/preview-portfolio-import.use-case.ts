@@ -41,6 +41,10 @@ import {
   normalizeB3InstitutionName,
   matchAccountForB3Institution,
   resolveDocumentCustody,
+  parseUniversalTemplateMatrix,
+  detectUniversalTemplate,
+  readUniversalTemplateXlsx,
+  ATLAS_TEMPLATE_VERSION,
   summarize,
   CsvParseError,
   type AccountRef,
@@ -48,6 +52,7 @@ import {
   type AssetRef,
   type B3LayoutType,
   type CanonicalInstitutionCode,
+  type CanonicalInvestmentImportRow,
   type ClassifiedCandidate,
   type ExistingLedgerRow,
   type ImportPreviewWarning,
@@ -142,6 +147,12 @@ export interface PortfolioImportPreview {
 interface PipelineContext {
   provider: string;
   normalized: NormalizedCandidate[];
+  /**
+   * APP-23D — rows parsed from the Atlas universal template that must appear in
+   * the preview but are explicitly not confirmable (foreign, cash, withholding,
+   * unsupported events). They never reach the ledger.
+   */
+  nonConfirmableRows?: CanonicalInvestmentImportRow[];
   notices: MovementNotice[];
   detectedLayout: B3LayoutType | null;
   detectedName: string | null;
@@ -153,6 +164,26 @@ interface PipelineContext {
 }
 
 const TEXT_ENCODER = new TextEncoder();
+
+/** APP-23D — friendly text for preview-only warnings. */
+function previewWarningMessage(warning: ImportPreviewWarning): string {
+  switch (warning) {
+    case 'FOREIGN_TAX_UNSUPPORTED':
+      return 'Tributação internacional não suportada: esta linha aparece na prévia, mas não pode ser confirmada.';
+    case 'UNKNOWN_INSTITUTION':
+      return 'Instituição não identificada no modelo.';
+    case 'UNKNOWN_EXCHANGE':
+      return 'Exchange ausente para ativo estrangeiro.';
+    case 'UNKNOWN_ACCOUNT':
+      return 'Conta não identificada.';
+    case 'MISSING_CURRENCY':
+      return 'Moeda ausente.';
+    case 'UNKNOWN_SECURITY':
+      return 'Ativo não identificado com segurança.';
+    default:
+      return warning;
+  }
+}
 
 /**
  * Direct ticker-to-asset resolution for receipt-conversion targets.
@@ -260,6 +291,7 @@ export class PreviewPortfolioImportUseCase {
 
     let normalized: NormalizedCandidate[];
     let movementNotices: MovementNotice[] = [];
+    let nonConfirmableRows: CanonicalInvestmentImportRow[] = [];
     let defaultProviderName = 'CSV';
     // Hotfix B1 — detected layout is the source of truth for parsing AND
     // safety gates. Declared sourceType is only a client hint.
@@ -318,6 +350,93 @@ export class PreviewPortfolioImportUseCase {
         throw error;
       }
       defaultProviderName = 'B3';
+    } else if (command.sourceType === 'ATLAS_UNIVERSAL_TEMPLATE') {
+      // APP-23D — Atlas universal template: XLSX (Operacoes sheet) or CSV.
+      const isXlsx =
+        /\.xlsx$/i.test(command.fileName) || command.content.trimStart().startsWith('UEsDB');
+
+      let matrix: string[][];
+      if (isXlsx) {
+        const buffer = Buffer.from(command.content, 'base64');
+        if (buffer.length > MAX_IMPORT_BYTES) {
+          throw new ImportValidationError(
+            `Arquivo excede o limite de ${MAX_IMPORT_BYTES / 1024 / 1024} MB por importação.`,
+          );
+        }
+        const read = await readUniversalTemplateXlsx(buffer);
+        if (!read.sheetFound) {
+          throw new ImportValidationError(
+            'Aba Operacoes não encontrada. Baixe novamente o Modelo de Importação do Atlas.',
+          );
+        }
+        matrix = read.matrix;
+      } else {
+        if (TEXT_ENCODER.encode(command.content).length > MAX_IMPORT_BYTES) {
+          throw new ImportValidationError(
+            `Arquivo excede o limite de ${MAX_IMPORT_BYTES / 1024 / 1024} MB por importação.`,
+          );
+        }
+        try {
+          const parsedCsv = parseCsv(command.content, MAX_IMPORT_ROWS);
+          matrix = [parsedCsv.headers, ...parsedCsv.rows];
+        } catch (error: unknown) {
+          if (error instanceof CsvParseError) {
+            throw new ImportValidationError(error.message);
+          }
+          throw error;
+        }
+      }
+
+      const detection = detectUniversalTemplate({ headerRow: matrix[0] ?? [] });
+      if (!detection.isAtlasTemplate) {
+        throw new ImportValidationError(
+          'Arquivo não corresponde ao Modelo de Importação do Atlas. Baixe o modelo atualizado em Importar.',
+        );
+      }
+
+      const parsedTemplate = parseUniversalTemplateMatrix(matrix, { maxRows: MAX_IMPORT_ROWS });
+      if (parsedTemplate.headerIssues.length > 0) {
+        throw new ImportValidationError(
+          parsedTemplate.headerIssues.map((issue) => issue.message).join(' '),
+        );
+      }
+      if (parsedTemplate.version !== ATLAS_TEMPLATE_VERSION) {
+        throw new ImportValidationError(
+          `Versão do modelo não suportada (${parsedTemplate.version ?? 'ausente'}). Esperado: ${ATLAS_TEMPLATE_VERSION}.`,
+        );
+      }
+      if (parsedTemplate.empty) {
+        throw new ImportValidationError('O modelo não contém linhas para importar.');
+      }
+
+      nonConfirmableRows = parsedTemplate.rows.filter((row) => !row.confirmCapable);
+      normalized = parsedTemplate.rows
+        .filter((row) => row.confirmCapable)
+        .map((row) => ({
+          rowNumber: row.rowNumber,
+          tradeDate: row.date,
+          ...(row.settlementDate ? { settlementDate: row.settlementDate } : {}),
+          ticker: row.asset ?? '',
+          operation: row.eventType as 'BUY' | 'SELL' | 'DIVIDEND',
+          rawOperation: row.eventType,
+          quantity: row.quantity ?? '0',
+          unitPrice: row.unitPrice ?? '0',
+          fees: row.fees ?? '0',
+          ...(row.eventType === 'DIVIDEND' && row.grossAmount ? { amount: row.grossAmount } : {}),
+          currency: row.currency,
+          ...(row.institutionRaw ? { brokerLabel: row.institutionRaw } : {}),
+          ...(row.accountLabel ? { accountLabel: row.accountLabel } : {}),
+          ...(row.institutionRaw
+            ? { normalizedInstitution: normalizeB3InstitutionName(row.institutionRaw) }
+            : {}),
+          ...(row.externalId ? { externalId: row.externalId } : {}),
+          ...(row.notes || row.description || row.sourceReference
+            ? { notes: [row.notes, row.description, row.sourceReference].filter(Boolean).join(' | ') }
+            : {}),
+          status: 'READY',
+          issues: [],
+        }));
+      defaultProviderName = 'Atlas';
     } else {
       if (TEXT_ENCODER.encode(command.content).length > MAX_IMPORT_BYTES) {
         throw new ImportValidationError(
@@ -432,6 +551,7 @@ export class PreviewPortfolioImportUseCase {
     return {
       provider,
       normalized,
+      ...(nonConfirmableRows.length > 0 ? { nonConfirmableRows } : {}),
       notices: movementNotices,
       detectedLayout,
       detectedName,
@@ -506,6 +626,26 @@ export class PreviewPortfolioImportUseCase {
           candidates: [],
         };
       } else if (
+        candidate.accountLabel &&
+        command.sourceType === 'ATLAS_UNIVERSAL_TEMPLATE'
+      ) {
+        // APP-23D: an explicit account label is matched by name first (exact,
+        // case-insensitive). Ambiguity is never resolved by picking the first.
+        const label = candidate.accountLabel.trim().toLowerCase();
+        const byLabel = context.accounts.filter(
+          (account) => account.name.trim().toLowerCase() === label,
+        );
+        accountMatch =
+          byLabel.length === 1
+            ? { resolution: 'RESOLVED', account: byLabel[0]!, candidates: [] }
+            : byLabel.length > 1
+              ? { resolution: 'AMBIGUOUS', account: null, candidates: byLabel }
+              : {
+                  resolution: 'NOT_FOUND',
+                  account: null,
+                  candidates: [],
+                };
+      } else if (
         command.sourceType === 'B3_NEGOTIATION_XLSX' ||
         command.sourceType === 'B3_ANNUAL_REPORT_XLSX' ||
         command.sourceType === 'B3_MOVEMENT_XLSX' ||
@@ -568,9 +708,82 @@ export class PreviewPortfolioImportUseCase {
           ? applyPreBaselineSnapshotGate({ candidates, existing: context.existing })
           : candidates;
 
+    // APP-23D — universal-template rows that may preview but never confirm.
+    // They are appended AFTER classification/gating (there is no canonical
+    // operation to classify) and keep status UNSUPPORTED/INVALID, so the
+    // confirm use case reports them as not importable and never writes them.
+    const previewOnlyCandidates: PreviewCandidate[] = (context.nonConfirmableRows ?? []).map(
+      (row) => {
+        const assetMatch = row.asset
+          ? resolveAsset(row.asset, context.assets)
+          : ({ resolution: 'NOT_FOUND', asset: null, candidates: [], viaSuccessor: false } as const);
+        const accountMatches = row.accountLabel
+          ? context.accounts.filter(
+              (account) => account.name.trim().toLowerCase() === row.accountLabel!.trim().toLowerCase(),
+            )
+          : [];
+        const accountResolution =
+          accountMatches.length === 1
+            ? 'RESOLVED'
+            : accountMatches.length > 1
+              ? 'AMBIGUOUS'
+              : row.accountLabel
+                ? 'NOT_FOUND'
+                : 'UNSPECIFIED';
+
+        return {
+          rowNumber: row.rowNumber,
+          tradeDate: row.date,
+          ...(row.settlementDate ? { settlementDate: row.settlementDate } : {}),
+          ticker: row.asset ?? '',
+          // Display-only: the real label stays in rawOperation and the row is
+          // never confirmable, so no event is coerced into BUY/SELL.
+          operation: row.eventType as unknown as ClassifiedCandidate['operation'],
+          rawOperation: row.eventType,
+          quantity: row.quantity ?? '0',
+          unitPrice: row.unitPrice ?? '0',
+          fees: row.fees ?? '0',
+          ...(row.grossAmount ? { amount: row.grossAmount } : {}),
+          currency: row.currency,
+          ...(row.institutionRaw ? { brokerLabel: row.institutionRaw } : {}),
+          ...(row.accountLabel ? { accountLabel: row.accountLabel } : {}),
+          ...(row.institutionRaw
+            ? { normalizedInstitution: normalizeB3InstitutionName(row.institutionRaw) }
+            : {}),
+          ...(row.externalId ? { externalId: row.externalId } : {}),
+          ...(row.notes || row.description || row.sourceReference
+            ? { notes: [row.notes, row.description, row.sourceReference].filter(Boolean).join(' | ') }
+            : {}),
+          status: row.status === 'INVALID' ? 'INVALID' : 'UNSUPPORTED',
+          issues: [
+            ...row.issues.map((issue) => ({
+              code: issue.code,
+              ...(issue.field ? { field: issue.field } : {}),
+              message: issue.message,
+            })),
+            ...row.warnings.map((warning) => ({
+              code: warning,
+              message: previewWarningMessage(warning),
+            })),
+          ],
+          assetId: assetMatch.resolution === 'RESOLVED' ? (assetMatch.asset?.id ?? null) : null,
+          assetResolution: assetMatch.resolution,
+          targetAssetId: null,
+          targetAssetResolution: 'NOT_FOUND' as const,
+          accountId: accountMatches.length === 1 ? accountMatches[0]!.id : null,
+          accountResolution,
+          fingerprint: null,
+          duplicate: 'NEW' as const,
+          provider: context.provider,
+        };
+      },
+    );
+
+    const allCandidates: PreviewCandidate[] = [...gated, ...previewOnlyCandidates];
+
     // Unique Asset Summary
     const assetSummaryMap = new Map<string, UniqueAssetSummary>();
-    for (const candidate of gated) {
+    for (const candidate of allCandidates) {
       const ticker = candidate.ticker.trim().toUpperCase();
       const existing = assetSummaryMap.get(ticker);
       if (existing) {
@@ -606,7 +819,7 @@ export class PreviewPortfolioImportUseCase {
       }
     >();
 
-    for (const candidate of gated) {
+    for (const candidate of allCandidates) {
       const rawName =
         candidate.accountLabel?.trim() || candidate.brokerLabel?.trim() || 'Não identificada';
       const normalizedName = candidate.normalizedInstitution || normalizeB3InstitutionName(rawName);
@@ -673,7 +886,7 @@ export class PreviewPortfolioImportUseCase {
     >();
     const custodyWarnings = new Set<ImportPreviewWarning>();
 
-    for (const candidate of gated) {
+    for (const candidate of allCandidates) {
       const identity = resolveDocumentCustody(
         candidate.brokerLabel ?? candidate.accountLabel ?? candidate.normalizedInstitution ?? null,
       );
@@ -722,7 +935,7 @@ export class PreviewPortfolioImportUseCase {
         (a.label ?? '').localeCompare(b.label ?? ''),
     );
 
-    const previewCandidates: PreviewCandidate[] = gated.map((candidate) => {
+    const previewCandidates: PreviewCandidate[] = allCandidates.map((candidate) => {
       const custody = custodyByRow.get(candidate.rowNumber);
       return {
         ...candidate,
@@ -758,7 +971,7 @@ export class PreviewPortfolioImportUseCase {
       notices: context.notices,
       detectedLayout: context.detectedLayout,
       detectedName: context.detectedName,
-      summary: summarize(gated),
+      summary: summarize(allCandidates),
       assetSummary,
       institutionSummary,
     };
