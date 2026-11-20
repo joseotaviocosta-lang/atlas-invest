@@ -1,6 +1,7 @@
 export * from './FileDropzone';
 export * from './ImportSourceGuidanceCard';
 export * from './InstitutionSourcesCard';
+export * from './AtlasTemplateCard';
 export * from './ImportPreviewSection';
 export * from './ConfirmationGateSection';
 export * from './ImportReceiptCard';

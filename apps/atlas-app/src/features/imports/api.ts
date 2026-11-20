@@ -14,6 +14,18 @@ import type {
 } from './types';
 
 export const importsApi = {
+  /** APP-23D — Atlas universal template (XLSX by default, CSV on demand). */
+  async downloadTemplate(format: 'xlsx' | 'csv' = 'xlsx'): Promise<Blob> {
+    return apiClient.get<Blob>(`/api/v1/imports/template?format=${format}`, {
+      headers: {
+        Accept:
+          format === 'csv'
+            ? 'text/csv'
+            : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      },
+    });
+  },
+
   async preview(portfolioId: string, payload: PreviewPayload): Promise<PreviewResponse> {
     const res = await apiClient.post<{ data: PreviewResponse }>(
       `/api/v1/portfolios/${portfolioId}/imports/preview`,

@@ -10,6 +10,7 @@ import {
   ImportHistorySection,
   ReviewInboxSection,
   InstitutionSourcesCard,
+  AtlasTemplateCard,
 } from '../features/imports/components';
 import { ImportSourceGuidanceCard } from '../features/imports/components/ImportSourceGuidanceCard';
 import {
@@ -256,6 +257,7 @@ export const ImportRoute: React.FC = () => {
           ) : (
             <>
               {/* Guidance on Formats and Workflow */}
+              {!selectedFile && <AtlasTemplateCard />}
               {!selectedFile && <InstitutionSourcesCard />}
               {!selectedFile && <ImportSourceGuidanceCard />}
 
