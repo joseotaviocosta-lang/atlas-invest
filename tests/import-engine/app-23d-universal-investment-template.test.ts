@@ -238,13 +238,14 @@ describe('APP-23D — unsupported events and cash', () => {
     expect(parsed.confirmCapable).toBe(false);
   });
 
-  it('cash events preview but stay non-confirmable in this phase', () => {
+  it('cash events are confirmable as value-only movements (APP-23G)', () => {
     for (const eventType of ['DEPOSIT', 'WITHDRAWAL', 'FEE']) {
       const parsed = firstRow([
         row({ event_type: eventType, asset: '', exchange: '', quantity: '', unit_price: '', gross_amount: '100.00' }),
       ]);
-      expect(parsed.status).toBe('UNSUPPORTED');
-      expect(parsed.confirmCapable).toBe(false);
+      expect(parsed.status).toBe('READY');
+      expect(parsed.confirmCapable).toBe(true);
+      expect(parsed.grossAmount).toBe('100.00');
     }
   });
 });
