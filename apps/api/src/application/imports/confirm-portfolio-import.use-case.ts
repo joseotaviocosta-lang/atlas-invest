@@ -474,6 +474,9 @@ export class ConfirmPortfolioImportUseCase {
         ...base,
         type: candidate.operation,
         amount: candidate.amount,
+        // APP-23F — foreign withholding is the gross-vs-net difference and is
+        // persisted in the generic `taxes` field (never IRRF).
+        ...(candidate.taxes ? { taxes: candidate.taxes } : {}),
         userId: command.userId,
       };
     }

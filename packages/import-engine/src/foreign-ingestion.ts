@@ -376,3 +376,71 @@ export const FOREIGN_INGESTION_GAP_NOTES: Readonly<Record<ForeignIngestionGap, s
     CORPORATE_ACTION_GAP:
       'Splits, mergers e spin-offs de ativos estrangeiros permanecem não suportados até descoberta de documento real.',
   });
+
+// ---------------------------------------------------------------------------
+// Foreign dividend dedupe (APP-23F)
+// ---------------------------------------------------------------------------
+
+export interface ForeignDividendEvidence {
+  readonly rowNumber: number;
+  readonly sourceId: string;
+  readonly institutionCode: CanonicalInstitutionCode | null;
+  readonly accountId: string | null;
+  readonly assetKey: string | null;
+  readonly paymentDate: string;
+  readonly grossAmount: string | null;
+  readonly withholding: string | null;
+  readonly currency: string;
+}
+
+/**
+ * Groups the same dividend seen in different documents. Gross/date/asset/account
+ * identify the event; a divergent withholding (or net) turns it into a conflict
+ * instead of a duplicate. Nothing is merged.
+ */
+export function findForeignDividendDuplicates(
+  rows: readonly ForeignDividendEvidence[],
+): readonly {
+  readonly classification: 'POSSIBLE_DUPLICATE' | 'CONFLICTING_SOURCE';
+  readonly rowNumbers: readonly number[];
+  readonly sourceIds: readonly string[];
+  readonly note: string;
+}[] {
+  const groups = new Map<string, ForeignDividendEvidence[]>();
+  for (const row of rows) {
+    const key = foreignDividendMatchKey({
+      institutionCode: row.institutionCode,
+      accountId: row.accountId,
+      assetKey: row.assetKey,
+      paymentDate: row.paymentDate,
+      grossAmount: row.grossAmount,
+      currency: row.currency,
+    });
+    const bucket = groups.get(key);
+    if (bucket) bucket.push(row);
+    else groups.set(key, [row]);
+  }
+
+  const result: {
+    classification: 'POSSIBLE_DUPLICATE' | 'CONFLICTING_SOURCE';
+    rowNumbers: readonly number[];
+    sourceIds: readonly string[];
+    note: string;
+  }[] = [];
+
+  for (const group of groups.values()) {
+    const sourceIds = [...new Set(group.map((row) => row.sourceId))].sort();
+    if (sourceIds.length < 2) continue;
+    const withholdings = new Set(group.map((row) => normalizeDecimalValue(row.withholding)));
+    const conflict = withholdings.size > 1;
+    result.push({
+      classification: conflict ? 'CONFLICTING_SOURCE' : 'POSSIBLE_DUPLICATE',
+      rowNumbers: group.map((row) => row.rowNumber).sort((a, b) => a - b),
+      sourceIds,
+      note: conflict
+        ? 'Mesmo provento com retenção divergente entre fontes; revisão humana necessária.'
+        : 'Mesmo provento reportado por fontes distintas; não mesclar automaticamente.',
+    });
+  }
+  return result;
+}

@@ -14,7 +14,7 @@
  * - withholding is never silently dropped: a row carrying it is preview-only.
  */
 
-import { LocalDate } from '@atlas/domain';
+import { LocalDate, Money } from '@atlas/domain';
 import type { ImportPreviewWarning } from './institution-sources';
 import { isForeignInstitution, resolveCanonicalInstitution } from './institution-sources';
 
@@ -368,6 +368,50 @@ function buildRow(input: {
     }
   }
 
+  // APP-23F — income consistency. Values are copied exactly; a mismatch is a
+  // review state (never silently overwritten) and blocks confirmation.
+  let consistencyReview = false;
+  const moneyOrNull = (value: string | null): Money | null =>
+    value !== null && isStrictDecimal(value) ? Money.from(value, currency || 'BRL') : null;
+  if (family === 'INCOME') {
+    const gross = moneyOrNull(grossAmount);
+    const tax = moneyOrNull(withholding);
+    const net = moneyOrNull(netAmount);
+
+    if (tax && tax.isNegative()) {
+      issues.push({
+        code: 'INVALID_WITHHOLDING',
+        field: 'withholding',
+        message: 'Retenção não pode ser negativa.',
+      });
+    }
+    if (gross && tax && !tax.isNegative() && tax.compare(gross) > 0) {
+      issues.push({
+        code: 'WITHHOLDING_EXCEEDS_GROSS',
+        field: 'withholding',
+        message: 'Retenção maior que o valor bruto.',
+      });
+    }
+    if (gross && tax && !tax.isNegative() && net) {
+      const expectedNet = gross.subtract(tax);
+      if (!net.equals(expectedNet)) {
+        consistencyReview = true;
+        issues.push({
+          code: 'NET_MISMATCH',
+          field: 'net_amount',
+          message: 'Valor líquido não corresponde a bruto menos retenção.',
+        });
+      }
+    }
+    if (gross && !tax && net && !net.equals(gross)) {
+      consistencyReview = true;
+      issues.push({
+        code: 'UNEXPLAINED_NET_DIFFERENCE',
+        field: 'net_amount',
+        message: 'Há diferença entre bruto e líquido sem retenção informada.',
+      });
+    }
+  }
   const foreignByCurrency = currency !== '' && currency !== 'BRL';
   const foreignByInstitution = isForeignInstitution(
     institutionCode as Parameters<typeof isForeignInstitution>[0],
@@ -422,8 +466,8 @@ function buildRow(input: {
   // Gross amount is authoritative. No derived arithmetic is performed here
   // (zero float in financial paths); a divergence is resolved in preview review.
 
-  const hasBlockingIssue = issues.length > 0;
-  const confirmCapable = !hasBlockingIssue && canConfirmRow({
+  const hasBlockingIssue = issues.some((issue) => issue.code !== 'NET_MISMATCH' && issue.code !== 'UNEXPLAINED_NET_DIFFERENCE');
+  const confirmCapable = !hasBlockingIssue && !consistencyReview && canConfirmRow({
     eventType,
     currency,
     isForeign,
@@ -433,6 +477,8 @@ function buildRow(input: {
   let status: TemplateRowStatus;
   if (hasBlockingIssue) {
     status = family === 'UNSUPPORTED' ? 'UNSUPPORTED' : 'INVALID';
+  } else if (consistencyReview) {
+    status = 'NEEDS_REVIEW';
   } else if (!confirmCapable) {
     status = 'UNSUPPORTED';
   } else {
@@ -487,14 +533,19 @@ export function canConfirmRow(input: {
   isForeign: boolean;
   withholding: string | null;
 }): boolean {
-  // Never confirm a row that carries retention: it would be silently dropped.
-  if (isNonZeroDecimal(input.withholding)) return false;
-
   // Trades: Brazilian or foreign, both persistable with native currency.
   if (input.eventType === 'BUY' || input.eventType === 'SELL') return true;
 
-  // Dividends: only Brazilian and without retention today.
-  if (input.eventType === 'DIVIDEND') return !input.isForeign && input.currency === 'BRL';
+  // Dividends: the gross is the ledger amount and the withholding is persisted
+  // in the generic `taxes` field (APP-23F), so foreign dividends are safe.
+  // Brazilian dividends with withholding remain blocked: their withholding is
+  // IRRF-adjacent and has no canonical capture path in this phase.
+  if (input.eventType === 'DIVIDEND') {
+    if (isNonZeroDecimal(input.withholding)) {
+      return input.isForeign && input.currency !== 'BRL';
+    }
+    return input.isForeign || input.currency === 'BRL';
+  }
 
   return false;
 }

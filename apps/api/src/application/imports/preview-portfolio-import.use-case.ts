@@ -104,6 +104,9 @@ export type PreviewCandidate = ClassifiedCandidate & {
   readonly custodyInstitutionCode?: CanonicalInstitutionCode | null;
   readonly custodyLabel?: string | null;
   readonly custodyStatus?: ImportCustodySummary['status'];
+  /** APP-23F — income with foreign withholding (display + persistence). */
+  readonly withholding?: string | null;
+  readonly netAmount?: string | null;
 };
 
 export interface PortfolioImportPreview {
@@ -153,6 +156,8 @@ interface PipelineContext {
    * unsupported events). They never reach the ledger.
    */
   nonConfirmableRows?: CanonicalInvestmentImportRow[];
+  /** APP-23F — all rows of the universal template (display fields). */
+  universalRows?: CanonicalInvestmentImportRow[];
   notices: MovementNotice[];
   detectedLayout: B3LayoutType | null;
   detectedName: string | null;
@@ -425,6 +430,9 @@ export class PreviewPortfolioImportUseCase {
           unitPrice: row.unitPrice ?? '0',
           fees: row.fees ?? '0',
           ...(row.eventType === 'DIVIDEND' && row.grossAmount ? { amount: row.grossAmount } : {}),
+          ...(row.eventType === 'DIVIDEND' && row.withholding
+            ? { taxes: row.withholding }
+            : {}),
           currency: row.currency,
           ...(row.institutionRaw ? { brokerLabel: row.institutionRaw } : {}),
           ...(row.accountLabel ? { accountLabel: row.accountLabel } : {}),
@@ -588,6 +596,7 @@ export class PreviewPortfolioImportUseCase {
       provider,
       normalized,
       ...(nonConfirmableRows.length > 0 ? { nonConfirmableRows } : {}),
+      ...(universalRows.length > 0 ? { universalRows: [...universalRows] } : {}),
       notices: movementNotices,
       detectedLayout,
       detectedName,
@@ -620,6 +629,9 @@ export class PreviewPortfolioImportUseCase {
     const assetsById = new Map(context.assets.map((asset) => [asset.id, asset]));
     const accountsById = new Map(context.accounts.map((account) => [account.id, account]));
 
+    const universalByRowNumber = new Map(
+      (context.universalRows ?? []).map((row) => [row.rowNumber, row]),
+    );
     const candidates = context.normalized.map((candidate) => {
       const override = overrides.get(candidate.rowNumber);
       const overridable = candidate.status !== 'INVALID' && candidate.status !== 'UNSUPPORTED';
@@ -723,9 +735,16 @@ export class PreviewPortfolioImportUseCase {
         candidate.normalizedInstitution ??
         (instLabel ? normalizeB3InstitutionName(instLabel) : undefined);
 
+      const universalRow = universalByRowNumber.get(candidate.rowNumber);
+
       return {
         ...classified,
         normalizedInstitution,
+        // APP-23F — income display fields (gross is `amount`, withholding is
+        // persisted in `taxes`, net is the exact document value).
+        ...(universalRow && universalRow.eventType === 'DIVIDEND'
+          ? { withholding: universalRow.withholding, netAmount: universalRow.netAmount }
+          : {}),
       };
     });
 
@@ -790,7 +809,14 @@ export class PreviewPortfolioImportUseCase {
           ...(row.notes || row.description || row.sourceReference
             ? { notes: [row.notes, row.description, row.sourceReference].filter(Boolean).join(' | ') }
             : {}),
-          status: row.status === 'INVALID' ? 'INVALID' : 'UNSUPPORTED',
+          status:
+            row.status === 'INVALID'
+              ? 'INVALID'
+              : row.status === 'NEEDS_REVIEW'
+                ? 'NEEDS_REVIEW'
+                : 'UNSUPPORTED',
+          withholding: row.withholding,
+          netAmount: row.netAmount,
           issues: [
             ...row.issues.map((issue) => ({
               code: issue.code,
