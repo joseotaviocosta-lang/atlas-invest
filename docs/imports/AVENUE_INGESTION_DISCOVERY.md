@@ -136,6 +136,10 @@ A fase R1 começa por fingerprint de layout, dicionário de campos, semântica d
 datas/moeda/ticker/exchange/fees/withholding, versão do parser, fixture sintética
 anonimizada, preview e validação humana — sem escrita no ledger.
 
+## 14b. Persistência (APP-23E)
+
+Compra e venda estrangeiras passaram a ser persistidas no ledger canônico pelo Modelo do Atlas (moeda nativa, frações exatas, ativo por exchange+ticker+currency). A jurisdição é derivada de exchange+moeda e a operação nunca entra nos motores brasileiros. Proventos com retenção e eventos de caixa seguem prévia-apenas. O parser Avenue real continua DISCOVERY_REQUIRED.
+
 ## 15. Fora de escopo
 
 Motor de imposto estrangeiro, IRPF internacional, lógica cambial fiscal,

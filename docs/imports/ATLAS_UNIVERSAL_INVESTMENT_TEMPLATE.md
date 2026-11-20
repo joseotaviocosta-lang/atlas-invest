@@ -40,7 +40,7 @@ Obrigatórias:
 | `gross_amount` | valor bruto |
 | `fees` | custos na moeda nativa |
 
-Opcionais: `settlement_date`, `withholding`, `withholding_kind`, `net_amount`,
+Opcionais: `asset_type` (STOCK/ETF, usado para criar ativo estrangeiro), `settlement_date`, `withholding`, `withholding_kind`, `net_amount`,
 `external_id`, `description`, `source_reference`, `notes`.
 
 Colunas desconhecidas são ignoradas e reportadas; colunas duplicadas são
@@ -66,19 +66,19 @@ rejeitadas. A ordem das colunas não importa.
 
 | Evento | Prévia | Confirmar (Brasil) | Confirmar (Exterior) | Tributo |
 | --- | --- | --- | --- | --- |
-| BUY / SELL | sim | **sim** (BRL) | não | motor BR existente |
+| BUY / SELL | sim | **sim** (BRL) | **sim** (USD/estrangeiro) | motor BR apenas para BRL; exterior `FOREIGN_TAX_UNSUPPORTED` |
 | DIVIDEND sem retenção | sim | **sim** (BRL) | não | motor BR existente |
 | DIVIDEND com retenção | sim | não | não | `FOREIGN_WITHHOLDING_PERSISTENCE_GAP` |
 | DEPOSIT / WITHDRAWAL / FEE | sim | não (pipeline atual difere) | não | fora do escopo |
 | FX | sim (unsupported) | não | não | `FX_EVENT_GAP` |
 | CORPORATE_ACTION | sim (unsupported) | não | não | `CORPORATE_ACTION_GAP` |
 
-Motivo do bloqueio estrangeiro: a projeção fiscal classifica `STOCK` como
-`BRAZILIAN_EQUITY` independentemente da moeda/exchange. Confirmar uma ação
-estrangeira a faria entrar no 4G/DARF — exatamente o que o Atlas proíbe. Além
-disso, não há campo persistido para retenção estrangeira. As linhas estrangeiras
-aparecem na prévia com a mensagem “Tributação internacional não suportada” e
-**nunca** são gravadas.
+A jurisdição fiscal é derivada de exchange + moeda (APP-23E). Operações
+estrangeiras de compra/venda são persistidas com moeda nativa e quantidade
+fracionária; sset_type é obrigatório apenas quando o ativo ainda não existe
+(sem ele, a linha fica em revisão e nada é criado). Ativos fora de BVMF/B3 nunca
+entram no 4G, FII ou DARF 6015 — a posição existe, o tributo brasileiro não.
+Proventos estrangeiros e qualquer linha com retenção continuam prévia-apenas.
 
 ## 7. Retenção
 

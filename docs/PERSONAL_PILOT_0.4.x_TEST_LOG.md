@@ -234,3 +234,14 @@
 - Documentação: `docs/imports/ATLAS_UNIVERSAL_INVESTMENT_TEMPLATE.md`.
 - Sem push. Fiscal 10/2026 revalidado no build instalado; ledger real inalterado.
 
+## APP-23E - persistência de investimento estrangeiro com isolamento fiscal (2026-11-20)
+
+- Objetivo: permitir compra/venda estrangeira no ledger canônico sem que ela entre em BRAZILIAN_EQUITY/4G/FII/DARF 6015. Persistência primeiro; tributação internacional continua fora de escopo.
+- Causa raiz documentada em `docs/fiscal/FOREIGN_ASSET_TAX_CLASSIFICATION_BOUNDARY.md`: `resolveTaxAssetCategory` mapeia `STOCK → BRAZILIAN_EQUITY` sem consultar exchange/moeda; um AAPL (NASDAQ/USD) entraria no 4G.
+- Fronteira canônica pura em `packages/domain/src/ledger/tax-jurisdiction.ts`: `BRAZIL` apenas para venues brasileiros (BVMF/B3/Bovespa normalizados); qualquer outra exchange explícita = `FOREIGN`; sem venue = `UNKNOWN` (falha fechado). Instituição/conta **nunca** decidem; moeda sozinha **nunca** decide.
+- Aplicação (routing, não cálculo): `tax-jurisdiction.filter.ts` remove transações fora de `BRAZIL` antes da projeção em monthly liability (4B/4G/6015), monthly tax state, input readiness, resumo anual de rendimentos e relatório anual de posições. Nenhuma fórmula fiscal foi alterada.
+- Persistência estrangeira: `canConfirmRow` libera BUY/SELL em qualquer moeda (com exchange válida e ativo canônico); `asset_type` (STOCK/ETF) é coluna opcional do Modelo do Atlas usada **somente** para criar ativo estrangeiro quando ticker+exchange+currency estão completos — sem tipo, a linha fica em revisão e nada é criado. Div idendo com retenção, proventos estrangeiros, caixa, FX e eventos corporativos seguem prévia-apenas.
+- Preview/UX: badges `Exterior` e `Fiscal não suportado` em linhas não-BRL; o card do Modelo explica que compras/vendas internacionais podem ser registradas e que a tributação internacional não é suportada (importável ≠ tributável).
+- Testes: `tests/import-engine/app-23e-foreign-jurisdiction.test.ts` (5: venues BR, venues estrangeiros, falha fechada para UNKNOWN, mesmo ticker em jurisdições distintas, labels), `tests/api/app-23e-foreign-persistence.test.ts` (5: BUY fracionário em USD com posição, SELL com replay nativo, idempotência na reimportação, mês fiscal inalterado, ativo canônico único) e `tests/app/app-23e-foreign-preview.test.tsx` (2). Regressão: import-engine 360/360, app 459/459, API 43/43; typecheck limpo em domain, import-engine, api, atlas-app e ui.
+- Sem push. Fiscal 10/2026 e ledger real (160) revalidados no build instalado; nenhuma migração.
+
