@@ -126,7 +126,7 @@ describe('APP-23D — Brazilian rows', () => {
     expect(parsed.confirmCapable).toBe(true);
   });
 
-  it('a dividend carrying withholding is preview-only (never drops retention)', () => {
+  it('a Brazilian dividend carrying withholding stays preview-only (IRRF-adjacent)', () => {
     const parsed = firstRow([
       row({
         event_type: 'DIVIDEND',
@@ -190,8 +190,9 @@ describe('APP-23D — foreign rows', () => {
     expect(parsed.grossAmount).toBe('10.00');
     expect(parsed.withholding).toBe('3.00');
     expect(parsed.netAmount).toBe('7.00');
-    expect(parsed.status).toBe('UNSUPPORTED');
-    expect(parsed.confirmCapable).toBe(false);
+    // APP-23F — withholding is persisted in the generic taxes field.
+    expect(parsed.status).toBe('READY');
+    expect(parsed.confirmCapable).toBe(true);
   });
 
   it('requires exchange for foreign rows and fails closed', () => {
