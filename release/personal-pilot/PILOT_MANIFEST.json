@@ -5,11 +5,11 @@
   "status": "PERSONAL_PILOT_BUILD",
   "releaseDate": "2026-11-20",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "b5c290735d9e55512d2709753236aad361e5eeb2",
+  "sourceCommit": "fa982103f6f3640236a23b9c7b8e19c36ca2cf3b",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
-    "migrationCount": 51,
-    "lastMigration": "20261116174500_add_asset_fiscal_profiles"
+    "migrationCount": 52,
+    "lastMigration": "20261120150000_add_fx_events"
   },
   "signing": "UNSIGNED_PERSONAL_PILOT",
   "artifacts": [
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44157319,
-      "sha256": "ADF943D7DEBBC0E1CE72DF5BA9CAC91401A97801FE950CCF833E5663AC8ADC6B",
-      "buildId": "0.4.0+a59c1b7bddf8",
-      "notes": "APP-22G-R2/R3 equity canonicalization and monthly UI, APP-22H inactive FII semantics, APP-23A multi-institution foundation, APP-23B B3/Nubank custody identity, APP-23C Avenue foreign foundation, APP-23D universal investment template, APP-23E foreign BUY/SELL persistence with jurisdiction routing, APP-23F foreign income with FOREIGN_WITHHOLDING, APP-23G foreign cash: DEPOSIT/WITHDRAWAL/FEE persist as value-only events with derived per-account/currency balances; APP-23G-R1 FX two-sided event model (migration 52) with universal template v2"
+      "sizeBytes": 44158114,
+      "sha256": "2E9796CF90D9FF5D87E0A1038C5E8F4F668DD7E95ACFC6607F32B09CBCF9AB5B",
+      "buildId": "0.4.0+fa9821064650",
+      "notes": "APP-22G-R2/R3 equity canonicalization and monthly UI, APP-22H inactive FII semantics, APP-23A multi-institution foundation, APP-23B B3/Nubank custody identity, APP-23C Avenue foreign foundation, APP-23D universal investment template, APP-23E foreign BUY/SELL persistence with jurisdiction routing, APP-23F foreign income with FOREIGN_WITHHOLDING, APP-23G foreign cash: DEPOSIT/WITHDRAWAL/FEE persist as value-only events with derived per-account/currency balances; APP-23G-R1 FX two-sided event model (migration 52) with universal template v2; APP-23C-R1 Avenue real monthly statement & trade confirmation discovery and adapters with zero-dependency PDF text extraction and safe import preview card"
     }
   ],
   "stableArtifact": {
@@ -34,7 +34,7 @@
   "upgradeProvenance": {
     "installedBaseline": "0.1.1",
     "installedMigrations": 50,
-    "appliedMigration": "20261116174500_add_asset_fiscal_profiles",
+    "appliedMigration": "20261120150000_add_fx_events",
     "drill": "ISOLATED_0_1_1_TO_0_4_0_BOOT_PASS (recorded in APP-22B report)"
   }
 }
