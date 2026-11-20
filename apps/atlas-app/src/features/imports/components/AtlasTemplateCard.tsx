@@ -98,6 +98,10 @@ export const AtlasTemplateCard: React.FC = () => {
           estrangeiros são registrados com bruto, retenção no exterior e líquido.
         </li>
         <li style={{ fontSize: '0.6875rem', color: colors.textSecondary, lineHeight: 1.35 }}>
+          Depósitos, retiradas e tarifas são movimentações de caixa. Câmbio permanece somente em
+          prévia nesta fase.
+        </li>
+        <li style={{ fontSize: '0.6875rem', color: colors.textSecondary, lineHeight: 1.35 }}>
           Tributação internacional não suportada: ativos no exterior não entram na apuração
           brasileira, mesmo quando a posição é registrada.
         </li>

@@ -274,6 +274,17 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
                       ) : (
                         '—'
                       )}
+                      {/* APP-23G — cash is not an investment trade. */}
+                      {(candidate.operation === 'DEPOSIT' ||
+                        candidate.operation === 'WITHDRAWAL' ||
+                        candidate.operation === 'FEE') && (
+                        <div
+                          data-testid="preview-cash-note"
+                          style={{ marginTop: '4px', fontSize: '0.6875rem', lineHeight: 1.4 }}
+                        >
+                          Movimentação de caixa · sem apuração tributária nesta etapa
+                        </div>
+                      )}
                       {/* APP-23F — income breakdown, never labelled IRRF. */}
                       {candidate.operation === 'DIVIDEND' &&
                         (candidate.withholding !== undefined || candidate.netAmount !== undefined) && (
