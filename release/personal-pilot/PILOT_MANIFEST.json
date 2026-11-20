@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44151273,
-      "sha256": "9F901C698B7FB24D6462558C68006541029763C56194568CC05B737E71A05749",
-      "buildId": "0.4.0+b5c290735d9e",
-      "notes": "APP-22G-R2/R3 equity canonicalization and monthly UI, APP-22H inactive FII semantics, APP-23A multi-institution foundation, APP-23B B3/Nubank custody identity, APP-23C Avenue foreign foundation, APP-23D universal investment template, APP-23E foreign BUY/SELL persistence with jurisdiction routing, APP-23F foreign income with FOREIGN_WITHHOLDING, APP-23G foreign cash: DEPOSIT/WITHDRAWAL/FEE persist as value-only events with derived per-account/currency balances; FX remains preview-only pending a two-sided model"
+      "sizeBytes": 44157319,
+      "sha256": "ADF943D7DEBBC0E1CE72DF5BA9CAC91401A97801FE950CCF833E5663AC8ADC6B",
+      "buildId": "0.4.0+a59c1b7bddf8",
+      "notes": "APP-22G-R2/R3 equity canonicalization and monthly UI, APP-22H inactive FII semantics, APP-23A multi-institution foundation, APP-23B B3/Nubank custody identity, APP-23C Avenue foreign foundation, APP-23D universal investment template, APP-23E foreign BUY/SELL persistence with jurisdiction routing, APP-23F foreign income with FOREIGN_WITHHOLDING, APP-23G foreign cash: DEPOSIT/WITHDRAWAL/FEE persist as value-only events with derived per-account/currency balances; APP-23G-R1 FX two-sided event model (migration 52) with universal template v2"
     }
   ],
   "stableArtifact": {
