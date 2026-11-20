@@ -5,7 +5,7 @@
   "status": "PERSONAL_PILOT_BUILD",
   "releaseDate": "2026-11-20",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "d2004f020770dca522443459cdcc9fac19946b54",
+  "sourceCommit": "b5c290735d9e55512d2709753236aad361e5eeb2",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 51,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44145716,
-      "sha256": "F366AADA6D719E8C310205B57B9158738710C2117F04857D6324BBD77F6B44AC",
-      "buildId": "0.4.0+d2004f020770",
-      "notes": "APP-22G-R2/R3 equity canonicalization and monthly UI, APP-22H inactive FII semantics, APP-23A multi-institution foundation, APP-23B B3/Nubank custody identity, APP-23C Avenue foreign foundation, APP-23D universal investment template, APP-23E foreign BUY/SELL persistence with a canonical jurisdiction boundary, APP-23F foreign income: gross in amount, FOREIGN_WITHHOLDING in the generic taxes field, net derived exactly; inconsistent documents go to review; Brazilian tax isolation preserved"
+      "sizeBytes": 44151273,
+      "sha256": "9F901C698B7FB24D6462558C68006541029763C56194568CC05B737E71A05749",
+      "buildId": "0.4.0+b5c290735d9e",
+      "notes": "APP-22G-R2/R3 equity canonicalization and monthly UI, APP-22H inactive FII semantics, APP-23A multi-institution foundation, APP-23B B3/Nubank custody identity, APP-23C Avenue foreign foundation, APP-23D universal investment template, APP-23E foreign BUY/SELL persistence with jurisdiction routing, APP-23F foreign income with FOREIGN_WITHHOLDING, APP-23G foreign cash: DEPOSIT/WITHDRAWAL/FEE persist as value-only events with derived per-account/currency balances; FX remains preview-only pending a two-sided model"
     }
   ],
   "stableArtifact": {
