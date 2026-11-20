@@ -37,6 +37,8 @@ import {
   mapAnnualPositionReportToReadModel,
 } from './annual-position.read-model';
 
+import { loadBrazilianTaxTransactions } from './tax-jurisdiction.filter';
+
 export interface GetAnnualPositionReportQuery {
   readonly taxSubjectId: string;
   readonly portfolioId: string;
@@ -72,8 +74,14 @@ export class GetAnnualPositionReportUseCase {
       throw new NotFoundException(`Portfolio ${query.portfolioId} not found.`);
     }
 
-    // Load ledger transactions for the portfolio
-    const transactions = await this.transactionRepository.findByPortfolioId(query.portfolioId);
+    // Load ledger transactions for the portfolio.
+    // APP-23E — foreign (and unknown-jurisdiction) assets never enter the
+    // Brazilian annual report; they are filtered before the replay.
+    const allTransactions = await this.transactionRepository.findByPortfolioId(query.portfolioId);
+    const { transactions } = await loadBrazilianTaxTransactions(
+      allTransactions,
+      this.assetRepository,
+    );
 
     // Load persisted opening positions
     const openingRows = await this.openingPositionRepository.listByPortfolio({

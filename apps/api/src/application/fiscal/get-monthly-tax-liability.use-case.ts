@@ -39,6 +39,11 @@ import {
 } from './monthly-tax-liability.read-model';
 import { EQUITY_EXEMPT_LOSS_ELECTION_TYPE } from './tax-compensation-election.read-model';
 import {
+  filterBrazilianAssetTypes,
+  filterBrazilianTaxTransactions,
+  toAssetJurisdictionMap,
+} from './tax-jurisdiction.filter';
+import {
   collectMonthlyQualityIssues,
   deriveMonthlyLiabilityStatus,
   isActiveMonthlyCategory,
@@ -70,6 +75,7 @@ interface FiscalContext {
   readonly transactions: Transaction[];
   readonly canonicalRealizedByTransactionId: Map<string, CanonicalRealizedResult>;
   readonly assetTypeByAssetId: Map<string, string>;
+  readonly assetJurisdictionByAssetId: Map<string, { id: string; exchange: string; currency: string }>;
   readonly institutionByAccountId: Map<string, string>;
   readonly evidenceCostTrace: readonly EvidenceCostTrace[];
 }
@@ -297,11 +303,20 @@ export class GetMonthlyTaxLiabilityUseCase {
     for (const asset of assets) {
       assetTypeByAssetId.set(String(asset.id), asset.type);
     }
+    // APP-23E — jurisdiction boundary (never derived from institution).
+    const assetJurisdictionByAssetId = toAssetJurisdictionMap(
+      assets.map((asset) => ({
+        id: String(asset.id),
+        exchange: String((asset as { exchange?: string }).exchange ?? ''),
+        currency: String((asset as { currency?: string }).currency ?? ''),
+      })),
+    );
 
     return {
       transactions,
       canonicalRealizedByTransactionId,
       assetTypeByAssetId,
+      assetJurisdictionByAssetId,
       institutionByAccountId,
       evidenceCostTrace,
     };
@@ -320,8 +335,17 @@ export class GetMonthlyTaxLiabilityUseCase {
       });
     }
 
-    const events = projectFiscalEvents(context.transactions, {
-      assetTypeByAssetId: context.assetTypeByAssetId,
+    // APP-23E — only Brazilian-jurisdiction assets reach the fiscal engines.
+    const brazilianTransactions = filterBrazilianTaxTransactions(
+      context.transactions,
+      context.assetJurisdictionByAssetId,
+    );
+    const brazilianAssetTypes = filterBrazilianAssetTypes(
+      context.assetTypeByAssetId,
+      context.assetJurisdictionByAssetId,
+    );
+    const events = projectFiscalEvents(brazilianTransactions, {
+      assetTypeByAssetId: brazilianAssetTypes,
       canonicalRealizedByTransactionId: context.canonicalRealizedByTransactionId,
     });
     const byCompetence = new Map<string, FiscalEvent[]>();
@@ -428,8 +452,14 @@ export class GetMonthlyTaxLiabilityUseCase {
     return computeEquityMonthlyFiscalRead({
       taxSubjectId: userId,
       requestedCompetence: competence,
-      transactions: context.transactions,
-      assetTypeByAssetId: context.assetTypeByAssetId,
+      transactions: filterBrazilianTaxTransactions(
+        context.transactions,
+        context.assetJurisdictionByAssetId,
+      ),
+      assetTypeByAssetId: filterBrazilianAssetTypes(
+        context.assetTypeByAssetId,
+        context.assetJurisdictionByAssetId,
+      ),
       institutionByAccountId: context.institutionByAccountId,
       canonicalRealizedByTransactionId: context.canonicalRealizedByTransactionId,
       electionByCompetence,

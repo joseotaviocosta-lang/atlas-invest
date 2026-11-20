@@ -13,6 +13,10 @@ import {
 } from '../../database/tokens';
 import { FISCAL_RULE_REGISTRY } from './fiscal-rule-registry';
 import {
+  filterBrazilianAssetTypes,
+  filterBrazilianTaxTransactions,
+} from './tax-jurisdiction.filter';
+import {
   mapMonthlyTaxStateToReadModel,
   type MonthlyTaxStateReadModel,
 } from './monthly-tax-state.read-model';
@@ -58,12 +62,24 @@ export class GetMonthlyTaxStateUseCase {
       if (assetId) assetIds.add(String(assetId));
     }
     const assetTypeByAssetId = new Map<string, string>();
+    const jurisdictionByAssetId = new Map<string, { id: string; exchange: string; currency: string }>();
     for (const assetId of assetIds) {
       const asset = await this.assetRepository.findById(assetId);
-      if (asset) assetTypeByAssetId.set(assetId, asset.type);
+      if (asset) {
+        assetTypeByAssetId.set(assetId, asset.type);
+        jurisdictionByAssetId.set(assetId, {
+          id: assetId,
+          exchange: String((asset as { exchange?: string }).exchange ?? ''),
+          currency: String((asset as { currency?: string }).currency ?? ''),
+        });
+      }
     }
 
-    const events = projectFiscalEvents(transactions, { assetTypeByAssetId });
+    // APP-23E — jurisdiction boundary before projection.
+    const events = projectFiscalEvents(
+      filterBrazilianTaxTransactions(transactions, jurisdictionByAssetId),
+      { assetTypeByAssetId: filterBrazilianAssetTypes(assetTypeByAssetId, jurisdictionByAssetId) },
+    );
     const state = buildMonthlyTaxState({
       competence,
       events,

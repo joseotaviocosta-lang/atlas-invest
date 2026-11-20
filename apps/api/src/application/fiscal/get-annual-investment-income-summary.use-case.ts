@@ -11,6 +11,7 @@ import {
   IncomeEventInputData,
   IncomeType,
 } from '@atlas/tax-engine';
+import { isBrazilianTaxAsset } from '@atlas/domain';
 import type { UnifiedLoadScope } from './in-flight-memo';
 import {
   AnnualInvestmentIncomeSummaryReadModel,
@@ -120,6 +121,11 @@ export class GetAnnualInvestmentIncomeSummaryUseCase {
 
     // Resolve Asset Metadata for payer details and FII eligibility
     const assetMap = new Map<string, { ticker: string; name: string; type: string }>();
+    // APP-23E — foreign income never enters the Brazilian annual income report.
+    const jurisdictionByAssetId = new Map<
+      string,
+      { id: string; exchange: string; currency: string }
+    >();
     if (assetIdSet.size > 0) {
       const assetIds = Array.from(assetIdSet);
       const assets = await this.assetRepository.findByIds(assetIds as never);
@@ -131,8 +137,20 @@ export class GetAnnualInvestmentIncomeSummaryUseCase {
           name: a.name,
           type: a.type,
         });
+        jurisdictionByAssetId.set(aId, {
+          id: aId,
+          exchange: String((a as { exchange?: string }).exchange ?? ''),
+          currency: String((a as { currency?: string }).currency ?? ''),
+        });
       }
     }
+    // Fail closed: only events whose asset is provably Brazilian are kept.
+    const brazilianIncomeEvents = incomeEvents.filter((event) => {
+      const asset = jurisdictionByAssetId.get(event.assetId);
+      return asset ? isBrazilianTaxAsset(asset) : false;
+    });
+    incomeEvents.length = 0;
+    incomeEvents.push(...brazilianIncomeEvents);
 
     let fiscalMap = new Map<string, { payerId?: string; payerName?: string }>();
     if (this.fiscalResolver && incomeEvents.length > 0) {

@@ -23,6 +23,7 @@ export * from './entities/portfolio';
 export * from './ledger/types';
 export * from './ledger/transaction';
 export * from './ledger/cost-evidence';
+export * from './ledger/tax-jurisdiction';
 
 // Notifications
 export * from './notifications/types';

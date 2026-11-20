@@ -15,6 +15,10 @@ import {
   TRANSACTION_REPOSITORY,
 } from '../../database/tokens';
 import { TAX_INPUT_PROVIDER, TAX_RULE_REGISTRY } from './tokens';
+import {
+  filterBrazilianAssetTypes,
+  filterBrazilianTaxTransactions,
+} from './tax-jurisdiction.filter';
 import type { TaxInputProvider } from './tax-input-provider';
 import {
   mapTaxInputReadinessToReadModel,
@@ -67,12 +71,24 @@ export class GetTaxInputReadinessUseCase {
       if (assetId) assetIds.add(String(assetId));
     }
     const assetTypeByAssetId = new Map<string, string>();
+    const jurisdictionByAssetId = new Map<string, { id: string; exchange: string; currency: string }>();
     for (const assetId of assetIds) {
       const asset = await this.assetRepository.findById(assetId);
-      if (asset) assetTypeByAssetId.set(assetId, asset.type);
+      if (asset) {
+        assetTypeByAssetId.set(assetId, asset.type);
+        jurisdictionByAssetId.set(assetId, {
+          id: assetId,
+          exchange: String((asset as { exchange?: string }).exchange ?? ''),
+          currency: String((asset as { currency?: string }).currency ?? ''),
+        });
+      }
     }
 
-    const events = projectFiscalEvents(transactions, { assetTypeByAssetId }).filter(
+    // APP-23E — jurisdiction boundary before projection.
+    const events = projectFiscalEvents(
+      filterBrazilianTaxTransactions(transactions, jurisdictionByAssetId),
+      { assetTypeByAssetId: filterBrazilianAssetTypes(assetTypeByAssetId, jurisdictionByAssetId) },
+    ).filter(
       (event: FiscalEvent) => event.competence.value === competence.value,
     );
 
