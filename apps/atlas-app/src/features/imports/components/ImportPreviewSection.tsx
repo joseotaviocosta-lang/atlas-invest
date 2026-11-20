@@ -251,7 +251,20 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
                       {formatCurrency(candidate.unitPrice, candidate.currency || 'BRL')}
                     </td>
                     <td style={{ padding: '0.625rem 0.875rem' }}>
-                      <Badge variant={badgeVariant}>{statusLabel}</Badge>
+                      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                        <Badge variant={badgeVariant}>{statusLabel}</Badge>
+                        {/* APP-23E — import and tax are different questions. */}
+                        {candidate.currency && candidate.currency !== 'BRL' && (
+                          <>
+                            <Badge variant="info" data-testid="preview-foreign-badge">
+                              Exterior
+                            </Badge>
+                            <Badge variant="warning" data-testid="preview-foreign-tax-badge">
+                              Fiscal não suportado
+                            </Badge>
+                          </>
+                        )}
+                      </div>
                     </td>
                     <td style={{ padding: '0.625rem 0.875rem', color: colors.textSecondary, maxWidth: '240px' }}>
                       {effective.reason ? (

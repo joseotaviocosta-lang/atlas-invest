@@ -292,6 +292,7 @@ export class PreviewPortfolioImportUseCase {
     let normalized: NormalizedCandidate[];
     let movementNotices: MovementNotice[] = [];
     let nonConfirmableRows: CanonicalInvestmentImportRow[] = [];
+    let universalRows: CanonicalInvestmentImportRow[] = [];
     let defaultProviderName = 'CSV';
     // Hotfix B1 — detected layout is the source of truth for parsing AND
     // safety gates. Declared sourceType is only a client hint.
@@ -409,6 +410,7 @@ export class PreviewPortfolioImportUseCase {
         throw new ImportValidationError('O modelo não contém linhas para importar.');
       }
 
+      universalRows = [...parsedTemplate.rows];
       nonConfirmableRows = parsedTemplate.rows.filter((row) => !row.confirmCapable);
       normalized = parsedTemplate.rows
         .filter((row) => row.confirmCapable)
@@ -510,6 +512,40 @@ export class PreviewPortfolioImportUseCase {
           } catch {
             // Concurrency or already existing fallback
           }
+        }
+      }
+    }
+
+    if (command.sourceType === 'ATLAS_UNIVERSAL_TEMPLATE') {
+      // APP-23E — explicit identity only: create a foreign asset when the
+      // template provides ticker + exchange + currency + asset_type. No type
+      // means no creation; the row stays in review.
+      for (const row of universalRows) {
+        if (!row.confirmCapable || !row.asset || !row.exchange || !row.currency) continue;
+        if (!row.assetType || !['STOCK', 'ETF'].includes(row.assetType)) continue;
+        const ticker = row.asset.trim().toUpperCase();
+        const exchange = row.exchange.trim().toUpperCase();
+        const currency = row.currency.trim().toUpperCase();
+        const exists = assets.some(
+          (asset) =>
+            asset.ticker.trim().toUpperCase() === ticker &&
+            asset.exchange.trim().toUpperCase() === exchange &&
+            (asset.currency ?? '').trim().toUpperCase() === currency,
+        );
+        if (exists) continue;
+        try {
+          const created = await this.assetRepository.create(
+            Asset.create({
+              ticker,
+              name: row.description ?? ticker,
+              type: row.assetType as 'STOCK' | 'ETF',
+              currency,
+              exchange,
+            }),
+          );
+          assets.push(created);
+        } catch {
+          // Concurrency: the asset may have been created by another request.
         }
       }
     }

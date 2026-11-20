@@ -43,6 +43,7 @@ export const UNIVERSAL_TEMPLATE_CORE_COLUMNS = [
 
 /** Optional columns understood by the parser. */
 export const UNIVERSAL_TEMPLATE_OPTIONAL_COLUMNS = [
+  'asset_type',
   'settlement_date',
   'withholding',
   'withholding_kind',
@@ -99,6 +100,7 @@ export interface CanonicalInvestmentImportRow {
   readonly settlementDate: string | null;
   readonly eventType: string;
   readonly asset: string | null;
+  readonly assetType: string | null;
   readonly exchange: string | null;
   readonly currency: string;
   readonly quantity: string | null;
@@ -327,6 +329,7 @@ function buildRow(input: {
   }
 
   const asset = get('asset').toUpperCase() || null;
+  const assetType = get('asset_type').toUpperCase() || null;
   const exchange = get('exchange').toUpperCase() || null;
   const currency = get('currency').toUpperCase();
   if (!currency) {
@@ -370,6 +373,14 @@ function buildRow(input: {
     institutionCode as Parameters<typeof isForeignInstitution>[0],
   );
   const isForeign = foreignByCurrency || foreignByInstitution;
+
+  if (assetType && !['STOCK', 'ETF'].includes(assetType)) {
+    issues.push({
+      code: 'UNSUPPORTED_ASSET_TYPE',
+      field: 'asset_type',
+      message: "Tipo de ativo \"" + assetType + "\" não suportado no modelo. Use STOCK ou ETF.",
+    });
+  }
 
   // Required fields per event family.
   if (family === 'TRADE') {
@@ -428,7 +439,8 @@ function buildRow(input: {
     status = 'READY';
   }
 
-  if (!confirmCapable && isForeign) warnings.add('FOREIGN_TAX_UNSUPPORTED');
+  // Tax is unsupported for the whole foreign universe, even when import is safe.
+  if (isForeign) warnings.add('FOREIGN_TAX_UNSUPPORTED');
 
   return Object.freeze({
     rowNumber: input.rowNumber,
@@ -440,6 +452,7 @@ function buildRow(input: {
     settlementDate,
     eventType,
     asset,
+    assetType,
     exchange,
     currency,
     quantity,
@@ -461,13 +474,12 @@ function buildRow(input: {
 }
 
 /**
- * APP-23D capability gate.
+ * APP-23E capability gate.
  *
- * Today the ledger is safe for Brazilian trades and Brazilian dividends. Foreign
- * rows are preview-only: a foreign STOCK would be classified as
- * BRAZILIAN_EQUITY by the tax projection (asset type → category), and foreign
- * withholding has no persisted field. Cash events remain deferred by the import
- * pipeline. None of this is weakened to make the template look complete.
+ * After the jurisdiction boundary exists, foreign BUY/SELL are safe to persist
+ * (native USD, fractional quantities, no Brazilian tax routing). Foreign
+ * dividends remain preview-only because the income model cannot persist the
+ * foreign withholding without losing semantics. Cash events stay deferred.
  */
 export function canConfirmRow(input: {
   eventType: string;
@@ -475,10 +487,16 @@ export function canConfirmRow(input: {
   isForeign: boolean;
   withholding: string | null;
 }): boolean {
-  if (input.isForeign) return false;
-  if (input.currency !== 'BRL') return false;
-  if (isNonZeroDecimal(input.withholding)) return false; // never drop withholding
-  return input.eventType === 'BUY' || input.eventType === 'SELL' || input.eventType === 'DIVIDEND';
+  // Never confirm a row that carries retention: it would be silently dropped.
+  if (isNonZeroDecimal(input.withholding)) return false;
+
+  // Trades: Brazilian or foreign, both persistable with native currency.
+  if (input.eventType === 'BUY' || input.eventType === 'SELL') return true;
+
+  // Dividends: only Brazilian and without retention today.
+  if (input.eventType === 'DIVIDEND') return !input.isForeign && input.currency === 'BRL';
+
+  return false;
 }
 
 /** Detects the Atlas template from a header sample (never from the filename). */
@@ -541,6 +559,7 @@ export const UNIVERSAL_TEMPLATE_EXAMPLES: readonly UniversalTemplateExample[] = 
       '2026-10-08',
       'BUY',
       'ITSA4',
+      'STOCK',
       'B3',
       'BRL',
       '100',
@@ -566,6 +585,7 @@ export const UNIVERSAL_TEMPLATE_EXAMPLES: readonly UniversalTemplateExample[] = 
       '2026-10-15',
       'BUY',
       'AAPL',
+      'STOCK',
       'NASDAQ',
       'USD',
       '0.5',
@@ -591,6 +611,7 @@ export const UNIVERSAL_TEMPLATE_EXAMPLES: readonly UniversalTemplateExample[] = 
       '2026-10-20',
       'DIVIDEND',
       'AAPL',
+      'STOCK',
       'NASDAQ',
       'USD',
       '',

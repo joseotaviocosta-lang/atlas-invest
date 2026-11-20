@@ -94,12 +94,12 @@ export const AtlasTemplateCard: React.FC = () => {
         }}
       >
         <li style={{ fontSize: '0.6875rem', color: colors.textSecondary, lineHeight: 1.35 }}>
-          Hoje a confirmação cobre operações brasileiras (BRL): compra, venda e proventos sem
-          retenção.
+          Compras e vendas brasileiras e internacionais podem ser registradas. Proventos e eventos
+          de caixa permanecem somente em prévia nesta fase.
         </li>
         <li style={{ fontSize: '0.6875rem', color: colors.textSecondary, lineHeight: 1.35 }}>
-          Linhas estrangeiras e de caixa aparecem na prévia, mas não podem ser confirmadas nesta
-          fase. Tributação internacional não suportada.
+          Tributação internacional não suportada: ativos no exterior não entram na apuração
+          brasileira, mesmo quando a posição é registrada.
         </li>
         <li style={{ fontSize: '0.6875rem', color: colors.textSecondary, lineHeight: 1.35 }}>
           A prévia mostra tudo antes de gravar: nada é importado automaticamente.
