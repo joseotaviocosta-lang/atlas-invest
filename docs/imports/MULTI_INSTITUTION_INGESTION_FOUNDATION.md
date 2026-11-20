@@ -103,10 +103,12 @@ instituição fora do Brasil; o parser futuro deve falhar fechado
 | Nubank | Tesouro Direto | B3 export (quando coberto) / Nubank | DISCOVERY_REQUIRED | OUT_OF_SCOPE |
 | Nubank | Fundos | Nubank document | DISCOVERY_REQUIRED | OUT_OF_SCOPE |
 | Nubank | Caixinhas | Nubank (fora da B3) | DISCOVERY_REQUIRED | OUT_OF_SCOPE |
-| Avenue | US equities/ETFs | Investment statement / trade confirmation | DISCOVERY_REQUIRED | FOREIGN_TAX_UNSUPPORTED |
-| Avenue | Dividendos | Income report / statement | DISCOVERY_REQUIRED | FOREIGN_TAX_UNSUPPORTED |
+| Avenue | US equities/ETFs | Investment statement / trade confirmation | DISCOVERY_REQUIRED (foundation APP-23C: preview + identidade `exchange+ticker+currency`) | FOREIGN_TAX_UNSUPPORTED |
+| Avenue | Dividendos | Income report / statement | DISCOVERY_REQUIRED (foundation APP-23C: gross/withholding/net no preview) | FOREIGN_TAX_UNSUPPORTED |
 | Avenue | Ganhos de capital | Capital gains report | DISCOVERY_REQUIRED | FOREIGN_TAX_UNSUPPORTED |
-| Avenue | Caixa (saldo USD) | Investment statement | DISCOVERY_REQUIRED | OUT_OF_SCOPE |
+| Avenue | Caixa (saldo USD) | Investment statement | DISCOVERY_REQUIRED — `CASH_MODEL_GAP` | OUT_OF_SCOPE |
+| Avenue | Remessa/FX BRL→USD | — | DISCOVERY_REQUIRED — `FX_EVENT_GAP` | OUT_OF_SCOPE |
+| Avenue | Eventos corporativos | — | DISCOVERY_REQUIRED — `CORPORATE_ACTION_GAP` | FOREIGN_TAX_UNSUPPORTED |
 
 ## 5. Schema audit (decision: NO_SCHEMA_CHANGE)
 
