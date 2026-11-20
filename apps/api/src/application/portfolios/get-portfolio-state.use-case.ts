@@ -6,10 +6,20 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { IPortfolioRepository, ITransactionRepository, IAssetRepository } from '@atlas/database';
+import {
+  IPortfolioRepository,
+  ITransactionRepository,
+  IAssetRepository,
+  type IFxEventRepository,
+} from '@atlas/database';
 import { LocalDate } from '@atlas/domain';
 import { replayPortfolio, PortfolioReplayError, NegativePositionError } from '@atlas/portfolio-engine';
-import { PORTFOLIO_REPOSITORY, TRANSACTION_REPOSITORY, ASSET_REPOSITORY } from '../../database/tokens';
+import {
+  PORTFOLIO_REPOSITORY,
+  TRANSACTION_REPOSITORY,
+  ASSET_REPOSITORY,
+  FX_EVENT_REPOSITORY,
+} from '../../database/tokens';
 import { PortfolioStateReadModel } from './read-models';
 import { PortfolioReadModelMapper } from './mappers/portfolio-read-model.mapper';
 
@@ -29,6 +39,8 @@ export class GetPortfolioStateUseCase {
     @Optional()
     @Inject(ASSET_REPOSITORY)
     private readonly assetRepository?: IAssetRepository,
+    @Inject(FX_EVENT_REPOSITORY)
+    private readonly fxEventRepository?: IFxEventRepository,
   ) {}
 
   async execute(params: GetPortfolioStateParams): Promise<PortfolioStateReadModel> {
@@ -65,6 +77,14 @@ export class GetPortfolioStateUseCase {
       endDate: asOfLocalDate,
     });
 
+    // 3b. APP-23G-R1 — FX events affect cash balances (never positions).
+    const fxEvents = this.fxEventRepository
+      ? await this.fxEventRepository.findByPortfolioId(
+          params.portfolioId,
+          asOfLocalDate ? { endDate: asOfLocalDate.toString() } : {},
+        )
+      : [];
+
     // 4. Deterministic replay
     try {
       const result = replayPortfolio({
@@ -78,6 +98,15 @@ export class GetPortfolioStateUseCase {
         result,
         params.portfolioId,
         asOfLocalDate ? asOfLocalDate.toString() : null,
+        fxEvents.map((fx) => ({
+          accountId: fx.accountId,
+          fromCurrency: fx.fromCurrency,
+          fromAmount: fx.fromAmount,
+          toCurrency: fx.toCurrency,
+          toAmount: fx.toAmount,
+          feeAmount: fx.feeAmount,
+          feeCurrency: fx.feeCurrency,
+        })),
       );
     } catch (err: unknown) {
       if (err instanceof NegativePositionError) {

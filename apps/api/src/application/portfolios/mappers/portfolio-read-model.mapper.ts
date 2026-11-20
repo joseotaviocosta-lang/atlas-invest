@@ -21,6 +21,17 @@ import {
   PortfolioHistoryReadModel,
 } from '../read-models/types';
 
+/** APP-23G-R1 — minimal FX shape needed for derived cash balances. */
+export interface FxEventCashImpact {
+  readonly accountId: string;
+  readonly fromCurrency: string;
+  readonly fromAmount: string;
+  readonly toCurrency: string;
+  readonly toAmount: string;
+  readonly feeAmount: string | null;
+  readonly feeCurrency: string | null;
+}
+
 export interface HistoryFilterOptions {
   type?: 'realized' | 'income' | 'cash-flow' | 'corporate-action' | 'transfer';
   from?: string;
@@ -39,6 +50,7 @@ export class PortfolioReadModelMapper {
    */
   static deriveCashBalances(
     events: readonly CashFlowEvent[],
+    fxEvents: readonly FxEventCashImpact[] = [],
   ): { byAccount: { accountId: string; currency: string; balance: string }[]; totals: { currency: string; balance: string }[] } {
     const byAccount = new Map<string, Money>();
     const totals = new Map<string, Money>();
@@ -53,6 +65,30 @@ export class PortfolioReadModelMapper {
       byAccount.set(key, current ? current.add(signed) : signed);
       const total = totals.get(currency);
       totals.set(currency, total ? total.add(signed) : signed);
+    }
+    // APP-23G-R1 — FX events move both currencies (and the fee currency).
+    const apply = (accountId: string, currency: string, amount: Money): void => {
+      const key = `${accountId}::${currency}`;
+      const current = byAccount.get(key);
+      byAccount.set(key, current ? current.add(amount) : amount);
+      const total = totals.get(currency);
+      totals.set(currency, total ? total.add(amount) : amount);
+    };
+    for (const fx of fxEvents) {
+      const accountId = String(fx.accountId);
+      apply(
+        accountId,
+        fx.fromCurrency,
+        Money.from(fx.fromAmount, fx.fromCurrency).negate(),
+      );
+      apply(accountId, fx.toCurrency, Money.from(fx.toAmount, fx.toCurrency));
+      if (fx.feeAmount && fx.feeCurrency) {
+        apply(
+          accountId,
+          fx.feeCurrency,
+          Money.from(fx.feeAmount, fx.feeCurrency).negate(),
+        );
+      }
     }
     return {
       byAccount: [...byAccount.entries()]
@@ -70,6 +106,7 @@ export class PortfolioReadModelMapper {
     result: ReplayResult,
     portfolioId: string,
     asOfDate?: string | null,
+    fxEvents: readonly FxEventCashImpact[] = [],
   ): PortfolioStateReadModel {
     // 1. Consolidated positions sorted by assetId ASC
     const positions = Array.from<AssetState>(result.state.assets.values())
@@ -103,6 +140,7 @@ export class PortfolioReadModelMapper {
     );
     const cashBalanceData = PortfolioReadModelMapper.deriveCashBalances(
       [...result.state.accounts.values()].flatMap((account) => [...account.cashFlowEvents]),
+      fxEvents,
     );
 
     // 4. Completeness
