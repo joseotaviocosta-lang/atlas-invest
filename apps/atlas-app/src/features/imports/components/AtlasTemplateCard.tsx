@@ -94,8 +94,8 @@ export const AtlasTemplateCard: React.FC = () => {
         }}
       >
         <li style={{ fontSize: '0.6875rem', color: colors.textSecondary, lineHeight: 1.35 }}>
-          Compras e vendas brasileiras e internacionais podem ser registradas. Proventos e eventos
-          de caixa permanecem somente em prévia nesta fase.
+          Compras e vendas brasileiras e internacionais podem ser registradas; rendimentos
+          estrangeiros são registrados com bruto, retenção no exterior e líquido.
         </li>
         <li style={{ fontSize: '0.6875rem', color: colors.textSecondary, lineHeight: 1.35 }}>
           Tributação internacional não suportada: ativos no exterior não entram na apuração

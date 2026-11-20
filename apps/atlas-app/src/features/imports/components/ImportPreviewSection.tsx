@@ -274,6 +274,24 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
                       ) : (
                         '—'
                       )}
+                      {/* APP-23F — income breakdown, never labelled IRRF. */}
+                      {candidate.operation === 'DIVIDEND' &&
+                        (candidate.withholding !== undefined || candidate.netAmount !== undefined) && (
+                          <div
+                            data-testid="preview-income-withholding"
+                            style={{ marginTop: '4px', fontSize: '0.6875rem', lineHeight: 1.4 }}
+                          >
+                            Bruto {formatCurrency(candidate.amount ?? '0', candidate.currency || 'BRL')}
+                            {' · '}Retenção no exterior{' '}
+                            {candidate.withholding !== null && candidate.withholding !== undefined
+                              ? formatCurrency(candidate.withholding, candidate.currency || 'BRL')
+                              : '—'}
+                            {' · '}Líquido{' '}
+                            {candidate.netAmount !== null && candidate.netAmount !== undefined
+                              ? formatCurrency(candidate.netAmount, candidate.currency || 'BRL')
+                              : '—'}
+                          </div>
+                        )}
                     </td>
                     <td style={{ padding: '0.625rem 0.875rem', textAlign: 'center' }}>
                       <div style={{ display: 'flex', gap: '4px', justifyContent: 'center' }}>

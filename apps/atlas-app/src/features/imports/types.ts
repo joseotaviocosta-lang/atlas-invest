@@ -46,10 +46,14 @@ export interface PreviewCandidate {
   accountId: string | null;
   duplicate: 'NEW' | 'EXACT_DUPLICATE' | 'PROBABLE_DUPLICATE' | 'CONFLICT';
   provider: string;
-  /** APP-23B: custody resolved from the document label (never from the source). */
+  /** APP-23F: custody resolved from the document label (never from the source). */
   custodyInstitutionCode?: string | null;
   custodyLabel?: string | null;
   custodyStatus?: 'RESOLVED' | 'UNRESOLVED' | 'NOT_INFORMED';
+  /** APP-23F: income value and foreign withholding (never IRRF). */
+  amount?: string;
+  withholding?: string | null;
+  netAmount?: string | null;
 }
 
 /** APP-23B: custody identity group shown in the preview header. */
