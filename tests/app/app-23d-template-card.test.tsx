@@ -26,8 +26,8 @@ describe('APP-23D — Atlas template card', () => {
   });
 
   it('states the confirm boundary and the foreign tax limitation', () => {
-    expect(html).toContain('operações brasileiras');
-    expect(html).toContain('não podem ser confirmadas');
+    expect(html).toContain('Compras e vendas brasileiras e internacionais');
+    expect(html).toContain('prévia');
     expect(html).toContain('Tributação internacional não suportada');
     expect(html).not.toContain('Imposto calculado');
     expect(html).not.toContain('Suportado');

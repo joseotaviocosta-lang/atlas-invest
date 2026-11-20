@@ -157,20 +157,21 @@ describe('APP-23D — foreign rows', () => {
     gross_amount: '106.17',
   });
 
-  it('CASE 5 — a fractional foreign BUY previews but is not confirmable', () => {
+  it('CASE 5 — a fractional foreign BUY is confirmable with native USD (APP-23E)', () => {
     const parsed = firstRow([foreignBuy]);
     expect(parsed.institutionCode).toBe('AVENUE');
     expect(parsed.currency).toBe('USD');
     expect(parsed.quantity).toBe('0.5');
-    expect(parsed.status).toBe('UNSUPPORTED');
-    expect(parsed.confirmCapable).toBe(false);
+    expect(parsed.status).toBe('READY');
+    expect(parsed.confirmCapable).toBe(true);
     expect(parsed.warnings).toContain('FOREIGN_TAX_UNSUPPORTED');
   });
 
-  it('CASE 6 — a foreign SELL follows the same gate', () => {
+  it('CASE 6 — a foreign SELL is confirmable with native USD (APP-23E)', () => {
     const parsed = firstRow([row({ ...rowMap(foreignBuy), event_type: 'SELL' })]);
-    expect(parsed.status).toBe('UNSUPPORTED');
-    expect(parsed.confirmCapable).toBe(false);
+    expect(parsed.status).toBe('READY');
+    expect(parsed.confirmCapable).toBe(true);
+    expect(parsed.currency).toBe('USD');
   });
 
   it('CASE 7/8 — a foreign dividend preserves gross/withholding/net and stays preview-only', () => {

@@ -60,6 +60,7 @@ function foreignBuy(over: Record<string, string> = {}) {
     date: '2026-10-15',
     event_type: 'BUY',
     asset: 'AAPL',
+    asset_type: 'STOCK',
     exchange: 'NASDAQ',
     currency: 'USD',
     quantity: '0.5',
@@ -108,6 +109,26 @@ describe('API Integration: Atlas universal investment template (APP-23D)', () =>
         type: 'STOCK',
         currency: 'BRL',
         exchange: 'B3',
+      },
+    });
+
+    // APP-23E — Avenue custody account for the foreign fixtures.
+    const avenue = await prisma.institution.create({
+      data: {
+        id: '88888888-8888-4888-8888-888888888888',
+        name: 'Avenue',
+        type: 'BROKER',
+        country: 'US',
+      },
+    });
+    await prisma.account.create({
+      data: {
+        id: '99999999-9999-4999-8999-999999999999',
+        portfolioId,
+        institutionId: avenue.id,
+        name: 'Avenue — Investment Account',
+        currency: 'USD',
+        status: 'ACTIVE',
       },
     });
   });
@@ -184,7 +205,7 @@ describe('API Integration: Atlas universal investment template (APP-23D)', () =>
       expect(res.body.data.candidates[0].status).toBe('READY');
     });
 
-    it('previews a foreign BUY as UNSUPPORTED with an explicit tax message', async () => {
+    it('previews a foreign BUY as READY with native USD and an explicit tax note (APP-23E)', async () => {
       const res = await request(app.getHttpServer())
         .post(previewUrl())
         .set('Authorization', `Bearer ${authToken}`)
@@ -196,11 +217,9 @@ describe('API Integration: Atlas universal investment template (APP-23D)', () =>
         .expect(200);
 
       const row = res.body.data.candidates[0];
-      expect(row.status).toBe('UNSUPPORTED');
+      expect(row.status).toBe('READY');
       expect(row.currency).toBe('USD');
-      expect(
-        row.issues.some((issue: { code: string }) => issue.code === 'FOREIGN_TAX_UNSUPPORTED'),
-      ).toBe(true);
+      expect(row.quantity).toBe('0.5');
       expect(await prisma.transaction.count({ where: { portfolioId } })).toBe(0);
     });
 
@@ -251,7 +270,7 @@ describe('API Integration: Atlas universal investment template (APP-23D)', () =>
       expect(await prisma.transaction.count({ where: { portfolioId } })).toBe(1);
     });
 
-    it('never writes a foreign row (preview-only)', async () => {
+    it('confirms a foreign BUY once, in USD, with native fractional quantity', async () => {
       const res = await request(app.getHttpServer())
         .post(confirmUrl())
         .set('Authorization', `Bearer ${authToken}`)
@@ -263,9 +282,20 @@ describe('API Integration: Atlas universal investment template (APP-23D)', () =>
         })
         .expect(201);
 
-      expect(res.body.data.created).toBe(0);
-      expect(res.body.data.failed.length).toBeGreaterThanOrEqual(0);
-      expect(await prisma.transaction.count({ where: { portfolioId } })).toBe(0);
+      expect(res.body.data.created).toBe(1);
+
+      const rows = await prisma.transaction.findMany({ where: { portfolioId } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.type).toBe('BUY');
+      expect(rows[0]!.currency).toBe('USD');
+      expect(String(rows[0]!.quantity)).toBe('0.5');
+      expect(String(rows[0]!.unitPrice)).toBe('212.34');
+
+      // The foreign asset is canonical: AAPL / NASDAQ / USD.
+      const asset = await prisma.asset.findUnique({ where: { id: rows[0]!.assetId! } });
+      expect(asset?.ticker).toBe('AAPL');
+      expect(asset?.exchange).toBe('NASDAQ');
+      expect(asset?.currency).toBe('USD');
     });
   });
 });
