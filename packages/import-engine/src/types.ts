@@ -153,6 +153,10 @@ export interface NormalizedCandidate {
    * rows with a valid `amount` are importable through the canonical writer.
    */
   amount?: string;
+  /** APP-23F / APP-23C-R1E: explicit foreign withholding for income display (never IRRF). */
+  withholding?: string | null;
+  /** APP-23F / APP-23C-R1E: net income value (amount - withholding). */
+  netAmount?: string | null;
   /**
    * Receipt-conversion cross-asset references (exact decimal strings).
    * Only RECEIPT_CONVERSION rows carry these; every other operation keeps

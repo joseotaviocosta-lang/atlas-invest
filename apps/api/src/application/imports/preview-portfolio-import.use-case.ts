@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { EntityNotFoundError, CrossPortfolioIntegrityError } from '@atlas/database';
-import { LocalDate, serializeTransaction, Asset, type Transaction } from '@atlas/domain';
+import { LocalDate, serializeTransaction, Asset, Money, type Transaction } from '@atlas/domain';
 import type {
   IAccountRepository,
   IAssetRepository,
@@ -808,13 +808,29 @@ export class PreviewPortfolioImportUseCase {
 
       const universalRow = universalByRowNumber.get(candidate.rowNumber);
 
+      // APP-23F / APP-23C-R1E — income display fields (gross is `amount`, withholding is
+      // persisted in `taxes`, net is the exact document value).
+      const withholding =
+        universalRow?.withholding ??
+        candidate.withholding ??
+        (candidate.operation === 'DIVIDEND' && candidate.taxes ? candidate.taxes : undefined);
+      const netAmount =
+        universalRow?.netAmount ??
+        candidate.netAmount ??
+        (candidate.operation === 'DIVIDEND' && candidate.amount && candidate.taxes
+          ? Money.from(candidate.amount, candidate.currency || 'USD')
+              .subtract(Money.from(candidate.taxes, candidate.currency || 'USD'))
+              .amount
+          : undefined);
+
       return {
         ...classified,
         normalizedInstitution,
-        // APP-23F — income display fields (gross is `amount`, withholding is
-        // persisted in `taxes`, net is the exact document value).
-        ...(universalRow && universalRow.eventType === 'DIVIDEND'
-          ? { withholding: universalRow.withholding, netAmount: universalRow.netAmount }
+        ...(candidate.operation === 'DIVIDEND'
+          ? {
+              withholding: withholding ?? null,
+              netAmount: netAmount ?? (candidate.amount ?? null),
+            }
           : {}),
       };
     });

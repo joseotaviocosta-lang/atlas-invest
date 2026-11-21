@@ -30,6 +30,48 @@ function formatIssueMessage(issue: { code: string; message: string }): string {
   return issue.message;
 }
 
+function isIncomeEvent(operation: string): boolean {
+  return (
+    operation === 'DIVIDEND' ||
+    operation === 'JCP' ||
+    operation === 'INCOME' ||
+    operation === 'RENDIMENTO'
+  );
+}
+
+function isCashEvent(operation: string): boolean {
+  return operation === 'DEPOSIT' || operation === 'WITHDRAWAL' || operation === 'FEE';
+}
+
+function renderPreviewQuantity(candidate: PreviewCandidate): React.ReactNode {
+  if (isIncomeEvent(candidate.operation) || isCashEvent(candidate.operation) || candidate.operation === 'FX') {
+    return (
+      <span data-testid="preview-qty-na" style={{ color: colors.textSecondary }}>
+        —
+      </span>
+    );
+  }
+  return formatQuantity(candidate.quantity);
+}
+
+function renderPreviewUnitPrice(candidate: PreviewCandidate): React.ReactNode {
+  if (isIncomeEvent(candidate.operation) || isCashEvent(candidate.operation) || candidate.operation === 'FX') {
+    return (
+      <span data-testid="preview-unit-price-na" style={{ color: colors.textSecondary }}>
+        —
+      </span>
+    );
+  }
+  return formatCurrency(candidate.unitPrice, candidate.currency || 'BRL');
+}
+
+function formatWithholdingDisplay(withholding: string | null | undefined, currency: string): string {
+  if (withholding === null || withholding === undefined || withholding === '') {
+    return '—';
+  }
+  return formatCurrency(withholding, currency);
+}
+
 export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
   preview,
   decisions,
@@ -457,10 +499,10 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
                       </Badge>
                     </td>
                     <td style={{ padding: '0.625rem 0.875rem', textAlign: 'right' }}>
-                      {formatQuantity(candidate.quantity)}
+                      {renderPreviewQuantity(candidate)}
                     </td>
                     <td style={{ padding: '0.625rem 0.875rem', textAlign: 'right' }}>
-                      {formatCurrency(candidate.unitPrice, candidate.currency || 'BRL')}
+                      {renderPreviewUnitPrice(candidate)}
                     </td>
                     <td style={{ padding: '0.625rem 0.875rem' }}>
                       <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
@@ -478,7 +520,7 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
                         )}
                       </div>
                     </td>
-                    <td style={{ padding: '0.625rem 0.875rem', color: colors.textSecondary, maxWidth: '240px' }}>
+                    <td style={{ padding: '0.625rem 0.875rem', color: colors.textSecondary, maxWidth: '280px' }}>
                       {effective.reason ? (
                         <span>{effective.reason}</span>
                       ) : candidate.issues.length > 0 ? (
@@ -497,24 +539,41 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
                           Movimentação de caixa · sem apuração tributária nesta etapa
                         </div>
                       )}
-                      {/* APP-23F — income breakdown, never labelled IRRF. */}
-                      {candidate.operation === 'DIVIDEND' &&
-                        (candidate.withholding !== undefined || candidate.netAmount !== undefined) && (
-                          <div
-                            data-testid="preview-income-withholding"
-                            style={{ marginTop: '4px', fontSize: '0.6875rem', lineHeight: 1.4 }}
-                          >
-                            Bruto {formatCurrency(candidate.amount ?? '0', candidate.currency || 'BRL')}
-                            {' · '}Retenção no exterior{' '}
-                            {candidate.withholding !== null && candidate.withholding !== undefined
-                              ? formatCurrency(candidate.withholding, candidate.currency || 'BRL')
+                      {/* APP-23F / APP-23C-R1E — income breakdown, never labelled IRRF. */}
+                      {isIncomeEvent(candidate.operation) && (
+                        <div
+                          data-testid="preview-income-withholding"
+                          style={{
+                            marginTop: '4px',
+                            fontSize: '0.75rem',
+                            lineHeight: 1.4,
+                            padding: '4px 8px',
+                            backgroundColor: `${colors.border}25`,
+                            borderRadius: `${borderRadius.sm}px`,
+                            display: 'inline-flex',
+                            flexWrap: 'wrap',
+                            gap: '6px',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <span>
+                            <strong style={{ fontWeight: 600, color: colors.textPrimary }}>Bruto</strong>{' '}
+                            {formatCurrency(candidate.amount ?? candidate.unitPrice ?? '0', candidate.currency || 'USD')}
+                          </span>
+                          <span style={{ color: colors.textSecondary }}>·</span>
+                          <span>
+                            <strong style={{ fontWeight: 600, color: colors.textPrimary }}>Retenção no exterior</strong>{' '}
+                            {formatWithholdingDisplay(candidate.withholding, candidate.currency || 'USD')}
+                          </span>
+                          <span style={{ color: colors.textSecondary }}>·</span>
+                          <span>
+                            <strong style={{ fontWeight: 600, color: colors.positive }}>Líquido</strong>{' '}
+                            {candidate.netAmount !== null && candidate.netAmount !== undefined && candidate.netAmount !== ''
+                              ? formatCurrency(candidate.netAmount, candidate.currency || 'USD')
                               : '—'}
-                            {' · '}Líquido{' '}
-                            {candidate.netAmount !== null && candidate.netAmount !== undefined
-                              ? formatCurrency(candidate.netAmount, candidate.currency || 'BRL')
-                              : '—'}
-                          </div>
-                        )}
+                          </span>
+                        </div>
+                      )}
                     </td>
                     <td style={{ padding: '0.625rem 0.875rem', textAlign: 'center' }}>
                       <div style={{ display: 'flex', gap: '4px', justifyContent: 'center' }}>

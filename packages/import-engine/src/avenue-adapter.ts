@@ -926,6 +926,8 @@ export function parseAvenueStatement(input: string | Buffer): AvenueStatementRes
       fees: '0.00',
       amount: grossAmount,
       taxes: withholding,
+      withholding,
+      netAmount,
       currency: 'USD',
       accountLabel: accountNumber ?? undefined,
       brokerLabel: 'Avenue Securities LLC',
