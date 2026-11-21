@@ -104,6 +104,9 @@ describe('API Integration: Avenue PDF Import UI Wiring & Safety Gate (APP-23C-R1
       expect(divRow.operation).toBe('DIVIDEND');
       expect(divRow.currency).toBe('USD');
       expect(divRow.status).toBe('NEEDS_REVIEW');
+      expect(divRow.amount).toBe('0.40');
+      expect(divRow.withholding).toBe('0.12');
+      expect(divRow.netAmount).toBe('0.28');
     });
 
     it('previews Avenue trade confirmation with trade candidates', async () => {
