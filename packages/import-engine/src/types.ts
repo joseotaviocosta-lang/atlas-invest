@@ -12,6 +12,7 @@ export const SUPPORTED_IMPORT_SOURCES = [
   'B3_NEGOTIATION_XLSX',
   'B3_ANNUAL_REPORT_XLSX',
   'B3_MOVEMENT_XLSX',
+  'AVENUE_PDF',
 ] as const;
 export type SupportedImportSource = (typeof SUPPORTED_IMPORT_SOURCES)[number];
 

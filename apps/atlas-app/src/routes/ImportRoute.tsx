@@ -11,6 +11,7 @@ import {
   ReviewInboxSection,
   InstitutionSourcesCard,
   AtlasTemplateCard,
+  AvenueCard,
 } from '../features/imports/components';
 import { ImportSourceGuidanceCard } from '../features/imports/components/ImportSourceGuidanceCard';
 import {
@@ -101,16 +102,26 @@ export const ImportRoute: React.FC = () => {
   // Actions
   const handleAnalyzeFile = () => {
     if (!isOnline || !selectedFile || !selectedPortfolioId) return;
+    const provider =
+      selectedFile.hint.sourceType === 'AVENUE_PDF'
+        ? 'Avenue'
+        : selectedFile.isXlsx
+          ? 'B3'
+          : 'Corretora';
+
     previewMutation.mutate({
       sourceType: selectedFile.hint.sourceType,
       fileName: selectedFile.name,
       content: selectedFile.content,
-      provider: selectedFile.isXlsx ? 'B3' : 'Corretora',
+      provider,
     });
   };
 
   const handleConfirmImport = () => {
     if (!isOnline || !preview || !selectedFile || !selectedPortfolioId) return;
+    if (selectedFile.hint.sourceType === 'AVENUE_PDF' || preview.sourceType === 'AVENUE_PDF') {
+      return;
+    }
 
     const rowDecisions: RowDecision[] = Object.entries(decisions).map(([rowStr, dec]) => ({
       rowNumber: Number(rowStr),
@@ -259,6 +270,12 @@ export const ImportRoute: React.FC = () => {
               {/* Guidance on Formats and Workflow */}
               {!selectedFile && <AtlasTemplateCard />}
               {!selectedFile && <InstitutionSourcesCard />}
+              {!selectedFile && (
+                <AvenueCard
+                  onFileSelect={handleFileSelect}
+                  isLoading={previewMutation.isPending}
+                />
+              )}
               {!selectedFile && <ImportSourceGuidanceCard />}
 
               {/* Step 1: Dropzone */}
@@ -329,6 +346,7 @@ export const ImportRoute: React.FC = () => {
                       isConfirming={confirmMutation.isPending}
                       onConfirm={handleConfirmImport}
                       onCancel={handleReset}
+                      isPreviewOnly={preview.sourceType === 'AVENUE_PDF'}
                     />
                   )}
 

@@ -9,6 +9,7 @@ export interface SelectedFilePayload {
   size: number;
   content: string;
   isXlsx: boolean;
+  isPdf?: boolean;
   hint: ClientSourceHint;
 }
 
@@ -157,7 +158,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                 lineHeight: 1,
               }}
             >
-              {selectedFile.isXlsx ? '📊' : '📄'}
+              {selectedFile.isPdf ? '📑' : selectedFile.isXlsx ? '📊' : '📄'}
             </div>
             <div>
               <div style={{ fontWeight: 600, color: colors.textPrimary, fontSize: '0.9375rem' }}>

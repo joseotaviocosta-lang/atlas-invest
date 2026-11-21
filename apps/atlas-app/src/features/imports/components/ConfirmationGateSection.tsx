@@ -1,6 +1,6 @@
 import React from 'react';
 import { colors, borderRadius, spacing } from '@atlas/ui';
-import { Card, Button } from '../../../components/ui';
+import { Card, Button, Badge } from '../../../components/ui';
 import type { ConfirmEligibility } from '../helpers';
 
 export interface ConfirmationGateSectionProps {
@@ -8,6 +8,7 @@ export interface ConfirmationGateSectionProps {
   isConfirming: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  isPreviewOnly?: boolean;
 }
 
 export const ConfirmationGateSection: React.FC<ConfirmationGateSectionProps> = ({
@@ -15,6 +16,7 @@ export const ConfirmationGateSection: React.FC<ConfirmationGateSectionProps> = (
   isConfirming,
   onConfirm,
   onCancel,
+  isPreviewOnly = false,
 }) => {
   return (
     <Card
@@ -60,13 +62,23 @@ export const ConfirmationGateSection: React.FC<ConfirmationGateSectionProps> = (
           <Button variant="secondary" onClick={onCancel} disabled={isConfirming}>
             Descartar
           </Button>
-          <Button
-            variant="primary"
-            onClick={onConfirm}
-            disabled={!eligibility.canConfirm || isConfirming}
-          >
-            {isConfirming ? 'Gravando no livro-razão…' : `Confirmar Importação (${eligibility.importableCount})`}
-          </Button>
+          {isPreviewOnly ? (
+            <Badge
+              variant="warning"
+              data-testid="preview-only-badge"
+              style={{ padding: '0.5rem 1rem', fontSize: '0.8125rem' }}
+            >
+              Visualização Preliminar (Gravação Desabilitada)
+            </Badge>
+          ) : (
+            <Button
+              variant="primary"
+              onClick={onConfirm}
+              disabled={!eligibility.canConfirm || isConfirming}
+            >
+              {isConfirming ? 'Gravando no livro-razão…' : `Confirmar Importação (${eligibility.importableCount})`}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -136,6 +148,30 @@ export const ConfirmationGateSection: React.FC<ConfirmationGateSectionProps> = (
         >
           <span>{eligibility.blockedCount > 0 ? '⚠️' : 'ℹ️'}</span>
           <span>{eligibility.hint}</span>
+        </div>
+      )}
+
+      {/* Preview Only Banner */}
+      {isPreviewOnly && (
+        <div
+          data-testid="avenue-preview-only-banner"
+          style={{
+            marginTop: `${spacing.md}px`,
+            padding: `${spacing.md}px`,
+            borderRadius: `${borderRadius.md}px`,
+            backgroundColor: `${colors.accent}15`,
+            border: `1px solid ${colors.accent}40`,
+            color: colors.textPrimary,
+            fontSize: '0.875rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: `${spacing.sm}px`,
+          }}
+        >
+          <span>ℹ️</span>
+          <span>
+            <strong>Documento Avenue:</strong> Visualização preliminar para conciliação. As operações não são gravadas no livro-razão nesta fase.
+          </span>
         </div>
       )}
     </Card>

@@ -2,9 +2,11 @@ import type { ImportRunStatus, ReviewSeverity } from '@atlas/ui';
 
 export type ClientSourceType =
   | 'GENERIC_CSV'
+  | 'ATLAS_UNIVERSAL_TEMPLATE'
   | 'B3_NEGOTIATION_XLSX'
   | 'B3_ANNUAL_REPORT_XLSX'
-  | 'B3_MOVEMENT_XLSX';
+  | 'B3_MOVEMENT_XLSX'
+  | 'AVENUE_PDF';
 
 export interface ClientSourceHint {
   sourceType: ClientSourceType;
@@ -98,6 +100,35 @@ export interface UniqueInstitutionSummary {
   status: 'RESOLVED' | 'NEEDS_ACCOUNT' | 'AMBIGUOUS';
 }
 
+export interface AvenueStatementPosition {
+  ticker: string;
+  description: string;
+  quantity: string;
+  price: string;
+  marketValue: string;
+  percentageOfTotal?: string;
+}
+
+export interface AvenueStatementCashSnapshot {
+  description: string;
+  amount: string;
+}
+
+export interface AvenueStatementMetadata {
+  accountNumber: string | null;
+  statementPeriod: string | null;
+  summaryTotals: {
+    netAccountBalance: string | null;
+    totalCash: string | null;
+    securitiesValue: string | null;
+    totalPricedPortfolio: string | null;
+    taxableDividends: string | null;
+    nonResidentTaxPaid: string | null;
+  };
+  positions: readonly AvenueStatementPosition[];
+  cashSnapshots: readonly AvenueStatementCashSnapshot[];
+}
+
 export interface PreviewResponse {
   sourceType: string;
   provider: string;
@@ -115,6 +146,8 @@ export interface PreviewResponse {
   /** APP-23B: custody identity found in the document, per group. */
   custodySummary?: ImportCustodySummary[];
   custodyWarnings?: string[];
+  /** APP-23C-R1C: Avenue statement snapshots (positions and cash). */
+  avenueStatement?: AvenueStatementMetadata;
 }
 
 export interface PreviewPayload {

@@ -1,6 +1,13 @@
-import React from 'react';
-import { Card, Badge } from '../../../components/ui';
+import React, { useRef, useState } from 'react';
+import { Card, Badge, Button } from '../../../components/ui';
 import { colors, spacing, borderRadius } from '@atlas/ui';
+import { formatBytes } from '../helpers';
+import type { SelectedFilePayload } from './FileDropzone';
+
+export interface AvenueCardProps {
+  onFileSelect?: (payload: SelectedFilePayload) => void;
+  isLoading?: boolean;
+}
 
 /**
  * APP-23C-R1 — Avenue honest capability card.
@@ -15,7 +22,58 @@ import { colors, spacing, borderRadius } from '@atlas/ui';
  * - Foreign tax is strictly out of Brazilian scope.
  * - No automatic connection / API.
  */
-export const AvenueCard: React.FC = () => {
+export const AvenueCard: React.FC<AvenueCardProps> = ({ onFileSelect, isLoading = false }) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    setErrorMessage(null);
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    const file = files[0];
+    if (!file) return;
+
+    const nameLower = file.name.toLowerCase();
+    if (!nameLower.endsWith('.pdf')) {
+      setErrorMessage('Selecione um arquivo PDF oficial da Avenue (.pdf).');
+      return;
+    }
+
+    const MAX_PDF_SIZE = 10 * 1024 * 1024; // 10 MB
+    if (file.size > MAX_PDF_SIZE) {
+      setErrorMessage(`Arquivo excede o limite máximo de 10 MB (${formatBytes(file.size)}).`);
+      return;
+    }
+
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(arrayBuffer);
+      let binary = '';
+      const len = bytes.byteLength;
+      for (let i = 0; i < len; i++) {
+        binary += String.fromCharCode(bytes[i]!);
+      }
+      const content = btoa(binary);
+
+      onFileSelect?.({
+        name: file.name,
+        size: file.size,
+        content,
+        isXlsx: false,
+        isPdf: true,
+        hint: {
+          sourceType: 'AVENUE_PDF',
+          formatName: 'Documento Avenue (PDF)',
+        },
+      });
+    } catch {
+      setErrorMessage('Falha ao ler o arquivo PDF selecionado. Tente novamente.');
+    } finally {
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
   return (
     <Card
       data-testid="avenue-card"
@@ -112,6 +170,60 @@ export const AvenueCard: React.FC = () => {
           Nenhuma conexão automática ou API pessoal: importação exclusivamente manual de arquivos PDF oficiais.
         </li>
       </ul>
+
+      {onFileSelect && (
+        <div
+          style={{
+            marginTop: `${spacing.sm}px`,
+            paddingTop: `${spacing.sm}px`,
+            borderTop: `1px solid ${colors.border}`,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: `${spacing.sm}px`,
+          }}
+        >
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,application/pdf"
+            style={{ display: 'none' }}
+            onChange={handleFileChange}
+            aria-label="Selecionar arquivo Avenue em PDF"
+            data-testid="avenue-file-input"
+          />
+          <div style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
+            Selecione seu Statement mensal ou Confirmação de Operação (.pdf) para visualizar a prévia:
+          </div>
+          <Button
+            variant="secondary"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isLoading}
+            data-testid="avenue-select-file-button"
+            style={{ fontWeight: 600 }}
+          >
+            Selecionar arquivo (.pdf)
+          </Button>
+        </div>
+      )}
+
+      {errorMessage && (
+        <div
+          data-testid="avenue-error-message"
+          style={{
+            marginTop: `${spacing.xs}px`,
+            padding: `${spacing.sm}px`,
+            backgroundColor: `${colors.negative}15`,
+            border: `1px solid ${colors.negative}40`,
+            borderRadius: `${borderRadius.sm}px`,
+            color: colors.negative,
+            fontSize: '0.75rem',
+          }}
+        >
+          ⚠️ {errorMessage}
+        </div>
+      )}
     </Card>
   );
 };

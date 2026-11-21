@@ -46,12 +46,15 @@ import {
   detectUniversalTemplate,
   readUniversalTemplateXlsx,
   SUPPORTED_TEMPLATE_VERSIONS,
+  detectAvenueLayout,
+  parseAvenueStatement,
+  parseAvenueTradeConfirmation,
+  type AvenueStatementMetadata,
   summarize,
   CsvParseError,
   type AccountRef,
   type AssetMatch,
   type AssetRef,
-  type B3LayoutType,
   type CanonicalInstitutionCode,
   type CanonicalInvestmentImportRow,
   type ClassifiedCandidate,
@@ -150,12 +153,14 @@ export interface PortfolioImportPreview {
    * client sourceType is only a hint and must never disable gates.
    * Null for CSV flows (no layout inspection).
    */
-  detectedLayout: B3LayoutType | null;
+  detectedLayout: string | null;
   /** Human-readable detected format name for honest UI labeling. */
   detectedName: string | null;
   summary: ImportSummary;
   assetSummary?: UniqueAssetSummary[];
   institutionSummary?: UniqueInstitutionSummary[];
+  /** APP-23C-R1C — Avenue investment statement snapshots (portfolio summary & cash). */
+  avenueStatement?: AvenueStatementMetadata;
 }
 
 interface PipelineContext {
@@ -171,8 +176,10 @@ interface PipelineContext {
   universalRows?: CanonicalInvestmentImportRow[];
   /** APP-23G-R1 — valid FX rows (persisted as FxEvent, not transactions). */
   fxRows?: CanonicalInvestmentImportRow[];
+  /** APP-23C-R1C — Avenue statement snapshots (positions & cash). */
+  avenueStatement?: AvenueStatementMetadata;
   notices: MovementNotice[];
-  detectedLayout: B3LayoutType | null;
+  detectedLayout: string | null;
   detectedName: string | null;
   assets: AssetRef[];
   accounts: AccountRef[];
@@ -312,10 +319,11 @@ export class PreviewPortfolioImportUseCase {
     let nonConfirmableRows: CanonicalInvestmentImportRow[] = [];
     let universalRows: CanonicalInvestmentImportRow[] = [];
     let fxRows: CanonicalInvestmentImportRow[] = [];
+    let avenueStatementMeta: AvenueStatementMetadata | undefined;
     let defaultProviderName = 'CSV';
     // Hotfix B1 — detected layout is the source of truth for parsing AND
     // safety gates. Declared sourceType is only a client hint.
-    let detectedLayout: B3LayoutType | null = null;
+    let detectedLayout: string | null = null;
     let detectedName: string | null = null;
 
     if (
@@ -470,6 +478,44 @@ export class PreviewPortfolioImportUseCase {
           issues: [],
         }));
       defaultProviderName = 'Atlas';
+    } else if (command.sourceType === 'AVENUE_PDF') {
+      const buffer = Buffer.from(command.content, 'base64');
+      if (buffer.length > MAX_IMPORT_BYTES) {
+        throw new ImportValidationError(
+          `Arquivo excede o limite de ${MAX_IMPORT_BYTES / 1024 / 1024} MB por importação.`,
+        );
+      }
+
+      const detection = detectAvenueLayout(buffer, command.fileName);
+      if (!detection.isAvenue || !detection.isSupported) {
+        throw new ImportValidationError(
+          detection.reason ??
+            'Este documento não corresponde a um formato Avenue atualmente suportado (Extrato Mensal ou Confirmação de Operação).',
+        );
+      }
+
+      detectedLayout = detection.layout;
+      detectedName = detection.detectedName;
+      defaultProviderName = 'Avenue';
+
+      if (detection.layout === 'AVENUE_INVESTMENT_STATEMENT') {
+        const statement = parseAvenueStatement(buffer);
+        normalized = [...statement.candidates];
+        avenueStatementMeta = {
+          accountNumber: statement.accountNumber,
+          statementPeriod: statement.statementPeriod,
+          summaryTotals: statement.summaryTotals,
+          positions: statement.positions,
+          cashSnapshots: statement.cashSnapshots,
+        };
+      } else if (detection.layout === 'AVENUE_TRADE_CONFIRMATION') {
+        const confirmation = parseAvenueTradeConfirmation(buffer);
+        normalized = [...confirmation.candidates];
+      } else {
+        throw new ImportValidationError(
+          `Layout Avenue "${detection.detectedName}" não é suportado para importação.`,
+        );
+      }
     } else {
       if (TEXT_ENCODER.encode(command.content).length > MAX_IMPORT_BYTES) {
         throw new ImportValidationError(
@@ -621,6 +667,7 @@ export class PreviewPortfolioImportUseCase {
       ...(nonConfirmableRows.length > 0 ? { nonConfirmableRows } : {}),
       ...(universalRows.length > 0 ? { universalRows: [...universalRows] } : {}),
       ...(fxRows.length > 0 ? { fxRows: [...fxRows] } : {}),
+      ...(avenueStatementMeta ? { avenueStatement: avenueStatementMeta } : {}),
       notices: movementNotices,
       detectedLayout,
       detectedName,
@@ -1097,13 +1144,22 @@ export class PreviewPortfolioImportUseCase {
       context.detectedLayout === 'B3_ANNUAL_REPORT' ||
       command.sourceType.startsWith('B3_');
 
+    const isAvenueDocument =
+      command.sourceType === 'AVENUE_PDF' ||
+      context.detectedLayout === 'AVENUE_INVESTMENT_STATEMENT' ||
+      context.detectedLayout === 'AVENUE_TRADE_CONFIRMATION';
+
     return {
       sourceType: command.sourceType,
       provider: context.provider,
       fileName: command.fileName,
       // APP-23B — source (issuer) and custody are distinct facts.
-      sourceId: isB3Document ? 'B3_INVESTOR_EXPORT' : 'GENERIC_CSV',
-      sourceIssuerInstitutionCode: isB3Document ? 'B3' : null,
+      sourceId: isB3Document
+        ? 'B3_INVESTOR_EXPORT'
+        : isAvenueDocument
+          ? (context.detectedLayout ?? 'AVENUE_DOCUMENT')
+          : 'GENERIC_CSV',
+      sourceIssuerInstitutionCode: isB3Document ? 'B3' : isAvenueDocument ? 'AVENUE' : null,
       custodySummary,
       custodyWarnings: Array.from(custodyWarnings).sort(),
       // Run linkage is set by execute() (user-facing preview); internal
@@ -1116,6 +1172,7 @@ export class PreviewPortfolioImportUseCase {
       summary: summarize(allCandidates),
       assetSummary,
       institutionSummary,
+      ...(context.avenueStatement ? { avenueStatement: context.avenueStatement } : {}),
     };
   }
 

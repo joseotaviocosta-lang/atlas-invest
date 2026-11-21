@@ -57,6 +57,14 @@ export interface AvenueStatementSummaryTotals {
   readonly nonResidentTaxPaid: string | null;
 }
 
+export interface AvenueStatementMetadata {
+  readonly accountNumber: string | null;
+  readonly statementPeriod: string | null;
+  readonly summaryTotals: AvenueStatementSummaryTotals;
+  readonly positions: readonly AvenuePositionSnapshot[];
+  readonly cashSnapshots: readonly AvenueCashSnapshot[];
+}
+
 export interface AvenueStatementResult {
   readonly accountNumber: string | null;
   readonly statementPeriod: string | null;
@@ -138,6 +146,20 @@ export function parseToUnicodeCMap(cmapContent: string): Map<number, string> {
 }
 
 export function extractAvenuePdfText(buffer: Buffer): string {
+  const head = buffer.subarray(0, 10).toString('latin1');
+  if (!head.startsWith('%PDF')) {
+    const asText = buffer.toString('utf8');
+    if (
+      asText.includes('AVENUE') ||
+      asText.includes('Apex Clearing') ||
+      asText.includes('Trade Confirmation') ||
+      asText.includes('Portfolio Summary') ||
+      asText.includes('Net Account Balance')
+    ) {
+      return asText;
+    }
+  }
+
   const cmaps: Map<number, string>[] = [];
 
   let pos = 0;

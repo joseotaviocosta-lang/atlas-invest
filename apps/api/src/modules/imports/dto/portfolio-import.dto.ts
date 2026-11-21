@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { UUIDSchema } from '@atlas/validation';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-const MAX_CONTENT_CHARS = 3 * 1024 * 1024;
+const MAX_CONTENT_CHARS = 10 * 1024 * 1024;
 
 export const PreviewPortfolioImportBodySchema = z.object({
   sourceType: z.enum([
@@ -11,6 +11,7 @@ export const PreviewPortfolioImportBodySchema = z.object({
     'B3_NEGOTIATION_XLSX',
     'B3_ANNUAL_REPORT_XLSX',
     'B3_MOVEMENT_XLSX',
+    'AVENUE_PDF',
   ]),
   provider: z
     .string()
@@ -56,7 +57,14 @@ export type ConfirmPortfolioImportBody = z.infer<typeof ConfirmPortfolioImportBo
 
 export class PreviewPortfolioImportSwaggerDto {
   @ApiProperty({
-    enum: ['GENERIC_CSV', 'ATLAS_UNIVERSAL_TEMPLATE', 'B3_NEGOTIATION_XLSX', 'B3_ANNUAL_REPORT_XLSX', 'B3_MOVEMENT_XLSX'],
+    enum: [
+      'GENERIC_CSV',
+      'ATLAS_UNIVERSAL_TEMPLATE',
+      'B3_NEGOTIATION_XLSX',
+      'B3_ANNUAL_REPORT_XLSX',
+      'B3_MOVEMENT_XLSX',
+      'AVENUE_PDF',
+    ],
     example: 'GENERIC_CSV',
   })
   sourceType!: string;

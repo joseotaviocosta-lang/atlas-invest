@@ -161,6 +161,157 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
         </div>
       </Card>
 
+      {/* APP-23C-R1C — Avenue Statement Snapshots (Positions and Cash) */}
+      {preview.avenueStatement && (
+        <Card
+          data-testid="avenue-statement-snapshots"
+          style={{
+            padding: `${spacing.lg}px`,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: `${spacing.md}px`,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: `${spacing.sm}px`,
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: 600, fontSize: '1rem', color: colors.textPrimary }}>
+                Extrato Avenue — Posições e Caixa de Fechamento (Snapshot)
+              </div>
+              <div style={{ fontSize: '0.8125rem', color: colors.textSecondary, marginTop: '2px' }}>
+                Período: {preview.avenueStatement.statementPeriod ?? 'Não informado'} · Conta: {preview.avenueStatement.accountNumber ?? 'Não informada'}
+              </div>
+            </div>
+            <Badge variant="neutral">Snapshot para Conciliação</Badge>
+          </div>
+
+          <div
+            style={{
+              fontSize: '0.75rem',
+              color: colors.textSecondary,
+              backgroundColor: `${colors.border}15`,
+              padding: `${spacing.sm}px ${spacing.md}px`,
+              borderRadius: `${borderRadius.sm}px`,
+            }}
+          >
+            ℹ️ As posições em custódia e saldos em caixa abaixo são fotografias estáticas do extrato para conferência e <strong>NÃO geram compras, vendas ou depósitos fictícios</strong> no livro-razão.
+          </div>
+
+          {/* Totals Summary */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+              gap: `${spacing.sm}px`,
+            }}
+          >
+            <div style={{ padding: `${spacing.sm}px`, backgroundColor: colors.surface, borderRadius: `${borderRadius.sm}px`, border: `1px solid ${colors.border}` }}>
+              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Saldo Líquido da Conta</div>
+              <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary }}>
+                {preview.avenueStatement.summaryTotals.netAccountBalance ? `$ ${preview.avenueStatement.summaryTotals.netAccountBalance}` : '—'}
+              </div>
+            </div>
+            <div style={{ padding: `${spacing.sm}px`, backgroundColor: colors.surface, borderRadius: `${borderRadius.sm}px`, border: `1px solid ${colors.border}` }}>
+              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Total em Caixa</div>
+              <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary }}>
+                {preview.avenueStatement.summaryTotals.totalCash ? `$ ${preview.avenueStatement.summaryTotals.totalCash}` : '—'}
+              </div>
+            </div>
+            <div style={{ padding: `${spacing.sm}px`, backgroundColor: colors.surface, borderRadius: `${borderRadius.sm}px`, border: `1px solid ${colors.border}` }}>
+              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Valor em Ações / Títulos</div>
+              <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary }}>
+                {preview.avenueStatement.summaryTotals.securitiesValue ? `$ ${preview.avenueStatement.summaryTotals.securitiesValue}` : '—'}
+              </div>
+            </div>
+            <div style={{ padding: `${spacing.sm}px`, backgroundColor: colors.surface, borderRadius: `${borderRadius.sm}px`, border: `1px solid ${colors.border}` }}>
+              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Dividendos Tributáveis</div>
+              <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary }}>
+                {preview.avenueStatement.summaryTotals.taxableDividends ? `$ ${preview.avenueStatement.summaryTotals.taxableDividends}` : '—'}
+              </div>
+            </div>
+            <div style={{ padding: `${spacing.sm}px`, backgroundColor: colors.surface, borderRadius: `${borderRadius.sm}px`, border: `1px solid ${colors.border}` }}>
+              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Imposto Retido Não-Residente</div>
+              <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.negative }}>
+                {preview.avenueStatement.summaryTotals.nonResidentTaxPaid ? `$ ${preview.avenueStatement.summaryTotals.nonResidentTaxPaid}` : '—'}
+              </div>
+            </div>
+          </div>
+
+          {/* Positions Table */}
+          {preview.avenueStatement.positions.length > 0 && (
+            <div style={{ marginTop: `${spacing.sm}px` }}>
+              <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.textPrimary, marginBottom: `${spacing.xs}px` }}>
+                Posições em Custódia ({preview.avenueStatement.positions.length})
+              </div>
+              <div style={{ overflowX: 'auto' }}>
+                <table
+                  data-testid="avenue-positions-table"
+                  style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.75rem', textAlign: 'left' }}
+                >
+                  <thead>
+                    <tr style={{ backgroundColor: `${colors.border}20`, borderBottom: `1px solid ${colors.border}` }}>
+                      <th style={{ padding: '0.5rem 0.75rem', fontWeight: 600 }}>Ticker</th>
+                      <th style={{ padding: '0.5rem 0.75rem', fontWeight: 600 }}>Descrição</th>
+                      <th style={{ padding: '0.5rem 0.75rem', fontWeight: 600, textAlign: 'right' }}>Qtd</th>
+                      <th style={{ padding: '0.5rem 0.75rem', fontWeight: 600, textAlign: 'right' }}>Preço ($)</th>
+                      <th style={{ padding: '0.5rem 0.75rem', fontWeight: 600, textAlign: 'right' }}>Valor de Mercado ($)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.avenueStatement.positions.map((pos) => (
+                      <tr key={pos.ticker} style={{ borderBottom: `1px solid ${colors.border}40` }}>
+                        <td style={{ padding: '0.5rem 0.75rem', fontWeight: 600 }}>{pos.ticker}</td>
+                        <td style={{ padding: '0.5rem 0.75rem', color: colors.textSecondary }}>{pos.description}</td>
+                        <td style={{ padding: '0.5rem 0.75rem', textAlign: 'right' }}>{pos.quantity}</td>
+                        <td style={{ padding: '0.5rem 0.75rem', textAlign: 'right' }}>{pos.price}</td>
+                        <td style={{ padding: '0.5rem 0.75rem', textAlign: 'right', fontWeight: 600 }}>{pos.marketValue}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Cash Table */}
+          {preview.avenueStatement.cashSnapshots.length > 0 && (
+            <div style={{ marginTop: `${spacing.sm}px` }}>
+              <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.textPrimary, marginBottom: `${spacing.xs}px` }}>
+                Saldos em Caixa ({preview.avenueStatement.cashSnapshots.length})
+              </div>
+              <div style={{ overflowX: 'auto' }}>
+                <table
+                  data-testid="avenue-cash-table"
+                  style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.75rem', textAlign: 'left' }}
+                >
+                  <thead>
+                    <tr style={{ backgroundColor: `${colors.border}20`, borderBottom: `1px solid ${colors.border}` }}>
+                      <th style={{ padding: '0.5rem 0.75rem', fontWeight: 600 }}>Descrição</th>
+                      <th style={{ padding: '0.5rem 0.75rem', fontWeight: 600, textAlign: 'right' }}>Valor ($)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.avenueStatement.cashSnapshots.map((cash, i) => (
+                      <tr key={i} style={{ borderBottom: `1px solid ${colors.border}40` }}>
+                        <td style={{ padding: '0.5rem 0.75rem' }}>{cash.description}</td>
+                        <td style={{ padding: '0.5rem 0.75rem', textAlign: 'right', fontWeight: 600 }}>{cash.amount}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </Card>
+      )}
+
       {/* Candidates Table */}
       <Card style={{ padding: 0, overflow: 'hidden' }}>
         <div
@@ -176,7 +327,11 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
             Operações Encontradas ({preview.candidates.length})
           </div>
           <Badge variant="info">
-            {preview.sourceType === 'GENERIC_CSV' ? 'CSV' : 'B3 Excel'}
+            {preview.sourceType === 'GENERIC_CSV'
+              ? 'CSV'
+              : preview.sourceType === 'AVENUE_PDF'
+                ? 'Avenue PDF'
+                : 'B3 Excel'}
           </Badge>
         </div>
 

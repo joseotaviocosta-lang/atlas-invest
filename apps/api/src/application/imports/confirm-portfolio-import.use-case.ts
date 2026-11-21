@@ -134,6 +134,12 @@ export class ConfirmPortfolioImportUseCase {
   private async executeLocked(
     command: ConfirmPortfolioImportCommand,
   ): Promise<PortfolioImportReceipt> {
+    if (command.sourceType === 'AVENUE_PDF') {
+      throw new ImportValidationError(
+        'A importação de documentos Avenue está disponível apenas para visualização preliminar (preview). A confirmação no livro-razão será habilitada em fase posterior.',
+      );
+    }
+
     // Fail fast on spent or foreign runs: only AWAITING_REVIEW runs accept
     // confirmation. Unknown/forged ids resolve to 404 via ownership check.
     if (command.runId) {

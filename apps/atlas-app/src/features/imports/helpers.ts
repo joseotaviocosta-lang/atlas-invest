@@ -4,7 +4,17 @@ import type {
   PreviewCandidate,
 } from './types';
 
-export function detectClientSourceType(fileName: string, isXlsx: boolean): ClientSourceHint {
+export function detectClientSourceType(
+  fileName: string,
+  isXlsx: boolean,
+  isPdf?: boolean,
+): ClientSourceHint {
+  if (isPdf || fileName.toLowerCase().endsWith('.pdf')) {
+    return {
+      sourceType: 'AVENUE_PDF',
+      formatName: 'Documento Avenue (PDF)',
+    };
+  }
   if (!isXlsx) {
     return { sourceType: 'GENERIC_CSV', formatName: 'Arquivo CSV Genérico' };
   }
