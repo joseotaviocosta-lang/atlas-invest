@@ -5,7 +5,7 @@
   "status": "PERSONAL_PILOT_BUILD",
   "releaseDate": "2026-11-21",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "9d4139a79036543a62066d422b7b00c9739ab5d5",
+  "sourceCommit": "31b7c3f372f4ba0baba79c11d04148814f433209",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 52,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44174204,
-      "sha256": "0294B8DF5D5DD2B8054C14CA961EF632C8967A939A6662BBA1F64F8442A1F538",
-      "buildId": "0.4.0+9d4139a79036",
-      "notes": "APP-22G-R2/R3 equity canonicalization and monthly UI, APP-22H inactive FII semantics, APP-23A multi-institution foundation, APP-23B B3/Nubank custody identity, APP-23C Avenue foreign foundation, APP-23D universal investment template, APP-23E foreign BUY/SELL persistence with jurisdiction routing, APP-23F foreign income with FOREIGN_WITHHOLDING, APP-23G foreign cash: DEPOSIT/WITHDRAWAL/FEE persist as value-only events with derived per-account/currency balances; APP-23G-R1 FX two-sided event model (migration 52) with universal template v2; APP-23C-R1 Avenue real monthly statement & trade confirmation discovery and adapters with zero-dependency PDF text extraction and safe import preview card; APP-23C-R1C Avenue PDF import UI wiring with dedicated .pdf file picker, layout detection, statement snapshot preview and fail-closed confirmation block; APP-23C-R1D Avenue statement human-homologation fixes: font-aware PDF decoding, explicit monthly period parsing, closing equity/cash snapshot semantics, and clearing account vs institution labeling separation"
+      "sizeBytes": 44164045,
+      "sha256": "1A73432E9A6787A423F7A8A91E8C4B6C9C7E50E027B8C200BFE4DA1A8EE4A06D",
+      "buildId": "0.4.0+31b7c3f372f4",
+      "notes": "APP-22G-R2/R3 equity canonicalization and monthly UI, APP-22H inactive FII semantics, APP-23A multi-institution foundation, APP-23B B3/Nubank custody identity, APP-23C Avenue foreign foundation, APP-23D universal investment template, APP-23E foreign BUY/SELL persistence with jurisdiction routing, APP-23F foreign income with FOREIGN_WITHHOLDING, APP-23G foreign cash: DEPOSIT/WITHDRAWAL/FEE persist as value-only events with derived per-account/currency balances; APP-23G-R1 FX two-sided event model (migration 52) with universal template v2; APP-23C-R1 Avenue real monthly statement & trade confirmation discovery and adapters with zero-dependency PDF text extraction and safe import preview card; APP-23C-R1C Avenue PDF import UI wiring with dedicated .pdf file picker, layout detection, statement snapshot preview and fail-closed confirmation block; APP-23C-R1D Avenue statement human-homologation fixes: font-aware PDF decoding, explicit monthly period parsing, closing equity/cash snapshot semantics, and clearing account vs institution labeling separation; APP-23C-R1E Avenue foreign dividend preview semantics: gross/withholding/net display without trade quantity or unit price zeros (PILOT-014)"
     }
   ],
   "stableArtifact": {
