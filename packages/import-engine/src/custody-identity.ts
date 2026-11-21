@@ -43,12 +43,14 @@ const LEGAL_SUFFIX_TOKENS = [
   'llc',
   'inc',
   'corp',
+  'corporation',
+  'clearing',
 ];
 
 /**
- * Document labels observed in B3 exports that map to a canonical institution.
- * Each entry is evidence-backed (real label variants already handled by the B3
- * pipeline), never a speculative transcription.
+ * Document labels observed in B3 exports and foreign broker documents that map
+ * to a canonical institution. Each entry is evidence-backed (real label variants
+ * handled by ingestion pipelines), never a speculative transcription.
  */
 const DOCUMENT_LABEL_ALIASES: Readonly<Record<string, CanonicalInstitutionCode>> = Object.freeze({
   'nu investimentos': 'NUBANK',
@@ -56,6 +58,12 @@ const DOCUMENT_LABEL_ALIASES: Readonly<Record<string, CanonicalInstitutionCode>>
   'nu pagamentos': 'NUBANK',
   easynvest: 'NUBANK',
   'avenue securities': 'AVENUE',
+  'avenue securities llc': 'AVENUE',
+  avenue: 'AVENUE',
+  'apex clearing': 'AVENUE',
+  'apex clearing corporation': 'AVENUE',
+  'velocity clearing': 'AVENUE',
+  'velocity clearing llc': 'AVENUE',
 });
 
 function stripLegalSuffixes(normalized: string): string {

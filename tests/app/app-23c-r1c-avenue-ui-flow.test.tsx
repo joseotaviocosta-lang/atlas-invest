@@ -174,6 +174,56 @@ describe('PROJECT ATLAS — APP-23C-R1C: Avenue PDF Import UI Wiring', () => {
       expect(html).toContain('data-testid="avenue-cash-table"');
       expect(html).toContain('Free Cash Balance');
       expect(html).toContain('NÃO geram compras, vendas ou depósitos fictícios');
+      expect(html).toContain('data-testid="import-preview-account-number"');
+      expect(html).toContain('12345678');
+      expect(html).toContain('Patrimônio Total (Fechamento)');
+      expect(html).toContain('Total em Caixa (Fechamento)');
+      expect(html).toContain('Ações / Títulos (Fechamento)');
+    });
+
+    it('renders structured period formatted as civil date range', () => {
+      const previewWithStructuredPeriod: PreviewResponse = {
+        ...mockPreview,
+        avenueStatement: {
+          ...mockPreview.avenueStatement!,
+          statementPeriod: {
+            raw: 'October 01, 2026 - October 31, 2026',
+            startDate: '2026-10-01',
+            endDate: '2026-10-31',
+            formatted: '01/10/2026 a 31/10/2026',
+          },
+          summaryTotals: {
+            ...mockPreview.avenueStatement!.summaryTotals,
+            openingCash: '1.39',
+            openingSecuritiesValue: '2182.59',
+            openingTotalEquity: '2183.98',
+            closingCash: '1.67',
+            closingSecuritiesValue: '1997.01',
+            closingTotalEquity: '1998.68',
+          },
+        },
+      };
+
+      const html = renderToString(
+        <ImportPreviewSection
+          preview={previewWithStructuredPeriod}
+          decisions={{}}
+          onToggleSkip={() => {}}
+          onToggleForce={() => {}}
+        />,
+      );
+
+      expect(html).toContain('01/10/2026 a 31/10/2026');
+      expect(html).toContain('Conta Avenue:');
+      expect(html).toContain('12345678');
+      expect(html).toContain('$ 1998.68');
+      expect(html).toContain('$ 1.67');
+      expect(html).toContain('$ 1997.01');
+      expect(html).toContain('data-testid="avenue-opening-values"');
+      expect(html).toContain('Valores de abertura:');
+      expect(html).toContain('1.39');
+      expect(html).toContain('2182.59');
+      expect(html).toContain('2183.98');
     });
   });
 });

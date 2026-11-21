@@ -152,6 +152,27 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
               ))
             )}
           </div>
+          {(() => {
+            const custodyAccount =
+              preview.avenueStatement?.accountNumber ??
+              preview.candidates.find((c) => c.accountLabel)?.accountLabel ??
+              null;
+            if (!custodyAccount) return null;
+            return (
+              <>
+                <div style={{ width: '1px', alignSelf: 'stretch', backgroundColor: colors.border }} />
+                <div>
+                  <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Conta de Custódia</div>
+                  <div
+                    data-testid="import-preview-account-number"
+                    style={{ fontSize: '0.875rem', fontWeight: 600, color: colors.textPrimary }}
+                  >
+                    {custodyAccount}
+                  </div>
+                </div>
+              </>
+            );
+          })()}
           <div style={{ flex: 1 }} />
           {(preview.custodyWarnings ?? []).includes('UNKNOWN_INSTITUTION') && (
             <Badge variant="warning" data-testid="import-preview-custody-warning">
@@ -186,7 +207,16 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
                 Extrato Avenue — Posições e Caixa de Fechamento (Snapshot)
               </div>
               <div style={{ fontSize: '0.8125rem', color: colors.textSecondary, marginTop: '2px' }}>
-                Período: {preview.avenueStatement.statementPeriod ?? 'Não informado'} · Conta: {preview.avenueStatement.accountNumber ?? 'Não informada'}
+                Período:{' '}
+                <strong style={{ color: colors.textPrimary }}>
+                  {typeof preview.avenueStatement.statementPeriod === 'object' && preview.avenueStatement.statementPeriod !== null
+                    ? preview.avenueStatement.statementPeriod.formatted || preview.avenueStatement.statementPeriod.raw
+                    : (preview.avenueStatement.statementPeriod ?? 'Não informado')}
+                </strong>
+                {' · '}Conta Avenue:{' '}
+                <strong style={{ color: colors.textPrimary }}>
+                  {preview.avenueStatement.accountNumber ?? 'Não informada'}
+                </strong>
               </div>
             </div>
             <Badge variant="neutral">Snapshot para Conciliação</Badge>
@@ -204,7 +234,7 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
             ℹ️ As posições em custódia e saldos em caixa abaixo são fotografias estáticas do extrato para conferência e <strong>NÃO geram compras, vendas ou depósitos fictícios</strong> no livro-razão.
           </div>
 
-          {/* Totals Summary */}
+          {/* Totals Summary (Closing Snapshot) */}
           <div
             style={{
               display: 'grid',
@@ -213,36 +243,63 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
             }}
           >
             <div style={{ padding: `${spacing.sm}px`, backgroundColor: colors.surface, borderRadius: `${borderRadius.sm}px`, border: `1px solid ${colors.border}` }}>
-              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Saldo Líquido da Conta</div>
+              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Patrimônio Total (Fechamento)</div>
               <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary }}>
-                {preview.avenueStatement.summaryTotals.netAccountBalance ? `$ ${preview.avenueStatement.summaryTotals.netAccountBalance}` : '—'}
+                {preview.avenueStatement.summaryTotals.closingTotalEquity
+                  ? `$ ${preview.avenueStatement.summaryTotals.closingTotalEquity}`
+                  : preview.avenueStatement.summaryTotals.netAccountBalance
+                  ? `$ ${preview.avenueStatement.summaryTotals.netAccountBalance}`
+                  : '—'}
               </div>
             </div>
             <div style={{ padding: `${spacing.sm}px`, backgroundColor: colors.surface, borderRadius: `${borderRadius.sm}px`, border: `1px solid ${colors.border}` }}>
-              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Total em Caixa</div>
+              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Total em Caixa (Fechamento)</div>
               <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary }}>
-                {preview.avenueStatement.summaryTotals.totalCash ? `$ ${preview.avenueStatement.summaryTotals.totalCash}` : '—'}
+                {preview.avenueStatement.summaryTotals.closingCash
+                  ? `$ ${preview.avenueStatement.summaryTotals.closingCash}`
+                  : preview.avenueStatement.summaryTotals.totalCash
+                  ? `$ ${preview.avenueStatement.summaryTotals.totalCash}`
+                  : '—'}
               </div>
             </div>
             <div style={{ padding: `${spacing.sm}px`, backgroundColor: colors.surface, borderRadius: `${borderRadius.sm}px`, border: `1px solid ${colors.border}` }}>
-              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Valor em Ações / Títulos</div>
+              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Ações / Títulos (Fechamento)</div>
               <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary }}>
-                {preview.avenueStatement.summaryTotals.securitiesValue ? `$ ${preview.avenueStatement.summaryTotals.securitiesValue}` : '—'}
+                {preview.avenueStatement.summaryTotals.closingSecuritiesValue
+                  ? `$ ${preview.avenueStatement.summaryTotals.closingSecuritiesValue}`
+                  : preview.avenueStatement.summaryTotals.securitiesValue
+                  ? `$ ${preview.avenueStatement.summaryTotals.securitiesValue}`
+                  : '—'}
               </div>
             </div>
             <div style={{ padding: `${spacing.sm}px`, backgroundColor: colors.surface, borderRadius: `${borderRadius.sm}px`, border: `1px solid ${colors.border}` }}>
-              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Dividendos Tributáveis</div>
+              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Dividendos no Período</div>
               <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary }}>
                 {preview.avenueStatement.summaryTotals.taxableDividends ? `$ ${preview.avenueStatement.summaryTotals.taxableDividends}` : '—'}
               </div>
             </div>
             <div style={{ padding: `${spacing.sm}px`, backgroundColor: colors.surface, borderRadius: `${borderRadius.sm}px`, border: `1px solid ${colors.border}` }}>
-              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Imposto Retido Não-Residente</div>
+              <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Imposto Retido no Período</div>
               <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.negative }}>
                 {preview.avenueStatement.summaryTotals.nonResidentTaxPaid ? `$ ${preview.avenueStatement.summaryTotals.nonResidentTaxPaid}` : '—'}
               </div>
             </div>
           </div>
+
+          {(preview.avenueStatement.summaryTotals.openingTotalEquity ||
+            preview.avenueStatement.summaryTotals.openingCash ||
+            preview.avenueStatement.summaryTotals.openingSecuritiesValue) && (
+            <div
+              data-testid="avenue-opening-values"
+              style={{
+                fontSize: '0.75rem',
+                color: colors.textSecondary,
+                padding: `0 ${spacing.xs}px`,
+              }}
+            >
+              Valores de abertura: Caixa: ${preview.avenueStatement.summaryTotals.openingCash ?? '—'} · Títulos: ${preview.avenueStatement.summaryTotals.openingSecuritiesValue ?? '—'} · Patrimônio Total: ${preview.avenueStatement.summaryTotals.openingTotalEquity ?? '—'}
+            </div>
+          )}
 
           {/* Positions Table */}
           {preview.avenueStatement.positions.length > 0 && (

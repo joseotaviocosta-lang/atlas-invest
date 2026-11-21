@@ -48,18 +48,35 @@ export interface AvenueCashSnapshot {
   readonly amount: string;
 }
 
+export interface AvenueStatementPeriod {
+  readonly raw: string;
+  readonly startDate: string;
+  readonly endDate: string;
+  readonly formatted: string;
+}
+
 export interface AvenueStatementSummaryTotals {
+  // Opening snapshot values
+  readonly openingCash: string | null;
+  readonly openingSecuritiesValue: string | null;
+  readonly openingTotalEquity: string | null;
+  // Closing snapshot values (canonical source of truth for closing balances)
+  readonly closingCash: string | null;
+  readonly closingSecuritiesValue: string | null;
+  readonly closingTotalEquity: string | null;
+  // In-period income & taxes
+  readonly taxableDividends: string | null;
+  readonly nonResidentTaxPaid: string | null;
+  // Compatibility getters pointing strictly to closing values
   readonly netAccountBalance: string | null;
   readonly totalCash: string | null;
   readonly securitiesValue: string | null;
   readonly totalPricedPortfolio: string | null;
-  readonly taxableDividends: string | null;
-  readonly nonResidentTaxPaid: string | null;
 }
 
 export interface AvenueStatementMetadata {
   readonly accountNumber: string | null;
-  readonly statementPeriod: string | null;
+  readonly statementPeriod: AvenueStatementPeriod | string | null;
   readonly summaryTotals: AvenueStatementSummaryTotals;
   readonly positions: readonly AvenuePositionSnapshot[];
   readonly cashSnapshots: readonly AvenueCashSnapshot[];
@@ -67,7 +84,7 @@ export interface AvenueStatementMetadata {
 
 export interface AvenueStatementResult {
   readonly accountNumber: string | null;
-  readonly statementPeriod: string | null;
+  readonly statementPeriod: AvenueStatementPeriod | null;
   readonly summaryTotals: AvenueStatementSummaryTotals;
   readonly positions: readonly AvenuePositionSnapshot[];
   readonly cashSnapshots: readonly AvenueCashSnapshot[];
@@ -160,66 +177,114 @@ export function extractAvenuePdfText(buffer: Buffer): string {
     }
   }
 
-  const cmaps: Map<number, string>[] = [];
+  const pdfStr = buffer.toString('latin1');
+
+  // 1. Map all font objects to their ToUnicode object numbers
+  const fontObjToUnicode = new Map<number, number>();
+  const objRegex = /(\d+)\s+0\s+obj([\s\S]*?)endobj/g;
+  let m: RegExpExecArray | null;
+  while ((m = objRegex.exec(pdfStr)) !== null) {
+    const objNum = parseInt(m[1]!, 10);
+    const body = m[2]!;
+    if (body.includes('/Type /Font') || body.includes('/Type/Font')) {
+      const toUniMatch = /\/ToUnicode\s+(\d+)\s+0\s+R/.exec(body);
+      if (toUniMatch && toUniMatch[1]) {
+        fontObjToUnicode.set(objNum, parseInt(toUniMatch[1], 10));
+      }
+    }
+  }
+
+  // 2. Map font aliases (/F6, /F7, etc.) to font objects
+  const fontAliasToObj = new Map<string, number>();
+  const fontDictRegex = /\/Font\s*<<([\s\S]*?)>>/g;
+  while ((m = fontDictRegex.exec(pdfStr)) !== null) {
+    const dict = m[1]!;
+    const rRegex = /\/([A-Za-z0-9_]+)\s+(\d+)\s+0\s+R/g;
+    let rm: RegExpExecArray | null;
+    while ((rm = rRegex.exec(dict)) !== null) {
+      fontAliasToObj.set(rm[1]!, parseInt(rm[2]!, 10));
+    }
+  }
+
+  // 3. Helper to extract uncompressed stream for an object number
+  function extractStreamForObj(objNum: number): string | null {
+    const marker = `${objNum} 0 obj`;
+    const idx = pdfStr.indexOf(marker);
+    if (idx === -1) return null;
+    const sStart = pdfStr.indexOf('stream', idx);
+    if (sStart === -1) return null;
+    let dStart = sStart + 6;
+    if (buffer[dStart] === 0x0d && buffer[dStart + 1] === 0x0a) dStart += 2;
+    else if (buffer[dStart] === 0x0a || buffer[dStart] === 0x0d) dStart += 1;
+    const sEnd = pdfStr.indexOf('endstream', dStart);
+    if (sEnd === -1) return null;
+    const rawData = buffer.subarray(dStart, sEnd);
+    try {
+      return zlib.inflateSync(rawData).toString('latin1');
+    } catch {
+      return rawData.toString('latin1');
+    }
+  }
+
+  // 4. Build fontAlias -> CMap
+  const fontCmaps = new Map<string, Map<number, string>>();
+  for (const [alias, fontObjNum] of fontAliasToObj.entries()) {
+    const toUniObj = fontObjToUnicode.get(fontObjNum);
+    if (toUniObj) {
+      const stream = extractStreamForObj(toUniObj);
+      if (stream) {
+        fontCmaps.set(alias, parseToUnicodeCMap(stream));
+      }
+    }
+  }
+
+  // Fallback CMaps if font alias dictionary was not present
+  const fallbackCmaps: Map<number, string>[] = [];
+  if (fontCmaps.size === 0) {
+    let scanPos = 0;
+    while (true) {
+      const streamStart = buffer.indexOf('stream', scanPos);
+      if (streamStart === -1) break;
+      let dStart = streamStart + 6;
+      if (buffer[dStart] === 0x0d && buffer[dStart + 1] === 0x0a) dStart += 2;
+      else if (buffer[dStart] === 0x0a || buffer[dStart] === 0x0d) dStart += 1;
+      const streamEnd = buffer.indexOf('endstream', dStart);
+      if (streamEnd === -1) break;
+      const rawData = buffer.subarray(dStart, streamEnd);
+      const rawStr = rawData.toString('latin1');
+      if (rawStr.includes('beginbfrange') || rawStr.includes('beginbfchar')) {
+        const cmap = parseToUnicodeCMap(rawStr);
+        if (cmap.size > 0) fallbackCmaps.push(cmap);
+      } else {
+        try {
+          const inflated = zlib.inflateSync(rawData).toString('latin1');
+          if (inflated.includes('beginbfrange') || inflated.includes('beginbfchar')) {
+            const cmap = parseToUnicodeCMap(inflated);
+            if (cmap.size > 0) fallbackCmaps.push(cmap);
+          }
+        } catch {}
+      }
+      scanPos = streamEnd + 9;
+    }
+  }
+
+  const defaultCmap = fontCmaps.values().next().value ?? (fallbackCmaps[0] || new Map<number, string>());
 
   let pos = 0;
-  while (true) {
-    const streamStart = buffer.indexOf('stream', pos);
-    if (streamStart === -1) break;
-
-    let dataStart = streamStart + 6;
-    if (buffer[dataStart] === 0x0d && buffer[dataStart + 1] === 0x0a) dataStart += 2;
-    else if (buffer[dataStart] === 0x0a || buffer[dataStart] === 0x0d) dataStart += 1;
-
-    const streamEnd = buffer.indexOf('endstream', dataStart);
-    if (streamEnd === -1) break;
-
-    const rawData = buffer.subarray(dataStart, streamEnd);
-    const rawStr = rawData.toString('latin1');
-
-    if (rawStr.includes('beginbfrange') || rawStr.includes('beginbfchar')) {
-      const cmap = parseToUnicodeCMap(rawStr);
-      if (cmap.size > 0) cmaps.push(cmap);
-    } else {
-      try {
-        const inflated = zlib.inflateSync(rawData).toString('latin1');
-        if (inflated.includes('beginbfrange') || inflated.includes('beginbfchar')) {
-          const cmap = parseToUnicodeCMap(inflated);
-          if (cmap.size > 0) cmaps.push(cmap);
-        }
-      } catch {
-        // stream might not be compressed
-      }
-    }
-
-    pos = streamEnd + 9;
-  }
-
-  // Preserve earlier CMaps when keys collide (primary font takes priority)
-  const charMap = new Map<number, string>();
-  for (const cmap of cmaps) {
-    for (const [k, v] of cmap.entries()) {
-      if (!charMap.has(k)) {
-        charMap.set(k, v);
-      }
-    }
-  }
-
-  pos = 0;
   const pageTexts: string[] = [];
 
   while (true) {
     const streamStart = buffer.indexOf('stream', pos);
     if (streamStart === -1) break;
 
-    let dataStart = streamStart + 6;
-    if (buffer[dataStart] === 0x0d && buffer[dataStart + 1] === 0x0a) dataStart += 2;
-    else if (buffer[dataStart] === 0x0a || buffer[dataStart] === 0x0d) dataStart += 1;
+    let dStart = streamStart + 6;
+    if (buffer[dStart] === 0x0d && buffer[dStart + 1] === 0x0a) dStart += 2;
+    else if (buffer[dStart] === 0x0a || buffer[dStart] === 0x0d) dStart += 1;
 
-    const streamEnd = buffer.indexOf('endstream', dataStart);
+    const streamEnd = buffer.indexOf('endstream', dStart);
     if (streamEnd === -1) break;
 
-    const rawData = buffer.subarray(dataStart, streamEnd);
+    const rawData = buffer.subarray(dStart, streamEnd);
     pos = streamEnd + 9;
 
     let content: string;
@@ -231,62 +296,64 @@ export function extractAvenuePdfText(buffer: Buffer): string {
 
     if (!content.includes('Tj') && !content.includes('TJ')) continue;
 
-    // Check if stream uses CMap hex strings: `<hex> Tj`
-    if (charMap.size > 0 && /<[0-9A-Fa-f]{4,}>\s*Tj/.test(content)) {
-      const tokens = content.split(/\s+/);
-      let pageText = '';
-      let lineText = '';
+    const tokens = content.split(/\s+/);
+    let pageText = '';
+    let lineText = '';
+    let currentFont = '';
 
-      for (let i = 0; i < tokens.length; i++) {
-        const tok = tokens[i];
-        if (!tok) continue;
-        if (tok.startsWith('<') && tok.endsWith('>')) {
-          const next = tokens[i + 1];
-          if (next === 'Tj' || next === 'TJ') {
-            const hex = tok.slice(1, -1);
-            for (let h = 0; h < hex.length; h += 4) {
-              const code = parseInt(hex.slice(h, h + 4), 16);
-              const char = charMap.get(code) || '?';
-              lineText += char;
-            }
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (!tok) continue;
+
+      if (tok.startsWith('/') && tokens[i + 2] === 'Tf') {
+        currentFont = tok.slice(1);
+      }
+
+      if (tok.startsWith('<') && tok.endsWith('>')) {
+        const next = tokens[i + 1];
+        if (next === 'Tj' || next === 'TJ') {
+          const cmap = fontCmaps.get(currentFont) || defaultCmap;
+          const hex = tok.slice(1, -1);
+          for (let h = 0; h < hex.length; h += 4) {
+            const code = parseInt(hex.slice(h, h + 4), 16);
+            const char = cmap.get(code) || '?';
+            lineText += char;
           }
         }
-        if (tok === 'T*' || tok === 'ET' || tok === 're' || tok === 'm') {
-          if (lineText.trim()) {
-            pageText += lineText + '\n';
-            lineText = '';
-          }
+      }
+      if (tok === 'T*' || tok === 'ET' || tok === 're' || tok === 'm') {
+        if (lineText.trim()) {
+          pageText += lineText + '\n';
+          lineText = '';
         }
       }
-      if (lineText.trim()) pageText += lineText + '\n';
-      if (pageText.trim()) pageTexts.push(pageText.trim());
-    } else {
-      // Literal parenthesized strings (like Confirmation): `[(...)] TJ` or `(...) Tj`
-      let streamPageText = '';
-      const arrayTjRegex = /\[([\s\S]*?)\]\s*TJ/g;
-      let match: RegExpExecArray | null;
-      while ((match = arrayTjRegex.exec(content)) !== null) {
-        const inner = match[1];
-        if (!inner) continue;
-        const strRegex = /\((.*?)\)/g;
-        let sMatch: RegExpExecArray | null;
-        let lineBuf = '';
-        while ((sMatch = strRegex.exec(inner)) !== null) {
-          if (sMatch[1]) lineBuf += sMatch[1];
-        }
-        if (lineBuf.trim()) streamPageText += lineBuf.trim() + '\n';
-      }
-
-      const singleTjRegex = /\((.*?)\)\s*Tj/g;
-      while ((match = singleTjRegex.exec(content)) !== null) {
-        if (match[1]) {
-          const clean = match[1].trim();
-          if (clean) streamPageText += clean + '\n';
-        }
-      }
-
-      if (streamPageText.trim()) pageTexts.push(streamPageText.trim());
     }
+    if (lineText.trim()) pageText += lineText + '\n';
+
+    // Literal parenthesized strings (like Confirmation): `[(...)] TJ` or `(...) Tj`
+    const arrayTjRegex = /\[([\s\S]*?)\]\s*TJ/g;
+    let match: RegExpExecArray | null;
+    while ((match = arrayTjRegex.exec(content)) !== null) {
+      const inner = match[1];
+      if (!inner) continue;
+      const strRegex = /\((.*?)\)/g;
+      let sMatch: RegExpExecArray | null;
+      let lineBuf = '';
+      while ((sMatch = strRegex.exec(inner)) !== null) {
+        if (sMatch[1]) lineBuf += sMatch[1];
+      }
+      if (lineBuf.trim()) pageText += lineBuf.trim() + '\n';
+    }
+
+    const singleTjRegex = /\((.*?)\)\s*Tj/g;
+    while ((match = singleTjRegex.exec(content)) !== null) {
+      if (match[1]) {
+        const clean = match[1].trim();
+        if (clean) pageText += clean + '\n';
+      }
+    }
+
+    if (pageText.trim()) pageTexts.push(pageText.trim());
   }
 
   return pageTexts.join('\n\n');
@@ -365,8 +432,60 @@ export function detectAvenueLayout(
 }
 
 // ---------------------------------------------------------------------------
-// Helpers: Civil Date & Decimal Validation
+// Helpers: Civil Date, English Month & Decimal Validation
 // ---------------------------------------------------------------------------
+
+const ENGLISH_MONTHS: Record<string, string> = {
+  january: '01',
+  february: '02',
+  march: '03',
+  april: '04',
+  may: '05',
+  june: '06',
+  july: '07',
+  august: '08',
+  september: '09',
+  october: '10',
+  november: '11',
+  december: '12',
+};
+
+export function parseAvenueStatementPeriod(text: string): AvenueStatementPeriod | null {
+  const regex = /\b([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})\s*-\s*([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})\b/i;
+  const match = regex.exec(text);
+  if (!match || !match[1] || !match[2] || !match[3] || !match[4] || !match[5] || !match[6]) {
+    return null;
+  }
+
+  const startMonth = ENGLISH_MONTHS[match[1].toLowerCase()];
+  const startDay = match[2].padStart(2, '0');
+  const startYear = match[3];
+
+  const endMonth = ENGLISH_MONTHS[match[4].toLowerCase()];
+  const endDay = match[5].padStart(2, '0');
+  const endYear = match[6];
+
+  if (!startMonth || !endMonth) return null;
+
+  const startDate = `${startYear}-${startMonth}-${startDay}`;
+  const endDate = `${endYear}-${endMonth}-${endDay}`;
+
+  try {
+    LocalDate.from(startDate);
+    LocalDate.from(endDate);
+  } catch {
+    return null;
+  }
+
+  if (startDate > endDate) return null;
+
+  return {
+    raw: match[0],
+    startDate,
+    endDate,
+    formatted: `${startDay}/${startMonth}/${startYear} a ${endDay}/${endMonth}/${endYear}`,
+  };
+}
 
 export function toCivilDate(raw: string | undefined): string | null {
   if (!raw) return null;
@@ -502,6 +621,7 @@ export function parseAvenueTradeConfirmation(
           fees,
           currency: 'USD',
           accountLabel: accountNumber ?? undefined,
+          brokerLabel: office ?? clearingBroker ?? 'Avenue Securities LLC',
           normalizedInstitution: 'AVENUE',
           externalId: tradeNumber ?? (accountNumber ? `${accountNumber}-${tradeDate}-${symRaw}-${rowNumber}` : undefined),
           notes: notesParts.length > 0 ? notesParts.join(' | ') : undefined,
@@ -536,12 +656,14 @@ export function parseAvenueStatement(input: string | Buffer): AvenueStatementRes
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
 
   let accountNumber: string | null = null;
-  const statementPeriod: string | null = null;
+  const statementPeriod = parseAvenueStatementPeriod(text);
 
-  let netAccountBalance: string | null = null;
-  let totalCash: string | null = null;
-  let securitiesValue: string | null = null;
-  const totalPricedPortfolio: string | null = null;
+  let openingCash: string | null = null;
+  let closingCash: string | null = null;
+  let openingSecuritiesValue: string | null = null;
+  let closingSecuritiesValue: string | null = null;
+  let openingTotalEquity: string | null = null;
+  let closingTotalEquity: string | null = null;
   let taxableDividends: string | null = null;
   let nonResidentTaxPaid: string | null = null;
 
@@ -569,33 +691,82 @@ export function parseAvenueStatement(input: string | Buffer): AvenueStatementRes
       if (m1 && m1[1]) nonResidentTaxPaid = cleanDecimal(m1[1]);
     }
 
-    if (line === 'Total Cash & Cash Equivalents' && !totalCash) {
-      for (let j = i + 1; j <= i + 3; j++) {
+    if (line === 'Total Cash & Cash Equivalents' && !closingCash) {
+      const nums: string[] = [];
+      for (let j = i + 1; j <= i + 4; j++) {
         const m = /\$\s*([0-9.,]+)/.exec(lines[j] ?? '');
         if (m && m[1]) {
-          totalCash = cleanDecimal(m[1]);
-          break;
+          const c = cleanDecimal(m[1]);
+          if (c) nums.push(c);
         }
+      }
+      if (nums.length >= 2) {
+        openingCash = nums[0]!;
+        closingCash = nums[1]!;
+      } else if (nums.length === 1) {
+        closingCash = nums[0]!;
       }
     }
 
-    if (line === 'Net Account Balance' && !netAccountBalance) {
-      for (let j = i + 1; j <= i + 3; j++) {
-        const cleaned = cleanDecimal(lines[j]);
-        if (cleaned) {
-          netAccountBalance = cleaned;
-          break;
-        }
+    if (line === 'Net Account Balance' && !closingCash) {
+      const nums: string[] = [];
+      for (let j = i + 1; j <= i + 4; j++) {
+        const c = cleanDecimal(lines[j]);
+        if (c) nums.push(c);
+      }
+      if (nums.length >= 2) {
+        if (!openingCash) openingCash = nums[0]!;
+        closingCash = nums[1]!;
+      } else if (nums.length === 1) {
+        closingCash = nums[0]!;
       }
     }
 
-    if (line === 'Securities' && !securitiesValue) {
-      for (let j = i + 1; j <= i + 3; j++) {
-        const cleaned = cleanDecimal(lines[j]);
-        if (cleaned) {
-          securitiesValue = cleaned;
-          break;
+    if (line === 'Securities' && !closingSecuritiesValue) {
+      const nums: string[] = [];
+      for (let j = i + 1; j <= i + 4; j++) {
+        const c = cleanDecimal(lines[j]);
+        if (c) nums.push(c);
+      }
+      if (nums.length >= 2) {
+        openingSecuritiesValue = nums[0]!;
+        closingSecuritiesValue = nums[1]!;
+      } else if (nums.length === 1) {
+        closingSecuritiesValue = nums[0]!;
+      }
+    }
+
+    if (line === 'Total Priced Portfolio' && !closingSecuritiesValue) {
+      const nums: string[] = [];
+      for (let j = i + 1; j <= i + 4; j++) {
+        const c = cleanDecimal(lines[j]);
+        if (c) nums.push(c);
+      }
+      if (nums.length >= 2) {
+        openingSecuritiesValue = nums[0]!;
+        closingSecuritiesValue = nums[1]!;
+      } else if (nums.length === 1) {
+        closingSecuritiesValue = nums[0]!;
+      }
+    }
+
+    if (line === 'Total Equity Holdings' && !closingTotalEquity) {
+      const nums: string[] = [];
+      for (let j = i + 1; j <= i + 4; j++) {
+        const m = /\$\s*([0-9.,]+)/.exec(lines[j] ?? '');
+        if (m && m[1]) {
+          const c = cleanDecimal(m[1]);
+          if (c) nums.push(c);
+        } else {
+          const c = cleanDecimal(lines[j]);
+          if (c) nums.push(c);
         }
+      }
+      if (nums.length >= 2) {
+        openingTotalEquity = nums[0]!;
+        closingTotalEquity = nums[1]!;
+      } else if (nums.length === 1) {
+        closingTotalEquity = nums[0]!;
       }
     }
 
@@ -615,6 +786,14 @@ export function parseAvenueStatement(input: string | Buffer): AvenueStatementRes
         }
       }
     }
+  }
+
+  // Derive total equity if not explicitly stated in table
+  if (!closingTotalEquity && closingCash && closingSecuritiesValue) {
+    closingTotalEquity = Money.from(closingCash, 'USD').add(Money.from(closingSecuritiesValue, 'USD')).amount;
+  }
+  if (!openingTotalEquity && openingCash && openingSecuritiesValue) {
+    openingTotalEquity = Money.from(openingCash, 'USD').add(Money.from(openingSecuritiesValue, 'USD')).amount;
   }
 
   // Positions in Portfolio Summary (Page 2)
@@ -749,6 +928,7 @@ export function parseAvenueStatement(input: string | Buffer): AvenueStatementRes
       taxes: withholding,
       currency: 'USD',
       accountLabel: accountNumber ?? undefined,
+      brokerLabel: 'Avenue Securities LLC',
       normalizedInstitution: 'AVENUE',
       externalId: accountNumber ? `AVENUE-DIV-${accountNumber}-${date}-${ticker}` : undefined,
       notes: `Net: ${netAmount} USD | Retenção: ${withholding} USD (FOREIGN_WITHHOLDING)`,
@@ -767,12 +947,18 @@ export function parseAvenueStatement(input: string | Buffer): AvenueStatementRes
     accountNumber,
     statementPeriod,
     summaryTotals: {
-      netAccountBalance,
-      totalCash,
-      securitiesValue,
-      totalPricedPortfolio,
+      openingCash,
+      openingSecuritiesValue,
+      openingTotalEquity,
+      closingCash,
+      closingSecuritiesValue,
+      closingTotalEquity,
       taxableDividends,
       nonResidentTaxPaid,
+      totalCash: closingCash,
+      netAccountBalance: closingCash,
+      securitiesValue: closingSecuritiesValue,
+      totalPricedPortfolio: closingSecuritiesValue,
     },
     positions,
     cashSnapshots,

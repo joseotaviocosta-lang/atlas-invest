@@ -146,8 +146,39 @@ export function detectAvenueLayout(content: string | Buffer): AvenueLayoutDetect
 
 ---
 
-## 6. Veredito e Próximos Passos
+## 6. Veredito da Fase R1
 
 A inspeção detalhada das duas famílias documentais comprovou a viabilidade técnica completa de parsing estruturado sem adição de bibliotecas externas pesadas e com total respeito às regras fiscais e financeiras do Project Atlas.
 
 Veredito da descoberta: **`APP_23C_R1_AVENUE_REAL_ADAPTER_READY_FOR_HUMAN_PREVIEW`**.
+
+---
+
+## 7. Reconciliação Semântica e Achados da Homologação Humana (APP-23C-R1D / PILOT-013)
+
+Após a homologação humana real na APP-23C-R1C, foram identificados e retificados três pontos semânticos cruciais:
+
+### PILOT-013A — Resolução de Período do Extrato e Decodificação ToUnicode Multi-Font
+- **Diagnóstico:** No extrato mensal (`Stmt_20261031.pdf`), o período constava explicitamente no cabeçalho como `October 01, 2026 - October 31, 2026`. Entretanto, a decodificação de baixo nível do PDF mesclava todos os CMaps em um mapa único sem rastreamento de fontes ativas (`/F6` e `/F7`), o que colidia códigos CID e corrompia os caracteres do cabeçalho.
+- **Solução Implementada:**
+  1. O extrator textual PDF agora rastreia dinamicamente a fonte ativa por bloco de texto (`/F... Tf`), associando cada glyph hex ao seu respectivo CMap ToUnicode.
+  2. Implementação da função pura `parseAvenueStatementPeriod`, com dicionário exaustivo de meses em inglês (`January` a `December`), validação de datas civis via `LocalDate` (`2026-10-01` e `2026-10-31`), verificação de ordem cronológica (`startDate <= endDate`) e formatação pt-BR padronizada (`01/10/2026 a 31/10/2026`).
+
+### PILOT-013B — Discriminação Estrita de Saldos de Abertura vs. Fechamento (Zero Mistura)
+- **Diagnóstico:** O extrato real Avenue traz na página 1 a tabela `ACCOUNT SUMMARY` com colunas duplas: `OPENING BALANCE` (à esquerda) e `CLOSING BALANCE` (à direita). O parser anterior capturava o primeiro valor encontrado em cada linha, consumindo valores de abertura (caixa `$ 1.39`, títulos `$ 2,182.59`, patrimônio `$ 2,183.98`) sob o título de "Posições e Caixa de Fechamento (Snapshot)". Na página 2, contudo, a soma das posições de custódia era exatamente `$ 1,997.01` (fechamento), gerando divergência conceitual visível.
+- **Solução Implementada:**
+  1. O modelo `AvenueStatementSummaryTotals` foi enriquecido para distinguir explicitamente:
+     - `openingCash` (`"1.39"`), `openingSecuritiesValue` (`"2182.59"`), `openingTotalEquity` (`"2183.98"`);
+     - `closingCash` (`"1.67"`), `closingSecuritiesValue` (`"1997.01"`), `closingTotalEquity` (`"1998.68"`).
+  2. Todos os campos e getters de fechamento (`totalCash`, `securitiesValue`, `netAccountBalance`, `closingTotalEquity`) consomem **exclusivamente** os valores de fechamento.
+  3. A UI do card de snapshot renderiza os indicadores de fechamento com honestidade semântica total e apresenta nota contextual discriminando os valores de abertura para conferência completa pelo investidor.
+
+### PILOT-013C — Separação entre Conta de Custódia e Instituição
+- **Diagnóstico:** Na Confirmação de Operação, o identificador de conta da clearing Apex (`6AU-69434`) era exibido na UI sob o campo "Instituição: 6AU-69434", pois a pipeline de prévia consultava `accountLabel` antes de `normalizedInstitution` quando `brokerLabel` estava ausente.
+- **Solução Implementada:**
+  1. Os candidatos de Confirmação e Extrato Avenue agora definem expressamente `brokerLabel` (`'AVENUE SECURITIES LLC'`), `normalizedInstitution` (`'AVENUE'`) e preservam a conta em `accountLabel` (`'6AU-69434'` ou `'025847080'`).
+  2. O dicionário `DOCUMENT_LABEL_ALIASES` no motor de custódia reconhece os aliases da Apex Clearing e Velocity Clearing mapeando-os deterministicamente para `AVENUE`.
+  3. A pipeline do caso de uso prioriza `brokerLabel` e `normalizedInstitution` na resolução de identidade documental de custódia.
+  4. A UI do cabeçalho da prévia passa a renderizar a instituição como `Avenue` e adiciona coluna visual dedicada `Conta de Custódia` para exibir claramente o identificador da conta do investidor.
+
+Veredito da retificação: **`APP_23C_R1D_AVENUE_STATEMENT_FIX_READY_FOR_HUMAN_RETEST`**.

@@ -114,17 +114,32 @@ export interface AvenueStatementCashSnapshot {
   amount: string;
 }
 
+export interface AvenueStatementPeriod {
+  raw: string;
+  startDate: string;
+  endDate: string;
+  formatted: string;
+}
+
+export interface AvenueStatementSummaryTotals {
+  openingCash?: string | null;
+  openingSecuritiesValue?: string | null;
+  openingTotalEquity?: string | null;
+  closingCash?: string | null;
+  closingSecuritiesValue?: string | null;
+  closingTotalEquity?: string | null;
+  taxableDividends: string | null;
+  nonResidentTaxPaid: string | null;
+  netAccountBalance: string | null;
+  totalCash: string | null;
+  securitiesValue: string | null;
+  totalPricedPortfolio: string | null;
+}
+
 export interface AvenueStatementMetadata {
   accountNumber: string | null;
-  statementPeriod: string | null;
-  summaryTotals: {
-    netAccountBalance: string | null;
-    totalCash: string | null;
-    securitiesValue: string | null;
-    totalPricedPortfolio: string | null;
-    taxableDividends: string | null;
-    nonResidentTaxPaid: string | null;
-  };
+  statementPeriod: AvenueStatementPeriod | string | null;
+  summaryTotals: AvenueStatementSummaryTotals;
   positions: readonly AvenueStatementPosition[];
   cashSnapshots: readonly AvenueStatementCashSnapshot[];
 }

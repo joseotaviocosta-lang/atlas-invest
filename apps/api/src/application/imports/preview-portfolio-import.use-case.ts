@@ -801,7 +801,7 @@ export class PreviewPortfolioImportUseCase {
         existing: context.existing,
       });
 
-      const instLabel = candidate.accountLabel?.trim() || candidate.brokerLabel?.trim();
+      const instLabel = candidate.brokerLabel?.trim() || candidate.accountLabel?.trim();
       const normalizedInstitution =
         candidate.normalizedInstitution ??
         (instLabel ? normalizeB3InstitutionName(instLabel) : undefined);
@@ -1010,7 +1010,10 @@ export class PreviewPortfolioImportUseCase {
 
     for (const candidate of allCandidates) {
       const rawName =
-        candidate.accountLabel?.trim() || candidate.brokerLabel?.trim() || 'Não identificada';
+        candidate.brokerLabel?.trim() ||
+        candidate.normalizedInstitution ||
+        candidate.accountLabel?.trim() ||
+        'Não identificada';
       const normalizedName = candidate.normalizedInstitution || normalizeB3InstitutionName(rawName);
       const ticker = candidate.ticker?.trim().toUpperCase();
 
@@ -1077,7 +1080,7 @@ export class PreviewPortfolioImportUseCase {
 
     for (const candidate of allCandidates) {
       const identity = resolveDocumentCustody(
-        candidate.brokerLabel ?? candidate.accountLabel ?? candidate.normalizedInstitution ?? null,
+        candidate.brokerLabel ?? candidate.normalizedInstitution ?? candidate.accountLabel ?? null,
       );
       const status: ImportCustodySummary['status'] = identity.institutionCode
         ? 'RESOLVED'
