@@ -182,3 +182,34 @@ Após a homologação humana real na APP-23C-R1C, foram identificados e retifica
   4. A UI do cabeçalho da prévia passa a renderizar a instituição como `Avenue` e adiciona coluna visual dedicada `Conta de Custódia` para exibir claramente o identificador da conta do investidor.
 
 Veredito da retificação: **`APP_23C_R1D_AVENUE_STATEMENT_FIX_READY_FOR_HUMAN_RETEST`**.
+
+---
+
+## 8. Semântica de Dividendos no Preview e Eliminação de Colunas de Trade (APP-23C-R1E / PILOT-014)
+
+Durante a homologação humana do `Stmt_20261031.pdf` corrigido na APP-23C-R1D, a linha de dividendos de `CRM` foi reconhecida, porém a tabela genérica de operações exibiu colunas de negociação (`Qtd = 0` e `Preço Unit. = USD 0,00`).
+
+### PILOT-014 — Foreign Dividend Preview Uses Trade Columns
+- **Princípio Financeiro:** Dividendos não são trades; não possuem quantidade negociada nem preço unitário. Exibir `0` ou `USD 0,00` é enganoso e viola o princípio de que zero é um valor econômico real, enquanto a ausência de aplicação de um conceito deve ser apresentada como `—` (não aplicável).
+- **Evidência Econômica Real:**
+  - Evento: `DIVIDEND` para `CRM`
+  - Bruto: `USD 0.40`
+  - Retenção no exterior: `USD 0.12`
+  - Líquido: `USD 0.28`
+- **Solução Implementada:**
+  1. **Motor de Ingestão e Adaptador Avenue:**
+     - O contrato `NormalizedCandidate` agora declara formalmente `withholding` e `netAmount`.
+     - O adaptador Avenue (`parseAvenueStatement`) preenche `withholding` (`"0.12"`), `netAmount` (`"0.28"`) e `amount` (`"0.40"`).
+     - O caso de uso `PreviewPortfolioImportUseCase` preserva os campos de provento `withholding` e `netAmount` no modelo retornado pela API para qualquer operação de dividendo.
+  2. **Renderização Orientada à Semântica do Evento (`ImportPreviewSection.tsx`):**
+     - Criadas funções de apresentação puras `renderPreviewQuantity`, `renderPreviewUnitPrice` e `formatWithholdingDisplay`.
+     - Para operações de renda (`DIVIDEND`, `JCP`, etc.) e movimentações de caixa/FX:
+       - Coluna **Qtd**: renderiza estritamente `—` (`preview-qty-na`), eliminando qualquer `0` espúrio.
+       - Coluna **Preço Unit.**: renderiza estritamente `—` (`preview-unit-price-na`), eliminando qualquer `USD 0,00`.
+     - Na área de detalhes da operação, um bloco dedicado exibe:
+       `Bruto USD 0,40 · Retenção no exterior USD 0,12 · Líquido USD 0,28`.
+     - Distinção estrita entre ausência de retenção (`—` / não informado) e retenção conhecida igual a zero (`USD 0,00`).
+     - A retenção é taxativamente rotulada como **`Retenção no exterior`**, nunca `IRRF`.
+     - Operações de `BUY` (ex.: STNE) e `SELL` continuam renderizando sua quantidade e preço unitário reais sem qualquer regressão.
+
+Veredito da fase: **`APP_23C_R1E_FOREIGN_DIVIDEND_PREVIEW_READY_FOR_HUMAN_RETEST`**.
