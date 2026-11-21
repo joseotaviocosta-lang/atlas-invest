@@ -5,7 +5,7 @@
   "status": "PERSONAL_PILOT_BUILD",
   "releaseDate": "2026-11-20",
   "branch": "feature/0.4.0-fiscal-reporting-expansion",
-  "sourceCommit": "fa982103f6f3640236a23b9c7b8e19c36ca2cf3b",
+  "sourceCommit": "df0df23b52bc6642d45362ff1875e523f66f9168",
   "sourceFreeze": "PERSONAL_PILOT_SOURCE_FREEZE",
   "database": {
     "migrationCount": 52,
@@ -18,10 +18,10 @@
       "platform": "windows-x64",
       "format": "nsis-setup",
       "path": "release/personal-pilot/Atlas_0.4.0_personal-pilot_x64-setup.exe",
-      "sizeBytes": 44158114,
-      "sha256": "2E9796CF90D9FF5D87E0A1038C5E8F4F668DD7E95ACFC6607F32B09CBCF9AB5B",
-      "buildId": "0.4.0+fa9821064650",
-      "notes": "APP-22G-R2/R3 equity canonicalization and monthly UI, APP-22H inactive FII semantics, APP-23A multi-institution foundation, APP-23B B3/Nubank custody identity, APP-23C Avenue foreign foundation, APP-23D universal investment template, APP-23E foreign BUY/SELL persistence with jurisdiction routing, APP-23F foreign income with FOREIGN_WITHHOLDING, APP-23G foreign cash: DEPOSIT/WITHDRAWAL/FEE persist as value-only events with derived per-account/currency balances; APP-23G-R1 FX two-sided event model (migration 52) with universal template v2; APP-23C-R1 Avenue real monthly statement & trade confirmation discovery and adapters with zero-dependency PDF text extraction and safe import preview card"
+      "sizeBytes": 44163999,
+      "sha256": "EAB2F460938799021CCCEE21777F15D68885948DD0EB220F89777029FF87AC30",
+      "buildId": "0.4.0+df0df23b52bc",
+      "notes": "APP-22G-R2/R3 equity canonicalization and monthly UI, APP-22H inactive FII semantics, APP-23A multi-institution foundation, APP-23B B3/Nubank custody identity, APP-23C Avenue foreign foundation, APP-23D universal investment template, APP-23E foreign BUY/SELL persistence with jurisdiction routing, APP-23F foreign income with FOREIGN_WITHHOLDING, APP-23G foreign cash: DEPOSIT/WITHDRAWAL/FEE persist as value-only events with derived per-account/currency balances; APP-23G-R1 FX two-sided event model (migration 52) with universal template v2; APP-23C-R1 Avenue real monthly statement & trade confirmation discovery and adapters with zero-dependency PDF text extraction and safe import preview card; APP-23C-R1C Avenue PDF import UI wiring with dedicated .pdf file picker, layout detection, statement snapshot preview and fail-closed confirmation block"
     }
   ],
   "stableArtifact": {
