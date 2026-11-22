@@ -3,6 +3,8 @@
  * Maps verbose or variant B3 institution names to standard institutions and accounts.
  */
 
+import { resolveCustodyInstitution } from './custody-identity';
+
 export interface KnownInstitutionSpec {
   canonicalName: string;
   aliases: string[];
@@ -181,12 +183,14 @@ export function matchAccountForB3Institution(
 
   // Find corresponding institution in database catalog
   let matchedInstitutionId: string | null = null;
+  const rawCustody = resolveCustodyInstitution(rawInstitution);
   if (institutionCatalog && institutionCatalog.length > 0) {
-    const inst = institutionCatalog.find(
-      (i) =>
-        i.name.trim().toLowerCase() === normalizedLower ||
-        normalizeB3InstitutionName(i.name).toLowerCase() === normalizedLower,
-    );
+    const inst = institutionCatalog.find((i) => {
+      if (i.name.trim().toLowerCase() === normalizedLower) return true;
+      if (normalizeB3InstitutionName(i.name).toLowerCase() === normalizedLower) return true;
+      if (rawCustody && resolveCustodyInstitution(i.name) === rawCustody) return true;
+      return false;
+    });
     if (inst) {
       matchedInstitutionId = inst.id;
     }

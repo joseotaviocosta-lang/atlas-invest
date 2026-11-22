@@ -157,6 +157,14 @@ export interface NormalizedCandidate {
   withholding?: string | null;
   /** APP-23F / APP-23C-R1E: net income value (amount - withholding). */
   netAmount?: string | null;
+  /** APP-23C-R2A: Trade confirmation structured metadata (pure decimal strings) */
+  cusip?: string;
+  description?: string;
+  tradeNumber?: string;
+  principal?: string;
+  commission?: string;
+  transactionFee?: string;
+  additionalFees?: string;
   /**
    * Receipt-conversion cross-asset references (exact decimal strings).
    * Only RECEIPT_CONVERSION rows carry these; every other operation keeps

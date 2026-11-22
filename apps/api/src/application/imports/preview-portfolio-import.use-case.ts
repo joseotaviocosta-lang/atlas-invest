@@ -111,6 +111,8 @@ export type PreviewCandidate = ClassifiedCandidate & {
   /** APP-23F — income with foreign withholding (display + persistence). */
   readonly withholding?: string | null;
   readonly netAmount?: string | null;
+  /** APP-23C-R2A — exchange resolved for the asset */
+  readonly exchange?: string;
   /** APP-23G-R1 — two-sided FX payload (only for event_type FX). */
   readonly fx?: {
     readonly fromCurrency: string;
@@ -826,6 +828,7 @@ export class PreviewPortfolioImportUseCase {
       return {
         ...classified,
         normalizedInstitution,
+        exchange: assetMatch.asset?.exchange ?? undefined,
         ...(candidate.operation === 'DIVIDEND'
           ? {
               withholding: withholding ?? null,

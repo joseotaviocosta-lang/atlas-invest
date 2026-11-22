@@ -51,6 +51,7 @@ export const ConfirmPortfolioImportBodySchema = PreviewPortfolioImportBodySchema
     .max(2000)
     .default([]),
   runId: UUIDSchema.optional(),
+  selectedRowNumber: z.number().int().positive().optional(),
 });
 
 export type ConfirmPortfolioImportBody = z.infer<typeof ConfirmPortfolioImportBodySchema>;
@@ -105,6 +106,12 @@ export class ConfirmPortfolioImportSwaggerDto extends PreviewPortfolioImportSwag
     description: 'Operational run opened by preview; links confirmed rows to run history',
   })
   runId?: string;
+
+  @ApiPropertyOptional({
+    type: Number,
+    description: 'Número da linha selecionada para confirmação unitária (single-event confirmation)',
+  })
+  selectedRowNumber?: number;
 }
 
 export const IntegrationRunListQuerySchema = z.object({

@@ -584,7 +584,29 @@ export function parseAvenueTradeConfirmation(
         let tradeNumber: string | null = null;
         let cusip: string | null = null;
         let description: string | null = null;
-        const fees = '0.00';
+
+        const pRaw = lines[i + 6];
+        const commRaw = lines[i + 7];
+        const tfRaw = lines[i + 8];
+        const afRaw = lines[i + 9];
+        const netRaw = lines[i + 11];
+
+        const principal = pRaw && /^\d+(\.\d+)?$/.test(pRaw) ? pRaw : undefined;
+        const commission = commRaw && /^\d+(\.\d+)?$/.test(commRaw) ? commRaw : '0.00';
+        const transactionFee = tfRaw && /^\d+(\.\d+)?$/.test(tfRaw) ? tfRaw : '0.00';
+        const additionalFees = afRaw && /^\d+(\.\d+)?$/.test(afRaw) ? afRaw : '0.00';
+        const netAmount = netRaw && /^\d+(\.\d+)?$/.test(netRaw) ? netRaw : principal;
+
+        let fees = '0.00';
+        try {
+          const commM = Money.from(commission, 'USD');
+          const tfM = Money.from(transactionFee, 'USD');
+          const afM = Money.from(additionalFees, 'USD');
+          const totalFees = commM.add(tfM).add(afM);
+          fees = totalFees.isZero() ? '0.00' : totalFees.amount;
+        } catch {
+          fees = '0.00';
+        }
 
         for (let j = i + 6; j <= Math.min(lines.length - 1, i + 25); j++) {
           const sub = lines[j];
@@ -625,6 +647,14 @@ export function parseAvenueTradeConfirmation(
           normalizedInstitution: 'AVENUE',
           externalId: tradeNumber ?? (accountNumber ? `${accountNumber}-${tradeDate}-${symRaw}-${rowNumber}` : undefined),
           notes: notesParts.length > 0 ? notesParts.join(' | ') : undefined,
+          cusip: cusip ?? undefined,
+          description: description ?? undefined,
+          tradeNumber: tradeNumber ?? undefined,
+          principal,
+          commission,
+          transactionFee,
+          additionalFees,
+          netAmount,
           status: 'NEEDS_REVIEW',
           issues: [
             {

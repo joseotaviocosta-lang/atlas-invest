@@ -299,8 +299,33 @@ export function classifyOne(input: ClassifyInput): ClassifiedCandidate {
         ]
       : [];
 
+  // If candidate was marked NEEDS_REVIEW solely because of UNKNOWN_EXCHANGE,
+  // but assetMatch has now definitively resolved with a proven exchange,
+  // the exchange is proven by the catalog asset.
+  const isExchangeResolved =
+    assetMatch.resolution === 'RESOLVED' &&
+    assetMatch.asset?.exchange &&
+    assetMatch.asset.exchange.trim() !== '' &&
+    assetMatch.asset.exchange.toUpperCase() !== 'UNKNOWN' &&
+    assetMatch.asset.exchange.toUpperCase() !== 'UNKNOWN_EXCHANGE';
+
+  const candidateIssues = isExchangeResolved
+    ? candidate.issues.filter((i) => i.code !== 'UNKNOWN_EXCHANGE')
+    : candidate.issues;
+
   let status = candidate.status;
-  if (status === 'READY') {
+  if (
+    status === 'NEEDS_REVIEW' &&
+    candidate.issues.some((i) => i.code === 'UNKNOWN_EXCHANGE') &&
+    isExchangeResolved &&
+    candidateIssues.length === 0 &&
+    assetMatch.resolution === 'RESOLVED' &&
+    accountId !== null &&
+    accountMatch.resolution === 'RESOLVED' &&
+    duplicate === 'NEW'
+  ) {
+    status = 'READY';
+  } else if (status === 'READY') {
     if (duplicate === 'EXACT_DUPLICATE') {
       status = 'DUPLICATE';
     } else if (
@@ -320,7 +345,7 @@ export function classifyOne(input: ClassifyInput): ClassifiedCandidate {
   const baseIssues =
     duplicate === 'EXACT_DUPLICATE'
       ? [
-          ...candidate.issues,
+          ...candidateIssues,
           {
             code: 'EXACT_DUPLICATE' as const,
             message: 'Operação já existe no livro-razão e será ignorada',
@@ -328,7 +353,7 @@ export function classifyOne(input: ClassifyInput): ClassifiedCandidate {
         ]
       : duplicate === 'PROBABLE_DUPLICATE'
         ? [
-            ...candidate.issues,
+            ...candidateIssues,
             {
               code: 'PROBABLE_DUPLICATE' as const,
               message: 'Operação semelhante já existe e precisa de revisão',
@@ -336,7 +361,7 @@ export function classifyOne(input: ClassifyInput): ClassifiedCandidate {
           ]
         : duplicate === 'CONFLICT'
           ? [
-              ...candidate.issues,
+              ...candidateIssues,
               {
                 code: 'DUPLICATE_CONFLICT' as const,
                 message:
@@ -345,7 +370,7 @@ export function classifyOne(input: ClassifyInput): ClassifiedCandidate {
             ]
           : assetMatch.resolution === 'AMBIGUOUS'
             ? [
-                ...candidate.issues,
+                ...candidateIssues,
                 {
                   code: 'AMBIGUOUS_ASSET' as const,
                   field: 'ticker',
@@ -354,7 +379,7 @@ export function classifyOne(input: ClassifyInput): ClassifiedCandidate {
               ]
             : assetMatch.resolution === 'NOT_FOUND'
               ? [
-                  ...candidate.issues,
+                  ...candidateIssues,
                   {
                     code: 'UNKNOWN_ASSET' as const,
                     field: 'ticker',
@@ -363,14 +388,14 @@ export function classifyOne(input: ClassifyInput): ClassifiedCandidate {
                 ]
               : accountId === null
                 ? [
-                    ...candidate.issues,
+                    ...candidateIssues,
                     {
                       code: 'ACCOUNT_REQUIRED' as const,
                       field: 'account',
                       message: 'Conta de custódia não identificada: selecione a conta',
                     },
                   ]
-                : candidate.issues;
+                : candidateIssues;
 
   const issues =
     isConversion && targetAssetResolution !== 'RESOLVED' && duplicate !== 'EXACT_DUPLICATE'

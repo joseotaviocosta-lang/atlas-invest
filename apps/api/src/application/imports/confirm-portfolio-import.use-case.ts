@@ -47,6 +47,8 @@ export interface ConfirmPortfolioImportCommand extends PreviewPortfolioImportCom
    * Absent preserves the legacy unlink behavior.
    */
   runId?: string;
+  /** APP-23C-R2A: single-event confirmation target row */
+  selectedRowNumber?: number;
 }
 
 export type ImportRowFailureKind = 'pending-review' | 'unsupported' | 'error';
@@ -80,6 +82,10 @@ export interface PortfolioImportReceipt {
   transactionIds: string[];
   /** APP-23G-R1 — FX events persisted by this confirmation (not transactions). */
   fxEventIds?: string[];
+  /** APP-23C-R2A — Single-event confirmation provenance */
+  source?: string;
+  sourceRowNumber?: number;
+  sourceEventIdentity?: string;
   confirmedAt: string;
 }
 
@@ -134,12 +140,6 @@ export class ConfirmPortfolioImportUseCase {
   private async executeLocked(
     command: ConfirmPortfolioImportCommand,
   ): Promise<PortfolioImportReceipt> {
-    if (command.sourceType === 'AVENUE_PDF') {
-      throw new ImportValidationError(
-        'A importação de documentos Avenue está disponível apenas para visualização preliminar (preview). A confirmação no livro-razão será habilitada em fase posterior.',
-      );
-    }
-
     // Fail fast on spent or foreign runs: only AWAITING_REVIEW runs accept
     // confirmation. Unknown/forged ids resolve to 404 via ownership check.
     if (command.runId) {
@@ -162,6 +162,72 @@ export class ConfirmPortfolioImportUseCase {
     const preview = await this.preview.executeWithOverrides(command, overrides);
     const decisions = new Map(command.decisions.map((decision) => [decision.rowNumber, decision]));
 
+    let targetCandidate: typeof preview.candidates[0] | undefined;
+    if (command.sourceType === 'AVENUE_PDF') {
+      if (preview.detectedLayout === 'AVENUE_INVESTMENT_STATEMENT') {
+        throw new ImportValidationError(
+          'A confirmação direta de extratos Avenue (snapshots de custódia/caixa e proventos) não está habilitada nesta fase.',
+        );
+      }
+      if (preview.detectedLayout !== 'AVENUE_TRADE_CONFIRMATION') {
+        throw new ImportValidationError(
+          'Tipo de documento Avenue não suportado para confirmação no livro-razão.',
+        );
+      }
+
+      if (!command.selectedRowNumber) {
+        throw new ImportValidationError(
+          'A importação de confirmações Avenue exige a seleção unitária de um único evento (single-event confirmation). A importação em lote está desabilitada por segurança.',
+        );
+      }
+
+      targetCandidate = preview.candidates.find(
+        (c) => c.rowNumber === command.selectedRowNumber,
+      );
+      if (!targetCandidate) {
+        throw new ImportValidationError(
+          `Operação de linha #${command.selectedRowNumber} não encontrada no documento Avenue.`,
+        );
+      }
+
+      if (targetCandidate.operation !== 'BUY' && targetCandidate.operation !== 'SELL') {
+        throw new ImportValidationError(
+          `Operação ${targetCandidate.operation} não é suportada para confirmação em notas de corretagem Avenue.`,
+        );
+      }
+
+      if (!targetCandidate.accountId || targetCandidate.accountResolution !== 'RESOLVED') {
+        throw new ImportValidationError(
+          'A conta de custódia Avenue não foi resolvida. Verifique se a conta em USD está cadastrada e mapeada.',
+        );
+      }
+
+      if (!targetCandidate.assetId || targetCandidate.assetResolution !== 'RESOLVED') {
+        throw new ImportValidationError(
+          'O ativo estrangeiro não foi resolvido no catálogo. Cadastre o ativo com a bolsa comprovada antes de confirmar.',
+        );
+      }
+
+      const hasUnknownExchange = targetCandidate.issues.some((i) => i.code === 'UNKNOWN_EXCHANGE');
+      if (hasUnknownExchange) {
+        throw new ImportValidationError(
+          'A bolsa do ativo não foi comprovada (UNKNOWN_EXCHANGE). A confirmação permanece bloqueada.',
+        );
+      }
+
+      if (targetCandidate.duplicate !== 'NEW') {
+        throw new ImportValidationError(
+          `Operação identificada como ${targetCandidate.duplicate}. A importação de duplicatas ou conflitos é rejeitada.`,
+        );
+      }
+
+      if (targetCandidate.status !== 'READY') {
+        throw new ImportValidationError(
+          `A operação não está pronta para gravação (status: ${targetCandidate.status}).`,
+        );
+      }
+    }
+
     const commands: CreateTransactionCommand[] = [];
     const failed: ImportRowFailure[] = [];
     const fxEventIds: string[] = [];
@@ -169,6 +235,11 @@ export class ConfirmPortfolioImportUseCase {
     let skippedByUser = 0;
 
     for (const candidate of preview.candidates) {
+      if (command.selectedRowNumber !== undefined && candidate.rowNumber !== command.selectedRowNumber) {
+        skippedByUser += 1;
+        continue;
+      }
+
       const decision = decisions.get(candidate.rowNumber);
       if (decision?.action === 'skip') {
         skippedByUser += 1;
@@ -301,6 +372,9 @@ export class ConfirmPortfolioImportUseCase {
       errorCount,
       transactionIds: created.map((transaction) => transaction.id),
       ...(fxEventIds.length > 0 ? { fxEventIds } : {}),
+      source: command.sourceType,
+      sourceRowNumber: command.selectedRowNumber,
+      sourceEventIdentity: targetCandidate?.externalId ?? (targetCandidate ? `${targetCandidate.ticker}-${targetCandidate.tradeDate}` : undefined),
       confirmedAt: new Date().toISOString(),
     };
     // Phase 5P-PRE: the run records what the ledger actually received —

@@ -121,6 +121,7 @@ export class PortfolioImportsController {
       defaultAccountId: body.defaultAccountId,
       decisions: body.decisions,
       runId: body.runId,
+      selectedRowNumber: body.selectedRowNumber,
     });
     return { data: receipt };
   }

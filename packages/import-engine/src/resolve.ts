@@ -21,9 +21,39 @@ export interface AssetMatch {
   viaSuccessor: boolean;
 }
 
-export function resolveAsset(ticker: string, assets: AssetRef[]): AssetMatch {
+export function resolveAsset(
+  ticker: string,
+  assets: AssetRef[],
+  expectedExchange?: string,
+): AssetMatch {
   const normalized = ticker.trim().toUpperCase();
-  const matches = assets.filter((asset) => asset.ticker.trim().toUpperCase() === normalized);
+  const normalizedExchange = expectedExchange?.trim().toUpperCase();
+
+  const matches = assets.filter((asset) => {
+    const tickerMatches = asset.ticker.trim().toUpperCase() === normalized;
+    if (!tickerMatches) return false;
+    if (normalizedExchange) {
+      return asset.exchange.trim().toUpperCase() === normalizedExchange;
+    }
+    return true;
+  });
+
+  // If expectedExchange was specified, but matches by ticker exist on a DIFFERENT exchange:
+  if (normalizedExchange && matches.length === 0) {
+    const wrongExchangeMatches = assets.filter(
+      (asset) => asset.ticker.trim().toUpperCase() === normalized,
+    );
+    if (wrongExchangeMatches.length > 0) {
+      // Must NOT silently resolve to the wrong exchange (Section 45)
+      return {
+        resolution: 'AMBIGUOUS',
+        asset: null,
+        candidates: [...wrongExchangeMatches],
+        viaSuccessor: false,
+      };
+    }
+  }
+
   if (matches.length === 0) {
     return resolveViaSuccessor(normalized, assets);
   }
