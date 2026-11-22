@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { EntityNotFoundError, CrossPortfolioIntegrityError } from '@atlas/database';
 import { LocalDate, serializeTransaction, Asset, Money, type Transaction } from '@atlas/domain';
+import { replayPortfolio } from '@atlas/portfolio-engine';
 import type {
   IAccountRepository,
   IAssetRepository,
@@ -49,7 +50,9 @@ import {
   detectAvenueLayout,
   parseAvenueStatement,
   parseAvenueTradeConfirmation,
+  reconcileAvenueStatement,
   type AvenueStatementMetadata,
+  type AvenueStatementReconciliationResult,
   summarize,
   CsvParseError,
   type AccountRef,
@@ -163,6 +166,8 @@ export interface PortfolioImportPreview {
   institutionSummary?: UniqueInstitutionSummary[];
   /** APP-23C-R1C — Avenue investment statement snapshots (portfolio summary & cash). */
   avenueStatement?: AvenueStatementMetadata;
+  /** APP-23C-R3B — Avenue statement read-only position and cash reconciliation diagnostics. */
+  avenueReconciliation?: AvenueStatementReconciliationResult;
 }
 
 interface PipelineContext {
@@ -180,6 +185,8 @@ interface PipelineContext {
   fxRows?: CanonicalInvestmentImportRow[];
   /** APP-23C-R1C — Avenue statement snapshots (positions & cash). */
   avenueStatement?: AvenueStatementMetadata;
+  /** APP-23C-R3B — Avenue statement read-only position & cash reconciliation. */
+  avenueReconciliation?: AvenueStatementReconciliationResult;
   notices: MovementNotice[];
   detectedLayout: string | null;
   detectedName: string | null;
@@ -654,14 +661,86 @@ export class PreviewPortfolioImportUseCase {
     // full history for the shared pre-baseline gate (a narrow dated file
     // must not blind the snapshot-coverage check). Other sources keep the
     // bounded query.
-    const existing =
-      detectedLayout === 'B3_MOVEMENT' || detectedLayout === 'B3_NEGOTIATION'
-        ? await this.loadFullLedger(command.portfolioId)
-        : await this.loadExistingLedger(
-            command.portfolioId,
-            tradeDates[0],
-            tradeDates[tradeDates.length - 1],
+    const isAvenueStatement = detectedLayout === 'AVENUE_INVESTMENT_STATEMENT';
+    let fullTransactions: Transaction[] | null = null;
+    if (isAvenueStatement || detectedLayout === 'B3_MOVEMENT' || detectedLayout === 'B3_NEGOTIATION') {
+      fullTransactions = await this.transactionRepository.findByPortfolioId(command.portfolioId);
+    }
+
+    const existing = fullTransactions
+      ? fullTransactions.map((tx) => this.toExistingRow(tx))
+      : await this.loadExistingLedger(
+          command.portfolioId,
+          tradeDates[0],
+          tradeDates[tradeDates.length - 1],
+        );
+
+    let avenueReconciliation: AvenueStatementReconciliationResult | undefined;
+    if (isAvenueStatement && avenueStatementMeta && fullTransactions) {
+      const asOfDate =
+        typeof avenueStatementMeta.statementPeriod === 'object' &&
+        avenueStatementMeta.statementPeriod !== null
+          ? avenueStatementMeta.statementPeriod.endDate
+          : '2026-10-31';
+
+      const avenueAccount =
+        (command.defaultAccountId ? accounts.find((a) => a.id === command.defaultAccountId) : null) ??
+        accounts.find((a) => {
+          const inst = institutions.find((i) => i.id === a.institutionId);
+          return (
+            a.currency === 'USD' &&
+            (inst?.name.toLowerCase().includes('avenue') || a.name.toLowerCase().includes('avenue'))
           );
+        }) ??
+        accounts.find((a) => a.currency === 'USD') ??
+        accounts.find((a) => {
+          const inst = institutions.find((i) => i.id === a.institutionId);
+          return inst?.name.toLowerCase().includes('avenue') || a.name.toLowerCase().includes('avenue');
+        }) ??
+        null;
+
+      const ledgerPositionsByAssetId = new Map<string, { quantity: string; averageCost?: string }>();
+      try {
+        const replayResult = replayPortfolio({
+          portfolioId: command.portfolioId,
+          transactions: fullTransactions,
+          asOfDate: LocalDate.from(asOfDate),
+        });
+        if (avenueAccount) {
+          const accountState = replayResult.state.accounts.get(avenueAccount.id);
+          if (accountState) {
+            for (const [assetId, assetState] of accountState.assets.entries()) {
+              ledgerPositionsByAssetId.set(assetId, {
+                quantity: assetState.quantity.toString(),
+                averageCost: assetState.averageCost?.amount.toString(),
+              });
+            }
+          }
+        }
+      } catch {
+        // Safe fallback: empty ledger positions if replay encounters error
+      }
+
+      avenueReconciliation = reconcileAvenueStatement({
+        statementMetadata: avenueStatementMeta,
+        accountRef: avenueAccount
+          ? {
+              id: avenueAccount.id,
+              name: avenueAccount.name,
+              currency: avenueAccount.currency,
+            }
+          : null,
+        catalogAssets: assets.map((a) => ({
+          id: a.id,
+          ticker: a.ticker,
+          name: a.name,
+          exchange: a.exchange,
+          currency: a.currency,
+        })),
+        ledgerPositionsByAssetId,
+        asOfDate,
+      });
+    }
 
     return {
       provider,
@@ -670,6 +749,7 @@ export class PreviewPortfolioImportUseCase {
       ...(universalRows.length > 0 ? { universalRows: [...universalRows] } : {}),
       ...(fxRows.length > 0 ? { fxRows: [...fxRows] } : {}),
       ...(avenueStatementMeta ? { avenueStatement: avenueStatementMeta } : {}),
+      ...(avenueReconciliation ? { avenueReconciliation } : {}),
       notices: movementNotices,
       detectedLayout,
       detectedName,
@@ -1195,12 +1275,8 @@ export class PreviewPortfolioImportUseCase {
       assetSummary,
       institutionSummary,
       ...(context.avenueStatement ? { avenueStatement: context.avenueStatement } : {}),
+      ...(context.avenueReconciliation ? { avenueReconciliation: context.avenueReconciliation } : {}),
     };
-  }
-
-  private async loadFullLedger(portfolioId: string): Promise<ExistingLedgerRow[]> {
-    const transactions = await this.transactionRepository.findByPortfolioId(portfolioId);
-    return transactions.map((transaction) => this.toExistingRow(transaction));
   }
 
   private toExistingRow(transaction: Transaction): ExistingLedgerRow {

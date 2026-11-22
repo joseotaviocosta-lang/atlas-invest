@@ -155,6 +155,76 @@ export interface AvenueStatementMetadata {
   cashSnapshots: readonly AvenueStatementCashSnapshot[];
 }
 
+export type AvenuePositionReconciliationStatus =
+  | 'MATCHED'
+  | 'QUANTITY_MISMATCH'
+  | 'STATEMENT_POSITION_ONLY'
+  | 'LEDGER_POSITION_ONLY'
+  | 'ASSET_UNRESOLVED'
+  | 'CURRENCY_MISMATCH';
+
+export type AvenueReconciliationReason =
+  | 'HISTORICAL_ACTIVITY_MISSING'
+  | 'PARTIAL_LEDGER_HISTORY'
+  | 'NO_LEDGER_HISTORY'
+  | 'ASSET_NOT_MAPPED'
+  | 'ACCOUNT_NOT_MAPPED'
+  | 'MATCHED'
+  | 'UNKNOWN';
+
+export interface AvenuePositionReconciliationItem {
+  ticker: string;
+  description?: string;
+  assetId?: string | null;
+  exchange?: string | null;
+  currency: string;
+  statementQuantity: string;
+  ledgerQuantity: string | null;
+  deltaQuantity: string | null;
+  statementPrice?: string | null;
+  statementMarketValue?: string | null;
+  status: AvenuePositionReconciliationStatus;
+  reason: AvenueReconciliationReason;
+  notes?: string;
+}
+
+export interface AvenueCashReconciliationDiagnostic {
+  statementTotalCash: string;
+  currency: string;
+  components: readonly {
+    description: string;
+    amount: string;
+  }[];
+  ledgerCash: string | null;
+  status: 'CASH_HISTORY_INCOMPLETE' | 'CASH_MATCHED' | 'CASH_MISMATCH';
+  reason: 'LEDGER_CASH_UNAVAILABLE' | 'CASH_MATCHED' | 'CASH_MISMATCH';
+  notes: string;
+}
+
+export interface AvenueReconciliationSummary {
+  totalStatementPositions: number;
+  matched: number;
+  quantityMismatch: number;
+  statementOnly: number;
+  ledgerOnly: number;
+  unresolvedAssets: number;
+}
+
+export interface AvenueStatementReconciliationResult {
+  account: {
+    label: string;
+    accountId?: string | null;
+    status: 'RESOLVED' | 'UNRESOLVED';
+  };
+  asOfDate: string;
+  currency: string;
+  items: readonly AvenuePositionReconciliationItem[];
+  cash: AvenueCashReconciliationDiagnostic;
+  summary: AvenueReconciliationSummary;
+  statementTotalEquity?: string | null;
+  statementSecuritiesValue?: string | null;
+}
+
 export interface PreviewResponse {
   sourceType: string;
   provider: string;
@@ -174,6 +244,8 @@ export interface PreviewResponse {
   custodyWarnings?: string[];
   /** APP-23C-R1C: Avenue statement snapshots (positions and cash). */
   avenueStatement?: AvenueStatementMetadata;
+  /** APP-23C-R3B: Avenue statement read-only reconciliation diagnostics. */
+  avenueReconciliation?: AvenueStatementReconciliationResult;
 }
 
 export interface PreviewPayload {

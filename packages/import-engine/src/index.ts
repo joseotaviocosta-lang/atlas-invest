@@ -28,4 +28,5 @@ export * from './integration-status';
 export * from './integration-connection';
 export * from './excel-export';
 export * from './avenue-adapter';
+export * from './avenue-reconciliation';
 export { IMPORT_ENGINE_VERSION as VERSION } from './version';

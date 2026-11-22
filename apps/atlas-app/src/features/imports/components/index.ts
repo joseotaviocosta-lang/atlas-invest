@@ -4,6 +4,7 @@ export * from './InstitutionSourcesCard';
 export * from './AtlasTemplateCard';
 export * from './AvenueCard';
 export * from './ImportPreviewSection';
+export * from './AvenueStatementReconciliationSection';
 export * from './ConfirmationGateSection';
 export * from './ImportReceiptCard';
 export * from './ImportHistorySection';

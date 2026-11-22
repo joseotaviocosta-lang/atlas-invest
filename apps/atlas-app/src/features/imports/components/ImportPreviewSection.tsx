@@ -9,6 +9,7 @@ import {
   institutionDisplayName,
 } from '@atlas/ui';
 import { Card, Badge, StatCard } from '../../../components/ui';
+import { AvenueStatementReconciliationSection } from './AvenueStatementReconciliationSection';
 import { getEffectiveRowState } from '../helpers';
 import type { PreviewResponse, PreviewCandidate } from '../types';
 import type { RowDecisionState } from '../helpers';
@@ -409,6 +410,11 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
             </div>
           )}
         </Card>
+      )}
+
+      {/* APP-23C-R3B — Avenue Statement Reconciliation Diagnostics (Read-Only) */}
+      {preview.avenueReconciliation && (
+        <AvenueStatementReconciliationSection reconciliation={preview.avenueReconciliation} />
       )}
 
       {/* APP-23C-R2A: Trade Confirmation Metadata Card */}
