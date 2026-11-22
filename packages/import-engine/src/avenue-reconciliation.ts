@@ -1,5 +1,6 @@
 import { Quantity } from '@atlas/domain';
 import type { AvenueStatementMetadata } from './avenue-adapter';
+import { normalizeUsTickerAlias } from './resolve';
 
 export const AVENUE_POSITION_RECONCILIATION_STATUSES = [
   'MATCHED',
@@ -128,11 +129,17 @@ export function reconcileAvenueStatement(
   // 1. Reconcile positions present in the statement snapshot
   for (const pos of statementMetadata.positions) {
     const rawTicker = pos.ticker.trim().toUpperCase();
+    const aliasTicker = normalizeUsTickerAlias(rawTicker);
 
-    // Find catalog asset by ticker (case-insensitive)
-    const matchingAsset = catalogAssets.find(
-      (a) => a.ticker.trim().toUpperCase() === rawTicker,
-    );
+    // Find catalog asset by ticker (case-insensitive) or documented US alias (e.g. BRKB vs BRK.B)
+    const matchingAsset = catalogAssets.find((a) => {
+      const aTicker = a.ticker.trim().toUpperCase();
+      return (
+        aTicker === rawTicker ||
+        aTicker === aliasTicker ||
+        normalizeUsTickerAlias(aTicker) === aliasTicker
+      );
+    });
 
     if (!matchingAsset) {
       items.push({

@@ -21,6 +21,24 @@ export interface AssetMatch {
   viaSuccessor: boolean;
 }
 
+/**
+ * Common documented aliases for US dual-class securities where clearing houses
+ * or document providers omit punctuation (e.g. BRK.B on NYSE traded as BRKB on Tape B / Apex).
+ */
+export const US_TICKER_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+  'BRK.B': 'BRKB',
+  'BRK/B': 'BRKB',
+  'BRK-B': 'BRKB',
+  'BRK.A': 'BRKA',
+  'BRK/A': 'BRKA',
+  'BRK-A': 'BRKA',
+});
+
+export function normalizeUsTickerAlias(rawTicker: string): string {
+  const upper = rawTicker.trim().toUpperCase();
+  return US_TICKER_ALIASES[upper] ?? upper;
+}
+
 export function resolveAsset(
   ticker: string,
   assets: AssetRef[],
@@ -55,6 +73,28 @@ export function resolveAsset(
   }
 
   if (matches.length === 0) {
+    const aliasTarget = US_TICKER_ALIASES[normalized];
+    if (aliasTarget) {
+      const aliasMatches = assets.filter((asset) => {
+        const tickerMatches =
+          asset.ticker.trim().toUpperCase() === aliasTarget ||
+          normalizeUsTickerAlias(asset.ticker) === aliasTarget;
+        if (!tickerMatches) return false;
+        if (normalizedExchange) {
+          return asset.exchange.trim().toUpperCase() === normalizedExchange;
+        }
+        return true;
+      });
+      if (aliasMatches.length > 0) {
+        const active = aliasMatches.filter((asset) => asset.status === 'ACTIVE');
+        const pool = active.length > 0 ? active : aliasMatches;
+        if (pool.length === 1) {
+          return { resolution: 'RESOLVED', asset: pool[0]!, candidates: [], viaSuccessor: false };
+        }
+        return { resolution: 'AMBIGUOUS', asset: null, candidates: [...pool], viaSuccessor: false };
+      }
+    }
+
     return resolveViaSuccessor(normalized, assets);
   }
   const active = matches.filter((asset) => asset.status === 'ACTIVE');
