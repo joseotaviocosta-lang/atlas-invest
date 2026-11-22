@@ -119,9 +119,6 @@ export const ImportRoute: React.FC = () => {
 
   const handleConfirmImport = () => {
     if (!isOnline || !preview || !selectedFile || !selectedPortfolioId) return;
-    if (selectedFile.hint.sourceType === 'AVENUE_PDF' || preview.sourceType === 'AVENUE_PDF') {
-      return;
-    }
 
     const rowDecisions: RowDecision[] = Object.entries(decisions).map(([rowStr, dec]) => ({
       rowNumber: Number(rowStr),
@@ -136,6 +133,28 @@ export const ImportRoute: React.FC = () => {
           }
         : {}),
     }));
+
+    // APP-23C-R2A: Single-event confirmation for Avenue Trade Confirmation
+    if (preview.sourceType === 'AVENUE_PDF') {
+      if (preview.detectedLayout !== 'AVENUE_TRADE_CONFIRMATION') {
+        return;
+      }
+      const readyCandidate = preview.candidates.find((c) => c.status === 'READY');
+      if (!readyCandidate) {
+        return;
+      }
+      const payload: ConfirmPayload = {
+        sourceType: selectedFile.hint.sourceType,
+        fileName: selectedFile.name,
+        content: selectedFile.content,
+        provider: 'Avenue Securities LLC',
+        decisions: rowDecisions,
+        selectedRowNumber: readyCandidate.rowNumber,
+        ...(preview.runId ? { runId: preview.runId } : {}),
+      };
+      confirmMutation.mutate(payload);
+      return;
+    }
 
     const payload: ConfirmPayload = {
       sourceType: selectedFile.hint.sourceType,
@@ -346,7 +365,10 @@ export const ImportRoute: React.FC = () => {
                       isConfirming={confirmMutation.isPending}
                       onConfirm={handleConfirmImport}
                       onCancel={handleReset}
-                      isPreviewOnly={preview.sourceType === 'AVENUE_PDF'}
+                      isPreviewOnly={
+                        preview.sourceType === 'AVENUE_PDF' &&
+                        preview.detectedLayout !== 'AVENUE_TRADE_CONFIRMATION'
+                      }
                     />
                   )}
 

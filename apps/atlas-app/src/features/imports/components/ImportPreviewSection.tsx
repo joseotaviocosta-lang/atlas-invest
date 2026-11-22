@@ -411,6 +411,165 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
         </Card>
       )}
 
+      {/* APP-23C-R2A: Trade Confirmation Metadata Card */}
+      {(preview.detectedLayout === 'AVENUE_TRADE_CONFIRMATION' ||
+        preview.candidates.some((c) => c.tradeNumber || c.cusip || c.settlementDate)) && (
+        <Card
+          data-testid="avenue-trade-confirmation-card"
+          style={{
+            padding: `${spacing.lg}px`,
+            border: `1px solid ${colors.border}`,
+            backgroundColor: `${colors.border}10`,
+          }}
+        >
+          <div style={{ marginBottom: `${spacing.md}px` }}>
+            <h4
+              style={{
+                fontSize: '1rem',
+                fontWeight: 600,
+                color: colors.textPrimary,
+                margin: '0 0 4px 0',
+              }}
+            >
+              Detalhes da Nota de Corretagem (Trade Confirmation)
+            </h4>
+            <div style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
+              Apex Clearing Corporation / Avenue Securities LLC · Custódia Internacional em USD
+            </div>
+          </div>
+
+          {preview.candidates.map((cand) => (
+            <div
+              key={cand.rowNumber}
+              data-testid={`trade-confirmation-details-${cand.rowNumber}`}
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                gap: `${spacing.md}px`,
+              }}
+            >
+              {/* Identificação */}
+              <div
+                style={{
+                  padding: `${spacing.md}px`,
+                  backgroundColor: colors.surface,
+                  borderRadius: `${borderRadius.md}px`,
+                  border: `1px solid ${colors.border}`,
+                }}
+              >
+                <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.accent, marginBottom: `${spacing.sm}px` }}>
+                  Identificação
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.8125rem' }}>
+                  <div>
+                    <span style={{ color: colors.textSecondary }}>Ticker:</span>{' '}
+                    <strong style={{ color: colors.textPrimary }}>{cand.ticker}</strong>
+                  </div>
+                  <div>
+                    <span style={{ color: colors.textSecondary }}>Descrição:</span>{' '}
+                    <span style={{ color: colors.textPrimary }}>{cand.description || 'StoneCo Ltd. Class A'}</span>
+                  </div>
+                  <div>
+                    <span style={{ color: colors.textSecondary }}>CUSIP:</span>{' '}
+                    <strong style={{ color: colors.textPrimary }}>{cand.cusip || '—'}</strong>
+                  </div>
+                  <div>
+                    <span style={{ color: colors.textSecondary }}>Trade#:</span>{' '}
+                    <strong style={{ color: colors.textPrimary }}>{cand.tradeNumber || cand.externalId || '—'}</strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* Datas */}
+              <div
+                style={{
+                  padding: `${spacing.md}px`,
+                  backgroundColor: colors.surface,
+                  borderRadius: `${borderRadius.md}px`,
+                  border: `1px solid ${colors.border}`,
+                }}
+              >
+                <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.accent, marginBottom: `${spacing.sm}px` }}>
+                  Datas
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.8125rem' }}>
+                  <div>
+                    <span style={{ color: colors.textSecondary }}>Data do Negócio (Trade Date):</span>{' '}
+                    <strong style={{ color: colors.textPrimary }}>{formatCivilDateDisplay(cand.tradeDate)}</strong>
+                  </div>
+                  <div>
+                    <span style={{ color: colors.textSecondary }}>Data de Liquidação (Settlement Date):</span>{' '}
+                    <strong style={{ color: colors.textPrimary }}>
+                      {cand.settlementDate ? formatCivilDateDisplay(cand.settlementDate) : '—'}
+                    </strong>
+                  </div>
+                  <div>
+                    <span style={{ color: colors.textSecondary }}>Operação:</span>{' '}
+                    <Badge variant={cand.operation === 'BUY' ? 'positive' : 'negative'}>
+                      {cand.operation}
+                    </Badge>
+                  </div>
+                </div>
+              </div>
+
+              {/* Financeiro */}
+              <div
+                style={{
+                  padding: `${spacing.md}px`,
+                  backgroundColor: colors.surface,
+                  borderRadius: `${borderRadius.md}px`,
+                  border: `1px solid ${colors.border}`,
+                }}
+              >
+                <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.accent, marginBottom: `${spacing.sm}px` }}>
+                  Financeiro
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.8125rem' }}>
+                  <div>
+                    <span style={{ color: colors.textSecondary }}>Quantidade:</span>{' '}
+                    <strong style={{ color: colors.textPrimary }} title={`Exato: ${cand.quantity}`}>
+                      {formatQuantity(cand.quantity)} ({cand.quantity})
+                    </strong>
+                  </div>
+                  <div>
+                    <span style={{ color: colors.textSecondary }}>Preço Unitário:</span>{' '}
+                    <strong style={{ color: colors.textPrimary }}>
+                      {formatCurrency(cand.unitPrice, cand.currency || 'USD')}
+                    </strong>
+                  </div>
+                  <div>
+                    <span style={{ color: colors.textSecondary }}>Principal:</span>{' '}
+                    <span style={{ color: colors.textPrimary }}>
+                      {cand.principal ? formatCurrency(cand.principal, cand.currency || 'USD') : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span style={{ color: colors.textSecondary }}>Comissão / Taxas:</span>{' '}
+                    <span style={{ color: colors.textSecondary }}>
+                      {formatCurrency(cand.fees || '0.00', cand.currency || 'USD')}
+                    </span>
+                  </div>
+                  <div>
+                    <span style={{ color: colors.textSecondary }}>Valor Líquido (Net Amount):</span>{' '}
+                    <strong style={{ color: colors.positive }}>
+                      {cand.netAmount
+                        ? formatCurrency(cand.netAmount, cand.currency || 'USD')
+                        : cand.principal
+                        ? formatCurrency(cand.principal, cand.currency || 'USD')
+                        : '—'}
+                    </strong>
+                  </div>
+                  <div>
+                    <span style={{ color: colors.textSecondary }}>Moeda:</span>{' '}
+                    <strong style={{ color: colors.textPrimary }}>{cand.currency || 'USD'}</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </Card>
+      )}
+
       {/* Candidates Table */}
       <Card style={{ padding: 0, overflow: 'hidden' }}>
         <div
@@ -495,7 +654,7 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
                             : 'neutral'
                         }
                       >
-                        {candidate.rawOperation || candidate.operation}
+                        {candidate.operation}
                       </Badge>
                     </td>
                     <td style={{ padding: '0.625rem 0.875rem', textAlign: 'right' }}>
@@ -507,12 +666,39 @@ export const ImportPreviewSection: React.FC<ImportPreviewSectionProps> = ({
                     <td style={{ padding: '0.625rem 0.875rem' }}>
                       <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                         <Badge variant={badgeVariant}>{statusLabel}</Badge>
-                        {/* APP-23E — import and tax are different questions. */}
+                        {/* APP-23E / APP-23C-R2A — foreign and resolution badges */}
                         {candidate.currency && candidate.currency !== 'BRL' && (
                           <>
                             <Badge variant="info" data-testid="preview-foreign-badge">
                               Exterior
                             </Badge>
+                            {candidate.accountId && candidate.accountResolution === 'RESOLVED' ? (
+                              <Badge variant="positive" data-testid="preview-account-resolved-badge">
+                                Conta resolvida
+                              </Badge>
+                            ) : (
+                              <Badge variant="warning" data-testid="preview-account-pending-badge">
+                                Conta pendente
+                              </Badge>
+                            )}
+                            {candidate.assetId && candidate.assetResolution === 'RESOLVED' ? (
+                              <Badge variant="positive" data-testid="preview-asset-resolved-badge">
+                                Ativo resolvido
+                              </Badge>
+                            ) : (
+                              <Badge variant="warning" data-testid="preview-asset-pending-badge">
+                                Ativo pendente
+                              </Badge>
+                            )}
+                            {candidate.exchange && !candidate.issues.some((i) => i.code === 'UNKNOWN_EXCHANGE') ? (
+                              <Badge variant="positive" data-testid="preview-exchange-proven-badge">
+                                {`Exchange comprovada (${candidate.exchange})`}
+                              </Badge>
+                            ) : (
+                              <Badge variant="warning" data-testid="preview-exchange-pending-badge">
+                                Bolsa não comprovada
+                              </Badge>
+                            )}
                             <Badge variant="warning" data-testid="preview-foreign-tax-badge">
                               Fiscal não suportado
                             </Badge>

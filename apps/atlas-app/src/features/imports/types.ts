@@ -56,6 +56,17 @@ export interface PreviewCandidate {
   amount?: string;
   withholding?: string | null;
   netAmount?: string | null;
+  /** APP-23C-R2A: Trade confirmation structured metadata & resolution */
+  settlementDate?: string;
+  cusip?: string;
+  description?: string;
+  tradeNumber?: string;
+  principal?: string;
+  commission?: string;
+  transactionFee?: string;
+  additionalFees?: string;
+  exchange?: string;
+  accountResolution?: string;
 }
 
 /** APP-23B: custody identity group shown in the preview header. */
@@ -193,6 +204,8 @@ export interface ConfirmPayload {
   defaultAccountId?: string;
   decisions: RowDecision[];
   runId?: string;
+  /** APP-23C-R2A: Single-event confirmation target row */
+  selectedRowNumber?: number;
 }
 
 export interface ImportReceipt {
