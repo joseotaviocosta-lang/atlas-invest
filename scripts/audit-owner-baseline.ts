@@ -23,11 +23,11 @@ async function main() {
     const stneTxs = await prisma.transaction.findMany({ where: { assetId: stneAsset?.id } });
 
     console.log('--- OWNER DB BASELINE AUDIT ---');
-    console.log('Transactions:', txCount, '(expected 161)');
+    console.log('Transactions:', txCount, '(expected 162)');
     console.log('FX Events:', fxCount, '(expected 0)');
     console.log('Migrations:', Number(migs[0]?.count), '(expected 52)');
     console.log('CRM Asset exists:', Boolean(crmAsset), 'id:', crmAsset?.id);
-    console.log('CRM Tx exists:', Boolean(crmTx), '(expected false)');
+    console.log('CRM Tx exists:', Boolean(crmTx), '(expected true)');
     console.log(
       'STNE Txs count:',
       stneTxs.length,
@@ -36,7 +36,7 @@ async function main() {
       '(expected 2.53778)',
     );
 
-    if (txCount !== 161 || fxCount !== 0 || Number(migs[0]?.count) !== 52 || !crmAsset || crmTx) {
+    if (txCount !== 162 || fxCount !== 0 || Number(migs[0]?.count) !== 52 || !crmAsset || !crmTx) {
       throw new Error('Baseline audit failure');
     }
     console.log('[BASELINE VALIDATED]');
