@@ -375,19 +375,20 @@ export function detectAvenueLayout(
   }
 
   const normalized = text.toLowerCase();
+  const normalizedSpaces = normalized.replace(/\s+/g, ' ');
   const fileLower = (fileName ?? '').toLowerCase();
 
   // Check 1: Trade Confirmation
   const hasApexClearing =
-    normalized.includes('apex clearing corporation') ||
-    normalized.includes('apex clearing') ||
-    normalized.includes('account cleared by');
+    normalizedSpaces.includes('apex clearing corporation') ||
+    normalizedSpaces.includes('apex clearing') ||
+    normalizedSpaces.includes('account cleared by');
   const hasAvenueOffice =
-    normalized.includes('avenue securities llc') ||
-    normalized.includes('office serving you');
+    normalizedSpaces.includes('avenue securities llc') ||
+    normalizedSpaces.includes('office serving you');
   const hasTradeTableHeaders =
-    (normalized.includes('trade date') || normalized.includes('settle date')) &&
-    (normalized.includes('net amount') || normalized.includes('trade#') || normalized.includes('cusip:'));
+    (normalizedSpaces.includes('trade date') || normalizedSpaces.includes('settle date')) &&
+    (normalizedSpaces.includes('net amount') || normalizedSpaces.includes('trade#') || normalizedSpaces.includes('cusip:'));
 
   if ((hasApexClearing || hasAvenueOffice || fileLower.includes('confirmation')) && hasTradeTableHeaders) {
     return {
@@ -401,17 +402,17 @@ export function detectAvenueLayout(
 
   // Check 2: Monthly Investment Statement
   const hasAvenueAccount =
-    normalized.includes('avenue account number:') ||
-    normalized.includes('customer@avenue.us') ||
-    normalized.includes('2601 bayshore dr');
+    normalizedSpaces.includes('avenue account number:') ||
+    normalizedSpaces.includes('customer@avenue.us') ||
+    normalizedSpaces.includes('2601 bayshore dr');
   const hasStatementSections =
-    normalized.includes('portfolio summary') ||
-    normalized.includes('account activity') ||
-    normalized.includes('total cash & cash equivalents') ||
-    normalized.includes('taxable dividends') ||
-    normalized.includes('net account balance');
+    normalizedSpaces.includes('portfolio summary') ||
+    normalizedSpaces.includes('account activity') ||
+    normalizedSpaces.includes('total cash & cash equivalents') ||
+    normalizedSpaces.includes('taxable dividends') ||
+    normalizedSpaces.includes('net account balance');
 
-  if (hasAvenueAccount || (normalized.includes('avenue') && hasStatementSections) || fileLower.startsWith('stmt_')) {
+  if (hasAvenueAccount || (normalizedSpaces.includes('avenue') && hasStatementSections) || fileLower.startsWith('stmt_')) {
     return {
       isAvenue: true,
       layout: 'AVENUE_INVESTMENT_STATEMENT',
@@ -537,18 +538,29 @@ export function parseAvenueTradeConfirmation(
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!line) continue;
-    if (line.includes('Apex Clearing Corporation')) {
+    if (
+      line.includes('Apex Clearing Corporation') ||
+      (line === 'Apex' && lines[i + 1] === 'Clearing' && lines[i + 2] === 'Corporation')
+    ) {
       clearingBroker = 'Apex Clearing Corporation';
     }
-    if (line.includes('AVENUE SECURITIES LLC')) {
+    if (
+      line.includes('AVENUE SECURITIES LLC') ||
+      (line === 'AVENUE' && lines[i + 1] === 'SECURITIES' && lines[i + 2] === 'LLC')
+    ) {
       office = 'AVENUE SECURITIES LLC';
     }
-    if (/^Account Number:\s*([A-Za-z0-9­-]+)/i.test(line)) {
+    if (/^Account Number:\s*([A-Za-z0-9\u00AD\u200B-]+)/i.test(line)) {
       accountNumber = line.replace(/^Account Number:\s*/i, '').replace(/[\u00AD\u200B]/g, '-').trim();
     } else if (/^Account Number:?$/i.test(line) && lines[i + 1]) {
       const nextLine = (lines[i + 1] ?? '').replace(/[\u00AD\u200B]/g, '-').trim();
       if (/^[A-Za-z0-9-]+$/.test(nextLine)) {
         accountNumber = nextLine;
+      }
+    } else if (line === 'Account' && lines[i + 1] === 'Number:' && lines[i + 2]) {
+      const candidate = (lines[i + 2] ?? '').replace(/[\u00AD\u200B]/g, '-').trim();
+      if (/^[A-Za-z0-9-]+$/.test(candidate)) {
+        accountNumber = candidate;
       }
     }
   }
@@ -603,12 +615,19 @@ export function parseAvenueTradeConfirmation(
           const tfM = Money.from(transactionFee, 'USD');
           const afM = Money.from(additionalFees, 'USD');
           const totalFees = commM.add(tfM).add(afM);
-          fees = totalFees.isZero() ? '0.00' : totalFees.amount;
+          if (totalFees.isZero()) {
+            fees = '0.00';
+          } else {
+            const parts = totalFees.amount.split('.');
+            const intP = parts[0] || '0';
+            const decP = (parts[1] || '').padEnd(2, '0').slice(0, 2);
+            fees = `${intP}.${decP}`;
+          }
         } catch {
           fees = '0.00';
         }
 
-        for (let j = i + 6; j <= Math.min(lines.length - 1, i + 25); j++) {
+        for (let j = i + 6; j <= Math.min(lines.length - 1, i + 40); j++) {
           const sub = lines[j];
           if (!sub) continue;
           const next1 = lines[j + 1];
@@ -622,7 +641,15 @@ export function parseAvenueTradeConfirmation(
             cusip = next1;
           }
           if (sub === 'Desc:' && next1) {
-            description = next1;
+            const descTokens: string[] = [];
+            for (let k = j + 1; k <= Math.min(lines.length - 1, j + 10); k++) {
+              const token = lines[k];
+              if (!token || token.includes('Interest') || token.includes('CUSIP') || token.includes('Currency')) {
+                break;
+              }
+              descTokens.push(token);
+            }
+            description = descTokens.length > 0 ? descTokens.join(' ') : next1;
           }
         }
 
