@@ -133,7 +133,9 @@ describe('API Integration: Avenue PDF Import UI Wiring & Safety Gate (APP-23C-R1
     });
 
     it('fails-closed on unrecognized or corrupt content', async () => {
-      const corruptBase64 = Buffer.from('Corrupted non-avenue pdf stream', 'utf8').toString('base64');
+      const corruptBase64 = Buffer.from('Corrupted non-avenue pdf stream', 'utf8').toString(
+        'base64',
+      );
       const res = await request(app.getHttpServer())
         .post(`/api/v1/portfolios/${portfolioId}/imports/preview`)
         .set('Authorization', `Bearer ${authToken}`)
@@ -170,7 +172,7 @@ describe('API Integration: Avenue PDF Import UI Wiring & Safety Gate (APP-23C-R1
 
       expect(confirmRes.status).toBe(400);
       expect(confirmRes.body.message).toContain(
-        'A confirmação direta de extratos Avenue',
+        'A importação de extratos Avenue exige a seleção unitária',
       );
 
       // Verify ZERO writes occurred

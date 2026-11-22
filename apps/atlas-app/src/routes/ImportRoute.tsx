@@ -99,6 +99,42 @@ export const ImportRoute: React.FC = () => {
     return getConfirmEligibility(rows);
   }, [preview, decisions]);
 
+  // Single-event eligibility for Avenue Statement
+  const isStatementDividendEligible = useMemo(() => {
+    if (
+      !preview ||
+      preview.sourceType !== 'AVENUE_PDF' ||
+      preview.detectedLayout !== 'AVENUE_INVESTMENT_STATEMENT'
+    ) {
+      return false;
+    }
+    // Must have exactly 1 importable row and no blocked rows
+    if (eligibility?.importableCount !== 1 || (eligibility?.blockedCount ?? 0) > 0) {
+      return false;
+    }
+    // The candidate must be a READY DIVIDEND with resolved asset & account, proven exchange, no issues
+    const readyDividend = preview.candidates.find(
+      (c) =>
+        c.operation === 'DIVIDEND' &&
+        c.status === 'READY' &&
+        c.duplicate === 'NEW' &&
+        c.assetResolution === 'RESOLVED' &&
+        c.accountResolution === 'RESOLVED' &&
+        Boolean(c.exchange && c.exchange !== 'UNKNOWN' && c.exchange !== 'UNKNOWN_EXCHANGE') &&
+        c.issues.length === 0,
+    );
+    return Boolean(readyDividend);
+  }, [preview, eligibility]);
+
+  const isAvenuePreviewOnly = useMemo(() => {
+    if (!preview || preview.sourceType !== 'AVENUE_PDF') return false;
+    if (preview.detectedLayout === 'AVENUE_TRADE_CONFIRMATION') return false;
+    if (preview.detectedLayout === 'AVENUE_INVESTMENT_STATEMENT') {
+      return !isStatementDividendEligible;
+    }
+    return true;
+  }, [preview, isStatementDividendEligible]);
+
   // Actions
   const handleAnalyzeFile = () => {
     if (!isOnline || !selectedFile || !selectedPortfolioId) return;
@@ -134,12 +170,21 @@ export const ImportRoute: React.FC = () => {
         : {}),
     }));
 
-    // APP-23C-R2A: Single-event confirmation for Avenue Trade Confirmation
+    // APP-23C-R2A / APP-23C-R3A: Single-event confirmation for Avenue documents
     if (preview.sourceType === 'AVENUE_PDF') {
-      if (preview.detectedLayout !== 'AVENUE_TRADE_CONFIRMATION') {
+      if (
+        preview.detectedLayout !== 'AVENUE_TRADE_CONFIRMATION' &&
+        preview.detectedLayout !== 'AVENUE_INVESTMENT_STATEMENT'
+      ) {
         return;
       }
-      const readyCandidate = preview.candidates.find((c) => c.status === 'READY');
+      const readyCandidate = preview.candidates.find(
+        (c) =>
+          c.status === 'READY' &&
+          (preview.detectedLayout === 'AVENUE_INVESTMENT_STATEMENT'
+            ? c.operation === 'DIVIDEND'
+            : true),
+      );
       if (!readyCandidate) {
         return;
       }
@@ -147,7 +192,10 @@ export const ImportRoute: React.FC = () => {
         sourceType: selectedFile.hint.sourceType,
         fileName: selectedFile.name,
         content: selectedFile.content,
-        provider: 'Avenue Securities LLC',
+        provider:
+          preview.detectedLayout === 'AVENUE_INVESTMENT_STATEMENT'
+            ? 'Avenue'
+            : 'Avenue Securities LLC',
         decisions: rowDecisions,
         selectedRowNumber: readyCandidate.rowNumber,
         ...(preview.runId ? { runId: preview.runId } : {}),
@@ -189,15 +237,31 @@ export const ImportRoute: React.FC = () => {
   }
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: `${spacing.xl}px` }}>
+    <div
+      style={{
+        maxWidth: '1200px',
+        margin: '0 auto',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: `${spacing.xl}px`,
+      }}
+    >
       {/* Route Header */}
       <div>
-        <h1 style={{ fontSize: '1.5rem', fontWeight: 700, color: colors.textPrimary, margin: '0 0 4px 0' }}>
+        <h1
+          style={{
+            fontSize: '1.5rem',
+            fontWeight: 700,
+            color: colors.textPrimary,
+            margin: '0 0 4px 0',
+          }}
+        >
           Importações & Conciliação
         </h1>
         <p style={{ fontSize: '0.875rem', color: colors.textSecondary, margin: 0 }}>
-          Carteira ativa: <strong style={{ color: colors.textPrimary }}>{selectedPortfolio.name}</strong> ·
-          Importe extratos B3/CSV, visualize a prévia e reconcilie divergências no livro-razão.
+          Carteira ativa:{' '}
+          <strong style={{ color: colors.textPrimary }}>{selectedPortfolio.name}</strong> · Importe
+          extratos B3/CSV, visualize a prévia e reconcilie divergências no livro-razão.
         </p>
       </div>
 
@@ -290,10 +354,7 @@ export const ImportRoute: React.FC = () => {
               {!selectedFile && <AtlasTemplateCard />}
               {!selectedFile && <InstitutionSourcesCard />}
               {!selectedFile && (
-                <AvenueCard
-                  onFileSelect={handleFileSelect}
-                  isLoading={previewMutation.isPending}
-                />
+                <AvenueCard onFileSelect={handleFileSelect} isLoading={previewMutation.isPending} />
               )}
               {!selectedFile && <ImportSourceGuidanceCard />}
 
@@ -365,9 +426,13 @@ export const ImportRoute: React.FC = () => {
                       isConfirming={confirmMutation.isPending}
                       onConfirm={handleConfirmImport}
                       onCancel={handleReset}
-                      isPreviewOnly={
+                      isPreviewOnly={isAvenuePreviewOnly}
+                      statementScopeDisclaimer={
                         preview.sourceType === 'AVENUE_PDF' &&
-                        preview.detectedLayout !== 'AVENUE_TRADE_CONFIRMATION'
+                        preview.detectedLayout === 'AVENUE_INVESTMENT_STATEMENT' &&
+                        isStatementDividendEligible
+                          ? 'Somente o evento de provento selecionado será gravado. Posições e saldos do extrato permanecem apenas para conciliação.'
+                          : null
                       }
                     />
                   )}

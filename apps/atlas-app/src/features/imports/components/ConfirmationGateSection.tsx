@@ -9,6 +9,7 @@ export interface ConfirmationGateSectionProps {
   onConfirm: () => void;
   onCancel: () => void;
   isPreviewOnly?: boolean;
+  statementScopeDisclaimer?: string | null;
 }
 
 export const ConfirmationGateSection: React.FC<ConfirmationGateSectionProps> = ({
@@ -17,6 +18,7 @@ export const ConfirmationGateSection: React.FC<ConfirmationGateSectionProps> = (
   onConfirm,
   onCancel,
   isPreviewOnly = false,
+  statementScopeDisclaimer = null,
 }) => {
   return (
     <Card
@@ -54,7 +56,8 @@ export const ConfirmationGateSection: React.FC<ConfirmationGateSectionProps> = (
               margin: 0,
             }}
           >
-            Revise o resumo antes de gravar no livro-razão. As operações confirmadas gerarão transações canônicas imutáveis.
+            Revise o resumo antes de gravar no livro-razão. As operações confirmadas gerarão
+            transações canônicas imutáveis.
           </p>
         </div>
 
@@ -76,7 +79,9 @@ export const ConfirmationGateSection: React.FC<ConfirmationGateSectionProps> = (
               onClick={onConfirm}
               disabled={!eligibility.canConfirm || isConfirming}
             >
-              {isConfirming ? 'Gravando no livro-razão…' : `Confirmar Importação (${eligibility.importableCount})`}
+              {isConfirming
+                ? 'Gravando no livro-razão…'
+                : `Confirmar Importação (${eligibility.importableCount})`}
             </Button>
           )}
         </div>
@@ -137,7 +142,8 @@ export const ConfirmationGateSection: React.FC<ConfirmationGateSectionProps> = (
             marginTop: `${spacing.md}px`,
             padding: `${spacing.md}px`,
             borderRadius: `${borderRadius.md}px`,
-            backgroundColor: eligibility.blockedCount > 0 ? `${colors.negative}15` : `${colors.accent}15`,
+            backgroundColor:
+              eligibility.blockedCount > 0 ? `${colors.negative}15` : `${colors.accent}15`,
             border: `1px solid ${eligibility.blockedCount > 0 ? `${colors.negative}40` : `${colors.accent}40`}`,
             color: eligibility.blockedCount > 0 ? colors.negative : colors.textPrimary,
             fontSize: '0.875rem',
@@ -148,6 +154,30 @@ export const ConfirmationGateSection: React.FC<ConfirmationGateSectionProps> = (
         >
           <span>{eligibility.blockedCount > 0 ? '⚠️' : 'ℹ️'}</span>
           <span>{eligibility.hint}</span>
+        </div>
+      )}
+
+      {/* Statement Scope Disclaimer */}
+      {statementScopeDisclaimer && !isPreviewOnly && (
+        <div
+          data-testid="avenue-statement-scope-disclaimer"
+          style={{
+            marginTop: `${spacing.md}px`,
+            padding: `${spacing.md}px`,
+            borderRadius: `${borderRadius.md}px`,
+            backgroundColor: `${colors.accent}15`,
+            border: `1px solid ${colors.accent}40`,
+            color: colors.textPrimary,
+            fontSize: '0.875rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: `${spacing.sm}px`,
+          }}
+        >
+          <span>ℹ️</span>
+          <span>
+            <strong>Escopo da Importação:</strong> {statementScopeDisclaimer}
+          </span>
         </div>
       )}
 
@@ -170,7 +200,8 @@ export const ConfirmationGateSection: React.FC<ConfirmationGateSectionProps> = (
         >
           <span>ℹ️</span>
           <span>
-            <strong>Documento Avenue:</strong> Visualização preliminar para conciliação. As operações não são gravadas no livro-razão nesta fase.
+            <strong>Documento Avenue:</strong> Visualização preliminar para conciliação. As
+            operações não são gravadas no livro-razão nesta fase.
           </span>
         </div>
       )}
