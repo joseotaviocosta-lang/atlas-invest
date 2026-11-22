@@ -170,7 +170,7 @@ describe('API Integration: Avenue PDF Import UI Wiring & Safety Gate (APP-23C-R1
 
       expect(confirmRes.status).toBe(400);
       expect(confirmRes.body.message).toContain(
-        'A importação de documentos Avenue está disponível apenas para visualização preliminar (preview). A confirmação no livro-razão será habilitada em fase posterior.',
+        'A confirmação direta de extratos Avenue',
       );
 
       // Verify ZERO writes occurred
