@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { colors, borderRadius, spacing } from '@atlas/ui';
 import { usePortfolio } from '../providers/PortfolioProvider';
@@ -96,8 +96,38 @@ export const ImportRoute: React.FC = () => {
       candidate: c,
       decision: decisions[c.rowNumber],
     }));
-    return getConfirmEligibility(rows);
+    const baseEligibility = getConfirmEligibility(rows);
+    if (preview.sourceType === 'AVENUE_PDF' && baseEligibility.importableCount > 1) {
+      return {
+        ...baseEligibility,
+        canConfirm: false,
+        hint: `Modo de homologação unitária Avenue: selecione exatamente 1 operação (atualmente ${baseEligibility.importableCount} selecionadas). Clique em "Ignorar" nas demais linhas.`,
+      };
+    }
+    return baseEligibility;
   }, [preview, decisions]);
+
+  // For Avenue documents with multiple candidates, default all candidates after the first to skipped
+  // to enforce single-event confirmation by default (DO NOT AUTO-SELECT ALL)
+  useEffect(() => {
+    if (!preview) return;
+    if (preview.sourceType === 'AVENUE_PDF' && preview.candidates.length > 1) {
+      setDecisions((prev) => {
+        if (Object.keys(prev).length > 0) return prev;
+        const firstReady = preview.candidates.find((c) => c.status === 'READY');
+        if (!firstReady) return prev;
+        const initialDecisions: Record<number, RowDecisionState> = {};
+        for (const c of preview.candidates) {
+          if (c.rowNumber !== firstReady.rowNumber) {
+            initialDecisions[c.rowNumber] = { skipped: true, forceImport: false };
+          } else {
+            initialDecisions[c.rowNumber] = { skipped: false, forceImport: false };
+          }
+        }
+        return initialDecisions;
+      });
+    }
+  }, [preview]);
 
   // Single-event eligibility for Avenue Statement
   const isStatementDividendEligible = useMemo(() => {
@@ -170,7 +200,7 @@ export const ImportRoute: React.FC = () => {
         : {}),
     }));
 
-    // APP-23C-R2A / APP-23C-R3A: Single-event confirmation for Avenue documents
+    // APP-23C-R2A / APP-23C-R3A / APP-23C-R4A: Single-event confirmation for Avenue documents
     if (preview.sourceType === 'AVENUE_PDF') {
       if (
         preview.detectedLayout !== 'AVENUE_TRADE_CONFIRMATION' &&
@@ -178,16 +208,25 @@ export const ImportRoute: React.FC = () => {
       ) {
         return;
       }
-      const readyCandidate = preview.candidates.find(
-        (c) =>
-          c.status === 'READY' &&
-          (preview.detectedLayout === 'AVENUE_INVESTMENT_STATEMENT'
+
+      // Find candidates that are both READY and not skipped
+      const importableCandidates = preview.candidates.filter((c) => {
+        const dec = decisions[c.rowNumber];
+        const isNotSkipped = !dec || !dec.skipped;
+        const isReady = c.status === 'READY';
+        const isOperationAllowed =
+          preview.detectedLayout === 'AVENUE_INVESTMENT_STATEMENT'
             ? c.operation === 'DIVIDEND'
-            : true),
-      );
-      if (!readyCandidate) {
+            : true;
+        return isNotSkipped && isReady && isOperationAllowed;
+      });
+
+      // Strict fail-closed: exactly one candidate must be importable in single-event mode
+      if (importableCandidates.length !== 1) {
         return;
       }
+
+      const readyCandidate = importableCandidates[0]!;
       const payload: ConfirmPayload = {
         sourceType: selectedFile.hint.sourceType,
         fileName: selectedFile.name,

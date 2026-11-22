@@ -378,30 +378,10 @@ export function detectAvenueLayout(
   const normalizedSpaces = normalized.replace(/\s+/g, ' ');
   const fileLower = (fileName ?? '').toLowerCase();
 
-  // Check 1: Trade Confirmation
-  const hasApexClearing =
-    normalizedSpaces.includes('apex clearing corporation') ||
-    normalizedSpaces.includes('apex clearing') ||
-    normalizedSpaces.includes('account cleared by');
-  const hasAvenueOffice =
-    normalizedSpaces.includes('avenue securities llc') ||
-    normalizedSpaces.includes('office serving you');
-  const hasTradeTableHeaders =
-    (normalizedSpaces.includes('trade date') || normalizedSpaces.includes('settle date')) &&
-    (normalizedSpaces.includes('net amount') || normalizedSpaces.includes('trade#') || normalizedSpaces.includes('cusip:'));
-
-  if ((hasApexClearing || hasAvenueOffice || fileLower.includes('confirmation')) && hasTradeTableHeaders) {
-    return {
-      isAvenue: true,
-      layout: 'AVENUE_TRADE_CONFIRMATION',
-      detectedName: 'Avenue / Apex Clearing — Transaction Confirmation',
-      confidence: 'HIGH',
-      isSupported: true,
-    };
-  }
-
-  // Check 2: Historical Trade Confirmation (DriveWealth)
-  // Evaluated before Monthly Statement check because DriveWealth confirmations contain customer@avenue.us
+  // ---------------------------------------------------------------------------
+  // Priority 1: Historical Trade Confirmation (DriveWealth)
+  // Evaluated FIRST to guarantee legacy clearing confirmations are never misclassified
+  // ---------------------------------------------------------------------------
   const hasDriveWealth =
     normalizedSpaces.includes('drivewealth, llc') ||
     normalizedSpaces.includes('drivewealth') ||
@@ -409,11 +389,15 @@ export function detectAvenueLayout(
   const hasDriveWealthAvenue =
     normalizedSpaces.includes('avenue securities') ||
     normalizedSpaces.includes('customer@avenue.us') ||
-    normalizedSpaces.includes('avse-');
+    normalizedSpaces.includes('avse-') ||
+    normalizedSpaces.includes('avse-001-aswa000401');
   const hasDriveWealthConfirmation =
-    (normalizedSpaces.includes('transaction confirmation') || normalizedSpaces.includes('confirmation date')) &&
+    (normalizedSpaces.includes('transaction confirmation') ||
+      normalizedSpaces.includes('confirmation date') ||
+      fileLower.includes('confirm') ||
+      fileLower.includes('trade confirm')) &&
     (normalizedSpaces.includes('trade date') || normalizedSpaces.includes('settle date')) &&
-    normalizedSpaces.includes('net amount');
+    (normalizedSpaces.includes('net amount') || normalizedSpaces.includes('principal amount'));
 
   if (hasDriveWealth && hasDriveWealthAvenue && hasDriveWealthConfirmation) {
     return {
@@ -425,11 +409,38 @@ export function detectAvenueLayout(
     };
   }
 
-  // Check 3: Monthly Investment Statement
-  const hasAvenueAccount =
-    normalizedSpaces.includes('avenue account number:') ||
-    normalizedSpaces.includes('customer@avenue.us') ||
-    normalizedSpaces.includes('2601 bayshore dr');
+  // ---------------------------------------------------------------------------
+  // Priority 2: Modern Apex Clearing Transaction Confirmation
+  // ---------------------------------------------------------------------------
+  const hasApexClearing =
+    normalizedSpaces.includes('apex clearing corporation') ||
+    normalizedSpaces.includes('apex clearing') ||
+    normalizedSpaces.includes('account cleared by');
+  const hasAvenueOffice =
+    normalizedSpaces.includes('avenue securities llc') ||
+    normalizedSpaces.includes('avenue securities') ||
+    normalizedSpaces.includes('office serving you');
+  const hasApexTradeTableHeaders =
+    (normalizedSpaces.includes('trade date') || normalizedSpaces.includes('settle date')) &&
+    (normalizedSpaces.includes('net amount') ||
+      normalizedSpaces.includes('trade#') ||
+      normalizedSpaces.includes('cusip:'));
+
+  if ((hasApexClearing || hasAvenueOffice || fileLower.includes('confirmation')) && hasApexTradeTableHeaders) {
+    return {
+      isAvenue: true,
+      layout: 'AVENUE_TRADE_CONFIRMATION',
+      detectedName: 'Avenue / Apex Clearing — Transaction Confirmation',
+      confidence: 'HIGH',
+      isSupported: true,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Priority 3: Monthly Investment Statement
+  // STRICT: Branding (customer@avenue.us) alone NEVER classifies a document as Statement.
+  // Explicit statement sections are strictly mandatory.
+  // ---------------------------------------------------------------------------
   const hasStatementSections =
     normalizedSpaces.includes('portfolio summary') ||
     normalizedSpaces.includes('account activity') ||
@@ -437,7 +448,15 @@ export function detectAvenueLayout(
     normalizedSpaces.includes('taxable dividends') ||
     normalizedSpaces.includes('net account balance');
 
-  if (hasAvenueAccount || (normalizedSpaces.includes('avenue') && hasStatementSections) || fileLower.startsWith('stmt_')) {
+  const hasStatementAccountIdentifier =
+    normalizedSpaces.includes('avenue account number:') ||
+    normalizedSpaces.includes('2601 bayshore dr') ||
+    fileLower.startsWith('stmt_');
+
+  if (
+    hasStatementSections &&
+    (hasStatementAccountIdentifier || normalizedSpaces.includes('avenue') || fileLower.startsWith('stmt_'))
+  ) {
     return {
       isAvenue: true,
       layout: 'AVENUE_INVESTMENT_STATEMENT',
