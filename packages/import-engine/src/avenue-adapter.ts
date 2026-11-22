@@ -400,7 +400,32 @@ export function detectAvenueLayout(
     };
   }
 
-  // Check 2: Monthly Investment Statement
+  // Check 2: Historical Trade Confirmation (DriveWealth)
+  // Evaluated before Monthly Statement check because DriveWealth confirmations contain customer@avenue.us
+  const hasDriveWealth =
+    normalizedSpaces.includes('drivewealth, llc') ||
+    normalizedSpaces.includes('drivewealth') ||
+    normalizedSpaces.includes('clearing and execution provided by drivewealth');
+  const hasDriveWealthAvenue =
+    normalizedSpaces.includes('avenue securities') ||
+    normalizedSpaces.includes('customer@avenue.us') ||
+    normalizedSpaces.includes('avse-');
+  const hasDriveWealthConfirmation =
+    (normalizedSpaces.includes('transaction confirmation') || normalizedSpaces.includes('confirmation date')) &&
+    (normalizedSpaces.includes('trade date') || normalizedSpaces.includes('settle date')) &&
+    normalizedSpaces.includes('net amount');
+
+  if (hasDriveWealth && hasDriveWealthAvenue && hasDriveWealthConfirmation) {
+    return {
+      isAvenue: true,
+      layout: 'AVENUE_TRADE_CONFIRMATION',
+      detectedName: 'Avenue / DriveWealth — Historical Transaction Confirmation',
+      confidence: 'HIGH',
+      isSupported: true,
+    };
+  }
+
+  // Check 3: Monthly Investment Statement
   const hasAvenueAccount =
     normalizedSpaces.includes('avenue account number:') ||
     normalizedSpaces.includes('customer@avenue.us') ||
@@ -545,8 +570,15 @@ export function parseAvenueTradeConfirmation(
       clearingBroker = 'Apex Clearing Corporation';
     }
     if (
+      line.includes('DriveWealth, LLC') ||
+      line.includes('DriveWealth')
+    ) {
+      clearingBroker = 'DriveWealth, LLC';
+    }
+    if (
       line.includes('AVENUE SECURITIES LLC') ||
-      (line === 'AVENUE' && lines[i + 1] === 'SECURITIES' && lines[i + 2] === 'LLC')
+      (line === 'AVENUE' && lines[i + 1] === 'SECURITIES' && lines[i + 2] === 'LLC') ||
+      line === 'Avenue Securities'
     ) {
       office = 'AVENUE SECURITIES LLC';
     }
@@ -565,49 +597,78 @@ export function parseAvenueTradeConfirmation(
     }
   }
 
+  const isDriveWealth =
+    clearingBroker === 'DriveWealth, LLC' ||
+    text.includes('DriveWealth') ||
+    (accountNumber !== null && accountNumber.startsWith('AVSE-'));
+
   const candidates: NormalizedCandidate[] = [];
   let rowNumber = 1;
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (!line) continue;
+  if (isDriveWealth) {
+    // -------------------------------------------------------------------------
+    // DriveWealth Historical Trade Confirmation Parser
+    // -------------------------------------------------------------------------
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line) continue;
 
-    if ((line === 'B' || line === 'S') && i + 5 < lines.length) {
-      const bs = line;
-      const tDateRaw = lines[i + 1];
-      const sDateRaw = lines[i + 2];
-      const qtyRaw = lines[i + 3];
-      const symRaw = lines[i + 4];
-      const pxRaw = lines[i + 5];
+      if ((line === 'Buy' || line === 'Sell') && i >= 3 && i + 5 < lines.length) {
+        const bs = line === 'Buy' ? 'B' : 'S';
+        const symRaw = lines[i - 3]?.trim() ?? '';
+        const descRaw = lines[i - 2]?.trim();
+        const acTypeRaw = lines[i - 1]?.trim();
+        const qtyRaw = lines[i + 1]?.trim() ?? '';
+        const pxRaw = lines[i + 2]?.trim() ?? '';
+        const tDateRaw = lines[i + 3]?.trim() ?? '';
+        const sDateRaw = lines[i + 4]?.trim() ?? '';
+        const capacityRaw = lines[i + 5]?.trim();
 
-      const tradeDate = toCivilDate(tDateRaw);
-      const settlementDate = toCivilDate(sDateRaw);
+        // Validate trade structure:
+        // symRaw must be valid ticker (e.g. XP, BRK.B, CRM, JNJ)
+        // acTypeRaw must be short code (e.g. 'C')
+        // qtyRaw and pxRaw must be valid numeric decimals
+        if (
+          !/^[A-Z0-9./-]+$/.test(symRaw) ||
+          !acTypeRaw ||
+          acTypeRaw.length > 3 ||
+          !/^\d+(?:\.\d+)?$/.test(qtyRaw) ||
+          !/^\d+(?:\.\d+)?$/.test(pxRaw)
+        ) {
+          continue;
+        }
 
-      if (
-        tradeDate &&
-        settlementDate &&
-        qtyRaw &&
-        /^\d+\.\d+$/.test(qtyRaw) &&
-        symRaw &&
-        /^[A-Z0-9.]+$/.test(symRaw) &&
-        pxRaw &&
-        /^\d+\.\d+$/.test(pxRaw)
-      ) {
-        let tradeNumber: string | null = null;
-        let cusip: string | null = null;
-        let description: string | null = null;
+        const tradeDate = toCivilDate(tDateRaw);
+        const settlementDate = toCivilDate(sDateRaw);
+        if (!tradeDate || !settlementDate) continue;
 
-        const pRaw = lines[i + 6];
-        const commRaw = lines[i + 7];
-        const tfRaw = lines[i + 8];
-        const afRaw = lines[i + 9];
-        const netRaw = lines[i + 11];
+        let principal: string | undefined;
+        let commission = '0.00';
+        let transactionFee = '0.00';
+        let additionalFees = '0.00';
+        let netAmount: string | undefined;
 
-        const principal = pRaw && /^\d+(\.\d+)?$/.test(pRaw) ? pRaw : undefined;
-        const commission = commRaw && /^\d+(\.\d+)?$/.test(commRaw) ? commRaw : '0.00';
-        const transactionFee = tfRaw && /^\d+(\.\d+)?$/.test(tfRaw) ? tfRaw : '0.00';
-        const additionalFees = afRaw && /^\d+(\.\d+)?$/.test(afRaw) ? afRaw : '0.00';
-        const netAmount = netRaw && /^\d+(\.\d+)?$/.test(netRaw) ? netRaw : principal;
+        // Scan ahead for financial amounts up to next trade or 22 lines
+        for (let j = i + 6; j < Math.min(lines.length, i + 22); j++) {
+          const l = lines[j]?.trim();
+          if (!l) continue;
+          if (l === 'Principal Amount' && lines[j + 1]) {
+            const val = cleanDecimal(lines[j + 1]);
+            if (val) principal = val;
+          } else if (l === 'Commission or Equivalent' && lines[j + 1]) {
+            const val = cleanDecimal(lines[j + 1]);
+            if (val) commission = val;
+          } else if (l === 'Transaction Fee' && lines[j + 1]) {
+            const val = cleanDecimal(lines[j + 1]);
+            if (val) transactionFee = val;
+          } else if (l === 'Other Fees / Credits' && lines[j + 1]) {
+            const val = cleanDecimal(lines[j + 1]);
+            if (val) additionalFees = val;
+          } else if (l === 'Net Amount' && lines[j + 1]) {
+            const val = cleanDecimal(lines[j + 1]);
+            if (val) netAmount = val;
+          }
+        }
 
         let fees = '0.00';
         try {
@@ -627,36 +688,14 @@ export function parseAvenueTradeConfirmation(
           fees = '0.00';
         }
 
-        for (let j = i + 6; j <= Math.min(lines.length - 1, i + 40); j++) {
-          const sub = lines[j];
-          if (!sub) continue;
-          const next1 = lines[j + 1];
-          const next2 = lines[j + 2];
-          if (/^AVA\d+$/i.test(sub)) {
-            tradeNumber = sub;
-          } else if (sub === 'A' && next1 === 'V' && next2 && /^A\d+$/.test(next2)) {
-            tradeNumber = `AV${next2}`;
-          }
-          if (sub === 'CUSIP:' && next1) {
-            cusip = next1;
-          }
-          if (sub === 'Desc:' && next1) {
-            const descTokens: string[] = [];
-            for (let k = j + 1; k <= Math.min(lines.length - 1, j + 10); k++) {
-              const token = lines[k];
-              if (!token || token.includes('Interest') || token.includes('CUSIP') || token.includes('Currency')) {
-                break;
-              }
-              descTokens.push(token);
-            }
-            description = descTokens.length > 0 ? descTokens.join(' ') : next1;
-          }
-        }
-
         const notesParts: string[] = [];
-        if (cusip) notesParts.push(`CUSIP: ${cusip}`);
-        if (description) notesParts.push(`Desc: ${description}`);
-        if (tradeNumber) notesParts.push(`Trade#: ${tradeNumber}`);
+        if (descRaw) notesParts.push(`Desc: ${descRaw}`);
+        if (capacityRaw) notesParts.push(`Capacity: ${capacityRaw}`);
+        notesParts.push('Clearing: DriveWealth, LLC');
+
+        const tradeExternalId = accountNumber
+          ? `${accountNumber}-${tradeDate}-${symRaw}-${rowNumber}`
+          : `AVSE-${tradeDate}-${symRaw}-${rowNumber}`;
 
         candidates.push({
           rowNumber: rowNumber++,
@@ -670,13 +709,11 @@ export function parseAvenueTradeConfirmation(
           fees,
           currency: 'USD',
           accountLabel: accountNumber ?? undefined,
-          brokerLabel: office ?? clearingBroker ?? 'Avenue Securities LLC',
+          brokerLabel: office ?? 'Avenue Securities LLC',
           normalizedInstitution: 'AVENUE',
-          externalId: tradeNumber ?? (accountNumber ? `${accountNumber}-${tradeDate}-${symRaw}-${rowNumber}` : undefined),
+          externalId: tradeExternalId,
           notes: notesParts.length > 0 ? notesParts.join(' | ') : undefined,
-          cusip: cusip ?? undefined,
-          description: description ?? undefined,
-          tradeNumber: tradeNumber ?? undefined,
+          description: descRaw ?? undefined,
           principal,
           commission,
           transactionFee,
@@ -687,10 +724,141 @@ export function parseAvenueTradeConfirmation(
             {
               code: 'UNKNOWN_EXCHANGE',
               field: 'exchange',
-              message: 'Bolsa não informada na confirmação de operação da Avenue. Verificação manual requerida.',
+              message:
+                'Bolsa não informada na confirmação de operação da Avenue. Verificação manual requerida.',
             },
           ],
         });
+      }
+    }
+  } else {
+    // -------------------------------------------------------------------------
+    // Apex Clearing Transaction Confirmation Parser (Modern Era)
+    // -------------------------------------------------------------------------
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line) continue;
+
+      if ((line === 'B' || line === 'S') && i + 5 < lines.length) {
+        const bs = line;
+        const tDateRaw = lines[i + 1];
+        const sDateRaw = lines[i + 2];
+        const qtyRaw = lines[i + 3];
+        const symRaw = lines[i + 4];
+        const pxRaw = lines[i + 5];
+
+        const tradeDate = toCivilDate(tDateRaw);
+        const settlementDate = toCivilDate(sDateRaw);
+
+        if (
+          tradeDate &&
+          settlementDate &&
+          qtyRaw &&
+          /^\d+\.\d+$/.test(qtyRaw) &&
+          symRaw &&
+          /^[A-Z0-9.]+$/.test(symRaw) &&
+          pxRaw &&
+          /^\d+\.\d+$/.test(pxRaw)
+        ) {
+          let tradeNumber: string | null = null;
+          let cusip: string | null = null;
+          let description: string | null = null;
+
+          const pRaw = lines[i + 6];
+          const commRaw = lines[i + 7];
+          const tfRaw = lines[i + 8];
+          const afRaw = lines[i + 9];
+          const netRaw = lines[i + 11];
+
+          const principal = pRaw && /^\d+(\.\d+)?$/.test(pRaw) ? pRaw : undefined;
+          const commission = commRaw && /^\d+(\.\d+)?$/.test(commRaw) ? commRaw : '0.00';
+          const transactionFee = tfRaw && /^\d+(\.\d+)?$/.test(tfRaw) ? tfRaw : '0.00';
+          const additionalFees = afRaw && /^\d+(\.\d+)?$/.test(afRaw) ? afRaw : '0.00';
+          const netAmount = netRaw && /^\d+(\.\d+)?$/.test(netRaw) ? netRaw : principal;
+
+          let fees = '0.00';
+          try {
+            const commM = Money.from(commission, 'USD');
+            const tfM = Money.from(transactionFee, 'USD');
+            const afM = Money.from(additionalFees, 'USD');
+            const totalFees = commM.add(tfM).add(afM);
+            if (totalFees.isZero()) {
+              fees = '0.00';
+            } else {
+              const parts = totalFees.amount.split('.');
+              const intP = parts[0] || '0';
+              const decP = (parts[1] || '').padEnd(2, '0').slice(0, 2);
+              fees = `${intP}.${decP}`;
+            }
+          } catch {
+            fees = '0.00';
+          }
+
+          for (let j = i + 6; j <= Math.min(lines.length - 1, i + 40); j++) {
+            const sub = lines[j];
+            if (!sub) continue;
+            const next1 = lines[j + 1];
+            const next2 = lines[j + 2];
+            if (/^AVA\d+$/i.test(sub)) {
+              tradeNumber = sub;
+            } else if (sub === 'A' && next1 === 'V' && next2 && /^A\d+$/.test(next2)) {
+              tradeNumber = `AV${next2}`;
+            }
+            if (sub === 'CUSIP:' && next1) {
+              cusip = next1;
+            }
+            if (sub === 'Desc:' && next1) {
+              const descTokens: string[] = [];
+              for (let k = j + 1; k <= Math.min(lines.length - 1, j + 10); k++) {
+                const token = lines[k];
+                if (!token || token.includes('Interest') || token.includes('CUSIP') || token.includes('Currency')) {
+                  break;
+                }
+                descTokens.push(token);
+              }
+              description = descTokens.length > 0 ? descTokens.join(' ') : next1;
+            }
+          }
+
+          const notesParts: string[] = [];
+          if (cusip) notesParts.push(`CUSIP: ${cusip}`);
+          if (description) notesParts.push(`Desc: ${description}`);
+          if (tradeNumber) notesParts.push(`Trade#: ${tradeNumber}`);
+
+          candidates.push({
+            rowNumber: rowNumber++,
+            tradeDate,
+            settlementDate,
+            ticker: symRaw,
+            operation: bs === 'B' ? 'BUY' : 'SELL',
+            rawOperation: bs,
+            quantity: qtyRaw,
+            unitPrice: pxRaw,
+            fees,
+            currency: 'USD',
+            accountLabel: accountNumber ?? undefined,
+            brokerLabel: office ?? clearingBroker ?? 'Avenue Securities LLC',
+            normalizedInstitution: 'AVENUE',
+            externalId: tradeNumber ?? (accountNumber ? `${accountNumber}-${tradeDate}-${symRaw}-${rowNumber}` : undefined),
+            notes: notesParts.length > 0 ? notesParts.join(' | ') : undefined,
+            cusip: cusip ?? undefined,
+            description: description ?? undefined,
+            tradeNumber: tradeNumber ?? undefined,
+            principal,
+            commission,
+            transactionFee,
+            additionalFees,
+            netAmount,
+            status: 'NEEDS_REVIEW',
+            issues: [
+              {
+                code: 'UNKNOWN_EXCHANGE',
+                field: 'exchange',
+                message: 'Bolsa não informada na confirmação de operação da Avenue. Verificação manual requerida.',
+              },
+            ],
+          });
+        }
       }
     }
   }

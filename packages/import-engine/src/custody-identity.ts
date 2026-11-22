@@ -64,7 +64,31 @@ const DOCUMENT_LABEL_ALIASES: Readonly<Record<string, CanonicalInstitutionCode>>
   'apex clearing corporation': 'AVENUE',
   'velocity clearing': 'AVENUE',
   'velocity clearing llc': 'AVENUE',
+  drivewealth: 'AVENUE',
+  'drivewealth llc': 'AVENUE',
+  'drivewealth, llc': 'AVENUE',
+  'avse-001-aswa000401': 'AVENUE',
+  '6au-69434': 'AVENUE',
+  '025847080': 'AVENUE',
 });
+
+/**
+ * Known real documentary identifiers that point to the owner's canonical Avenue account.
+ * Used for strict identity assertions and automated regression tests.
+ */
+export const KNOWN_AVENUE_ACCOUNT_IDENTIFIERS: readonly string[] = Object.freeze([
+  '6AU-69434',
+  '025847080',
+  'AVSE-001-ASWA000401',
+]);
+
+export function isKnownAvenueAccountIdentifier(id: string | null | undefined): boolean {
+  if (!id) return false;
+  const normalized = id.trim().toUpperCase().replace(/[\u00AD\u200B]/g, '-');
+  return KNOWN_AVENUE_ACCOUNT_IDENTIFIERS.some(
+    (known) => known.toUpperCase() === normalized,
+  );
+}
 
 function stripLegalSuffixes(normalized: string): string {
   const tokens = normalized.split(' ').filter(Boolean);

@@ -135,6 +135,17 @@ export interface AccountMatch {
   candidates: AccountRef[];
 }
 
+/**
+ * Real documentary account aliases mapped to canonical account names in the portfolio.
+ * Each entry is backed by physical primary documents (Apex Clearing, DriveWealth, Avenue statement).
+ * Never guesses, never uses fuzzy matching.
+ */
+export const DOCUMENTARY_ACCOUNT_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+  'avse-001-aswa000401': 'avenue securities - conta investimento usd',
+  '6au-69434': 'avenue securities - conta investimento usd',
+  '025847080': 'avenue securities - conta investimento usd',
+});
+
 export function resolveAccount(label: string | undefined, accounts: AccountRef[]): AccountMatch {
   if (label === undefined || label.trim() === '') {
     return { resolution: 'UNSPECIFIED', account: null, candidates: [] };
@@ -152,5 +163,20 @@ export function resolveAccount(label: string | undefined, accounts: AccountRef[]
   if (byName.length > 1) {
     return { resolution: 'AMBIGUOUS', account: null, candidates: [...byName] };
   }
+
+  // Check documentary alias (e.g. legacy DriveWealth or Apex clearing house account numbers)
+  const aliasTarget = DOCUMENTARY_ACCOUNT_ALIASES[normalized];
+  if (aliasTarget) {
+    const byAlias = accounts.filter(
+      (account) => account.name.trim().toLowerCase() === aliasTarget,
+    );
+    if (byAlias.length === 1) {
+      return { resolution: 'RESOLVED', account: byAlias[0]!, candidates: [] };
+    }
+    if (byAlias.length > 1) {
+      return { resolution: 'AMBIGUOUS', account: null, candidates: [...byAlias] };
+    }
+  }
+
   return { resolution: 'NOT_FOUND', account: null, candidates: [] };
 }
