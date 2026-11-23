@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { colors, borderRadius, spacing } from '@atlas/ui';
 import { usePortfolio } from '../providers/PortfolioProvider';
 import {
@@ -32,10 +32,25 @@ import type { RowDecision, ConfirmPayload } from '../features/imports/types';
 
 export const ImportRoute: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { selectedPortfolio, selectedPortfolioId } = usePortfolio();
   const { isOnline } = useAppLifecycle();
 
-  const [activeTab, setActiveTab] = useState<'new' | 'history' | 'reviews'>('new');
+  const initialTab =
+    (location.state as any)?.tab ||
+    new URLSearchParams(location.search).get('tab') ||
+    'new';
+  const [activeTab, setActiveTab] = useState<'new' | 'history' | 'reviews'>(
+    initialTab === 'reviews' || initialTab === 'history' ? initialTab : 'new',
+  );
+
+  useEffect(() => {
+    const queryTab =
+      new URLSearchParams(location.search).get('tab') || (location.state as any)?.tab;
+    if (queryTab === 'reviews' || queryTab === 'history' || queryTab === 'new') {
+      setActiveTab(queryTab);
+    }
+  }, [location.search, location.state]);
   const [selectedFile, setSelectedFile] = useState<SelectedFilePayload | null>(null);
   const [decisions, setDecisions] = useState<Record<number, RowDecisionState>>({});
   const [reviewSeverity, setReviewSeverity] = useState<string>('ALL');

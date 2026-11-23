@@ -15,6 +15,7 @@ import {
   filterForeignReconciliationItems,
   sortForeignReconciliationItems,
   formatReconciliationGap,
+  deriveForeignPortfolioCompleteness,
   type ForeignReconciliationItemViewModel,
 } from '@atlas/ui';
 import { useForeignReconciliation } from '../hooks';
@@ -63,6 +64,7 @@ export const ForeignReconciliationSection: React.FC<ForeignReconciliationSection
   const { summary, account, asOfDate, items } = recData;
   const sortedItems = sortForeignReconciliationItems(items);
   const filteredItems = filterForeignReconciliationItems(sortedItems, activeFilter);
+  const completeness = deriveForeignPortfolioCompleteness(recData);
 
   return (
     <div
@@ -119,7 +121,10 @@ export const ForeignReconciliationSection: React.FC<ForeignReconciliationSection
               </p>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.xs}px` }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.xs}px`, flexWrap: 'wrap' }}>
+              <Badge variant={completeness.statusBadgeVariant} data-testid="reconciliation-completeness-badge">
+                Completude: {completeness.statusLabel} ({completeness.progressText})
+              </Badge>
               <Badge variant="neutral">Moeda: {account.currency}</Badge>
             </div>
           </div>

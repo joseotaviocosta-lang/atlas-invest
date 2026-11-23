@@ -5,6 +5,7 @@ import { usePortfolioValuation } from '../features/portfolio/hooks';
 import { PortfolioSummaryCards } from '../features/portfolio/components/PortfolioSummaryCards';
 import { PositionsTable } from '../features/portfolio/components/PositionsTable';
 import { DocumentaryExceptionsBanner } from '../features/portfolio/components/DocumentaryExceptionsBanner';
+import { ForeignPortfolioCompletenessCard } from '../features/portfolio/components/ForeignPortfolioCompletenessCard';
 import { AllocationSection } from '../features/portfolio/components/AllocationSection';
 import { PerformanceSection } from '../features/portfolio/components/PerformanceSection';
 import { HistorySection } from '../features/portfolio/components/HistorySection';
@@ -200,6 +201,7 @@ export const PortfolioRoute: React.FC = () => {
           <div>
             <PortfolioSummaryCards valuation={effectiveValuation} isLoading={isLoadingValuation && !effectiveValuation} />
             <DocumentaryExceptionsBanner positions={positions} />
+            <ForeignPortfolioCompletenessCard portfolioId={selectedPortfolio?.id ?? selectedPortfolioId} />
             <PositionsTable
               positions={positions}
               isLoading={isLoadingValuation && !effectiveValuation}
