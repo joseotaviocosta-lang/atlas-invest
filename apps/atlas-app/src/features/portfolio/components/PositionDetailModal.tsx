@@ -1,10 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { PositionValuationDto } from '../types';
 import { Modal, Badge, Button, CopyTickerButton } from '../../../components/ui';
 import { colors, spacing, borderRadius, formatCurrency, formatQuantity, formatPercentage, formatDate } from '@atlas/ui';
 import { registerAndroidBackHandler } from '../../../hooks/useAndroidBackButton';
 import { marketApi } from '../../market/api';
+import { CorporateActionModal } from './CorporateActionModal';
 
 function formatRatio(val: string | null | undefined): string {
   if (val === null || val === undefined || val === '' || val === '—') return '—';
@@ -33,6 +34,7 @@ export interface PositionDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   totalMarketValue?: string | null;
+  portfolioId?: string | null;
 }
 
 export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
@@ -40,7 +42,10 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
   isOpen,
   onClose,
   totalMarketValue,
+  portfolioId,
 }) => {
+  const [isCorporateActionOpen, setIsCorporateActionOpen] = useState(false);
+
   // Register Android hardware back handler to dismiss modal first
   useEffect(() => {
     if (!isOpen) return;
@@ -154,7 +159,8 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`Detalhes de ${ticker}`} maxWidth="520px">
+    <>
+      <Modal isOpen={isOpen} onClose={onClose} title={`Detalhes de ${ticker}`} maxWidth="520px">
       <div
         data-testid="position-detail-modal"
         style={{
@@ -451,13 +457,32 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
           </span>
         </div>
 
-        {/* Bottom Close Button (Touch target >= 48px) */}
-        <div style={{ marginTop: `${spacing.sm}px` }}>
+        {/* Actions Row: Corporate Action & Close Button (Touch target >= 48px) */}
+        <div
+          style={{
+            display: 'flex',
+            gap: `${spacing.sm}px`,
+            marginTop: `${spacing.sm}px`,
+          }}
+        >
+          <Button
+            variant="secondary"
+            onClick={() => setIsCorporateActionOpen(true)}
+            style={{
+              flex: 1,
+              minHeight: '48px',
+              fontSize: '0.9375rem',
+              fontWeight: 600,
+            }}
+            data-testid="open-corporate-action-button"
+          >
+            Ação Corporativa
+          </Button>
           <Button
             variant="outline"
             onClick={onClose}
             style={{
-              width: '100%',
+              flex: 1,
               minHeight: '48px',
               fontSize: '0.9375rem',
               fontWeight: 600,
@@ -469,5 +494,14 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
         </div>
       </div>
     </Modal>
+
+    {/* Canonical Corporate Action Modal */}
+    <CorporateActionModal
+      portfolioId={portfolioId}
+      isOpen={isCorporateActionOpen}
+      onClose={() => setIsCorporateActionOpen(false)}
+      initialPosition={position}
+    />
+  </>
   );
 };

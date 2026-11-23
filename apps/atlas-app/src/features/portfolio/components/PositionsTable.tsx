@@ -553,6 +553,7 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
         isOpen={selectedPosition !== null}
         onClose={() => setSelectedPosition(null)}
         totalMarketValue={totalMarketValue}
+        portfolioId={portfolioId}
       />
     </div>
   );

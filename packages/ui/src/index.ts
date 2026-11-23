@@ -58,6 +58,7 @@ export * from './view-models/allocation-scenario.view-model';
 export * from './view-models/integration-settings.view-model';
 export * from './view-models/market-intelligence.view-model';
 export * from './view-models/notification-center.view-model';
+export * from './view-models/corporate-action.view-model';
 
 import { colors } from './tokens/colors';
 import { spacing } from './tokens/spacing';

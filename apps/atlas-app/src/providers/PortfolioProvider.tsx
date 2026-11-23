@@ -111,3 +111,8 @@ export function usePortfolio(): PortfolioContextValue {
   }
   return context;
 }
+
+export function useOptionalPortfolio(): PortfolioContextValue | null {
+  return useContext(PortfolioContext);
+}
+
