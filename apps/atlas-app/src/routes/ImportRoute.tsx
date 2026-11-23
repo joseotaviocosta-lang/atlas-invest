@@ -9,6 +9,7 @@ import {
   ImportReceiptCard,
   ImportHistorySection,
   ReviewInboxSection,
+  ForeignReconciliationSection,
   InstitutionSourcesCard,
   AtlasTemplateCard,
   AvenueCard,
@@ -72,9 +73,27 @@ export const ImportRoute: React.FC = () => {
   const handleToggleSkip = (rowNumber: number) => {
     setDecisions((prev) => {
       const current = prev[rowNumber] ?? { skipped: false, forceImport: false };
+      const willBeSkipped = !current.skipped;
+
+      // APP-23C-R4A-R6-R1: For Avenue documents (MAX_CONFIRMABLE_ROWS_PER_CYCLE = 1),
+      // activating a row (willBeSkipped === false) automatically deactivates all other rows
+      // so the user can switch between rows without ever reaching an invalid multi-select state.
+      if (preview?.sourceType === 'AVENUE_PDF' && !willBeSkipped) {
+        const next: Record<number, RowDecisionState> = {};
+        for (const c of preview.candidates) {
+          if (c.rowNumber === rowNumber) {
+            next[c.rowNumber] = { ...current, skipped: false };
+          } else {
+            const otherCurrent = prev[c.rowNumber] ?? { skipped: false, forceImport: false };
+            next[c.rowNumber] = { ...otherCurrent, skipped: true };
+          }
+        }
+        return next;
+      }
+
       return {
         ...prev,
-        [rowNumber]: { ...current, skipped: !current.skipped },
+        [rowNumber]: { ...current, skipped: willBeSkipped },
       };
     });
   };
@@ -101,7 +120,7 @@ export const ImportRoute: React.FC = () => {
       return {
         ...baseEligibility,
         canConfirm: false,
-        hint: `Modo de homologação unitária Avenue: selecione exatamente 1 operação (atualmente ${baseEligibility.importableCount} selecionadas). Clique em "Ignorar" nas demais linhas.`,
+        hint: 'Por segurança, documentos Avenue são confirmados uma operação por vez.',
       };
     }
     return baseEligibility;
@@ -200,7 +219,7 @@ export const ImportRoute: React.FC = () => {
         : {}),
     }));
 
-    // APP-23C-R2A / APP-23C-R3A / APP-23C-R4A: Single-event confirmation for Avenue documents
+    // APP-23C-R2A / APP-23C-R3A / APP-23C-R4A / APP-23C-R6-R1: Single-event confirmation for Avenue documents
     if (preview.sourceType === 'AVENUE_PDF') {
       if (
         preview.detectedLayout !== 'AVENUE_TRADE_CONFIRMATION' &&
@@ -513,12 +532,15 @@ export const ImportRoute: React.FC = () => {
 
       {/* Tab 3: Pendências & Conciliação */}
       {activeTab === 'reviews' && (
-        <ReviewInboxSection
-          reviews={reviewsData?.data ?? []}
-          isLoading={isLoadingReviews}
-          selectedSeverity={reviewSeverity}
-          onSelectSeverity={setReviewSeverity}
-        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.xl}px` }}>
+          <ForeignReconciliationSection portfolioId={selectedPortfolio.id} />
+          <ReviewInboxSection
+            reviews={reviewsData?.data ?? []}
+            isLoading={isLoadingReviews}
+            selectedSeverity={reviewSeverity}
+            onSelectSeverity={setReviewSeverity}
+          />
+        </div>
       )}
     </div>
   );

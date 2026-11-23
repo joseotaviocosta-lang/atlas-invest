@@ -2,10 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { PositionValuationDto } from '../types';
 import { Modal, Badge, Button, CopyTickerButton } from '../../../components/ui';
-import { colors, spacing, borderRadius, formatCurrency, formatQuantity, formatPercentage, formatDate } from '@atlas/ui';
+import { colors, spacing, borderRadius, formatCurrency, formatQuantity, formatPercentage, formatDate, DOCUMENTARY_STATUS_LABELS, DOCUMENTARY_STATUS_BADGE_VARIANTS, DOCUMENT_EXHAUSTION_TOOLTIP } from '@atlas/ui';
 import { registerAndroidBackHandler } from '../../../hooks/useAndroidBackButton';
 import { marketApi } from '../../market/api';
 import { CorporateActionModal } from './CorporateActionModal';
+import { useForeignReconciliation } from '../../imports/hooks';
 
 function formatRatio(val: string | null | undefined): string {
   if (val === null || val === undefined || val === '' || val === '—') return '—';
@@ -67,6 +68,13 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
     enabled: isOpen && !!ticker && isMarketAsset,
     staleTime: 5 * 60 * 1000,
   });
+
+  const { data: foreignRecData } = useForeignReconciliation(portfolioId ?? null);
+  const foreignItem = foreignRecData?.items.find(
+    (item) =>
+      item.ticker.toUpperCase() === ticker.toUpperCase() ||
+      (position?.assetId && item.assetId === position.assetId),
+  );
 
   if (!position) return null;
 
@@ -456,6 +464,85 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
               : 'Posição calculada matematicamente sob demanda a partir do histórico imutável de transações. Modo estritamente de consulta (read-only).'}
           </span>
         </div>
+
+        {/* Foreign Documentary Reconciliation Card (APP-23C-R4A-R11) */}
+        {foreignItem && (
+          <div
+            style={{
+              padding: `${spacing.md}px`,
+              borderRadius: `${borderRadius.md}px`,
+              backgroundColor: `${colors.border}15`,
+              border: `1px solid ${colors.border}`,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: `${spacing.xs}px`,
+            }}
+            data-testid="foreign-reconciliation-detail-card"
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.textPrimary }}>
+                Reconciliação Documental (Extrato Avenue)
+              </span>
+              <Badge variant={DOCUMENTARY_STATUS_BADGE_VARIANTS[foreignItem.documentaryStatus]}>
+                {DOCUMENTARY_STATUS_LABELS[foreignItem.documentaryStatus]}
+              </Badge>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: `${spacing.xs}px`,
+                backgroundColor: `${colors.border}20`,
+                padding: '6px 10px',
+                borderRadius: `${borderRadius.sm}px`,
+                margin: '4px 0',
+              }}
+            >
+              <div>
+                <span style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Extrato</span>
+                <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.textPrimary }}>
+                  {foreignItem.statementQuantity}
+                </div>
+              </div>
+              <div>
+                <span style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>Atlas (Ledger)</span>
+                <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.textPrimary }}>
+                  {foreignItem.ledgerQuantity}
+                </div>
+              </div>
+              <div>
+                <span
+                  style={{
+                    fontSize: '0.6875rem',
+                    color: foreignItem.documentaryStatus === 'RECONCILED' ? colors.positive : colors.warning,
+                  }}
+                >
+                  {foreignItem.documentaryStatus === 'RECONCILED' ? 'Divergência' : 'Gap Pendente'}
+                </span>
+                <div
+                  style={{
+                    fontSize: '0.8125rem',
+                    fontWeight: 700,
+                    color: foreignItem.documentaryStatus === 'RECONCILED' ? colors.positive : colors.warning,
+                  }}
+                >
+                  {foreignItem.documentaryStatus === 'RECONCILED' ? '0' : foreignItem.deltaQuantity}
+                </div>
+              </div>
+            </div>
+
+            <span style={{ fontSize: '0.75rem', color: colors.textPrimary, lineHeight: 1.5 }}>
+              {foreignItem.documentaryMessage}
+            </span>
+
+            {foreignItem.isSourceExhausted && (
+              <span style={{ fontSize: '0.6875rem', color: colors.textSecondary, fontStyle: 'italic' }}>
+                {DOCUMENT_EXHAUSTION_TOOLTIP}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Actions Row: Corporate Action & Close Button (Touch target >= 48px) */}
         <div

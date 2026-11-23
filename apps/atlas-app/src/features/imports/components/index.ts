@@ -10,3 +10,5 @@ export * from './ImportReceiptCard';
 export * from './ImportHistorySection';
 export * from './ReviewInboxSection';
 export * from './ReconciliationDecisionModal';
+export * from './ForeignReconciliationSection';
+

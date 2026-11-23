@@ -23,6 +23,7 @@ import {
   ConfirmPortfolioImportUseCase,
   PreviewPortfolioImportUseCase,
   RetryPortfolioImportUseCase,
+  GetForeignReconciliationUseCase,
   IntegrationRunService,
   IntegrationScheduleService,
 } from '../../application/imports';
@@ -58,11 +59,33 @@ export class PortfolioImportsController {
     private readonly confirmUseCase: ConfirmPortfolioImportUseCase,
     @Inject(RetryPortfolioImportUseCase)
     private readonly retryUseCase: RetryPortfolioImportUseCase,
+    @Inject(GetForeignReconciliationUseCase)
+    private readonly foreignReconciliationUseCase: GetForeignReconciliationUseCase,
     @Inject(IntegrationRunService)
     private readonly runService: IntegrationRunService,
     @Inject(IntegrationScheduleService)
     private readonly scheduleService: IntegrationScheduleService,
   ) {}
+
+  @Get('reconciliation/foreign')
+  @ApiOperation({
+    summary: 'Get foreign documentary reconciliation and gap tracking status',
+    description:
+      'Compares foreign statement positions against ledger transactions, identifying matched positions, partial reconstructions, missing primary documents, and documentary exhaustion status.',
+  })
+  @ApiParam({ name: 'portfolioId', description: 'UUID of the target portfolio' })
+  @ApiResponse({ status: 200, description: 'Foreign documentary reconciliation status' })
+  @ApiResponse({ status: 404, description: 'Portfolio not found' })
+  async getForeignReconciliation(
+    @Param('portfolioId', UUIDParamPipe) portfolioId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    const result = await this.foreignReconciliationUseCase.execute({
+      portfolioId,
+      userId: principal.userId,
+    });
+    return { data: result };
+  }
 
   @Post('preview')
   @HttpCode(HttpStatus.OK)

@@ -1,4 +1,5 @@
 import { apiClient } from '../../lib/api';
+import type { ForeignReconciliationResponse } from '@atlas/ui';
 import type {
   PreviewPayload,
   PreviewResponse,
@@ -112,6 +113,13 @@ export const importsApi = {
     const res = await apiClient.post<{ data: ReconciliationDecisionResponse }>(
       `/api/v1/integration-reviews/${runId}/decisions`,
       payload
+    );
+    return res.data;
+  },
+
+  async getForeignReconciliation(portfolioId: string): Promise<ForeignReconciliationResponse> {
+    const res = await apiClient.get<{ data: ForeignReconciliationResponse }>(
+      `/api/v1/portfolios/${portfolioId}/imports/reconciliation/foreign`
     );
     return res.data;
   },

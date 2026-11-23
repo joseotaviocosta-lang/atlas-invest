@@ -125,3 +125,19 @@ export function useRecordReconciliationDecision(runId: string | null) {
     },
   });
 }
+
+export function useForeignReconciliation(portfolioId: string | null) {
+  return useQuery({
+    queryKey: portfolioId
+      ? importKeys.foreignReconciliation(portfolioId)
+      : ['imports', 'foreign-reconciliation', 'empty'],
+    queryFn: () => {
+      if (!portfolioId) throw new Error('Nenhuma carteira selecionada.');
+      return importsApi.getForeignReconciliation(portfolioId);
+    },
+    enabled: Boolean(portfolioId),
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+  });
+}
+

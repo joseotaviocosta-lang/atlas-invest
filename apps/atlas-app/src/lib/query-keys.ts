@@ -41,6 +41,8 @@ export const importKeys = {
   all: ['imports'] as const,
   runs: (portfolioId: string) => [...importKeys.all, 'runs', portfolioId] as const,
   run: (portfolioId: string, runId: string) => [...importKeys.all, 'run', portfolioId, runId] as const,
+  foreignReconciliation: (portfolioId: string) =>
+    [...importKeys.all, 'foreign-reconciliation', portfolioId] as const,
 };
 
 export const reviewKeys = {
