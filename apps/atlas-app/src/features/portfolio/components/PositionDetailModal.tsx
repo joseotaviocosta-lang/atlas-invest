@@ -51,10 +51,10 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
     return unregister;
   }, [isOpen, onClose]);
 
-  if (!position) return null;
-
-  const ticker = position.ticker || position.assetId.slice(0, 8);
-  const isMarketAsset = !position.assetType || ['STOCK', 'FII', 'ETF', 'BDR'].includes(position.assetType);
+  const ticker = position?.ticker || (position?.assetId ? position.assetId.slice(0, 8) : '');
+  const isMarketAsset = Boolean(
+    position && (!position.assetType || ['STOCK', 'FII', 'ETF', 'BDR'].includes(position.assetType)),
+  );
 
   const { data: fundamentalsRes, isLoading: isLoadingFundamentals } = useQuery({
     queryKey: ['asset-fundamentals', ticker],
@@ -62,6 +62,8 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
     enabled: isOpen && !!ticker && isMarketAsset,
     staleTime: 5 * 60 * 1000,
   });
+
+  if (!position) return null;
 
   const fundamentals = fundamentalsRes?.fundamentals;
   const provenance = fundamentalsRes?.source;
