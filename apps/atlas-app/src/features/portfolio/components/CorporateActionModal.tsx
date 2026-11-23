@@ -62,13 +62,24 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
   const [draftError, setDraftError] = useState<string | null>(null);
   const [flowError, setFlowError] = useState<string | null>(null);
   const [previewData, setPreviewData] = useState<PreviewCorporateActionData | null>(null);
+  const [previewSnapshot, setPreviewSnapshot] = useState<{
+    accountId: string;
+    currency: string;
+    type: string;
+    tradeDate: string;
+    factor: string;
+    notes: string;
+  } | null>(null);
+  const [isSuccess, setIsSuccess] = useState(false);
 
   // Sync state when initialPosition changes or modal opens
   useEffect(() => {
     if (!isOpen) {
       setPreviewData(null);
+      setPreviewSnapshot(null);
       setFlowError(null);
       setDraftError(null);
+      setIsSuccess(false);
       return;
     }
 
@@ -83,12 +94,11 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
     }
   }, [isOpen, isGoogl, initialPosition]);
 
-  // Pre-select the matching account (e.g. Avenue for USD / foreign assets)
+  // Pre-select matching custody account (e.g. Avenue for USD / foreign assets)
   useEffect(() => {
     if (accountsList.length === 0) return;
 
     if (accountId === '') {
-      // Look for an account matching target currency
       const matchingAccount = accountsList.find(
         (a) => a.currency === currency || (currency === 'USD' && a.name.toLowerCase().includes('avenue')),
       );
@@ -100,6 +110,17 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
     }
   }, [accountsList, accountId, currency]);
 
+  // Helper to invalidate preview whenever any form field is mutated
+  const invalidatePreview = () => {
+    if (previewData !== null || previewSnapshot !== null) {
+      setPreviewData(null);
+      setPreviewSnapshot(null);
+    }
+    setFlowError(null);
+    setDraftError(null);
+    setIsSuccess(false);
+  };
+
   const previewMutation = useMutation({
     mutationFn: async () => {
       const draft = {
@@ -107,7 +128,7 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
         type: draftType,
         tradeDate: draftDate,
         factor: draftFactor.trim().replace(',', '.'),
-        notes: draftNotes,
+        notes: draftNotes.trim(),
       };
       const validationErr = validateCorporateActionDraft(draft);
       if (validationErr) {
@@ -136,10 +157,21 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
     },
     onSuccess: (data) => {
       setPreviewData(data);
+      setPreviewSnapshot({
+        accountId,
+        currency,
+        type: draftType,
+        tradeDate: draftDate,
+        factor: draftFactor.trim().replace(',', '.'),
+        notes: draftNotes.trim(),
+      });
       setFlowError(null);
+      setIsSuccess(false);
     },
     onError: (err: ApiError | Error) => {
       setFlowError(err.message || 'Falha ao projetar eventos. Verifique os dados.');
+      setPreviewData(null);
+      setPreviewSnapshot(null);
     },
   });
 
@@ -158,7 +190,7 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
               type: draftType,
               tradeDate: draftDate,
               factor: draftFactor.trim().replace(',', '.'),
-              notes: draftNotes,
+              notes: draftNotes.trim(),
             },
           ],
         },
@@ -169,11 +201,35 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
       queryClient.invalidateQueries({ queryKey: ['portfolio-state', effectivePortfolioId] });
       queryClient.invalidateQueries({ queryKey: ['portfolio-positions', effectivePortfolioId] });
       queryClient.invalidateQueries({ queryKey: ['portfolio-transactions', effectivePortfolioId] });
+      queryClient.invalidateQueries({ queryKey: ['portfolio-history', effectivePortfolioId] });
+      setIsSuccess(true);
       setPreviewData(null);
-      onClose();
+      setPreviewSnapshot(null);
+      setFlowError(null);
     },
-    onError: (err: ApiError | Error) => {
-      setFlowError(err.message || 'Falha ao confirmar evento corporativo.');
+    onError: (err: any) => {
+      const errCode = err?.code || err?.response?.data?.code || '';
+      const errMsg = err?.message || err?.response?.data?.message || '';
+
+      if (
+        errCode === 'CORPORATE_ACTION.STALE_PREVIEW' ||
+        errMsg.includes('mudou desde a pré-visualização') ||
+        errMsg.toLowerCase().includes('stale')
+      ) {
+        setFlowError(
+          'O estado da carteira mudou desde a prévia. Gere uma nova pré-visualização antes de confirmar.',
+        );
+        // Stale preview must be discarded so confirmation is disabled until re-previewed
+        setPreviewData(null);
+        setPreviewSnapshot(null);
+      } else if (
+        errCode === 'CORPORATE_ACTION.EXACT_DUPLICATE' ||
+        errMsg.toLowerCase().includes('duplicado')
+      ) {
+        setFlowError('Este evento corporativo já existe no livro-razão (duplicado exato).');
+      } else {
+        setFlowError(errMsg || 'Falha ao confirmar evento corporativo. Verifique os dados e tente novamente.');
+      }
     },
   });
 
@@ -184,8 +240,10 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
 
   const handleClose = () => {
     setPreviewData(null);
+    setPreviewSnapshot(null);
     setFlowError(null);
     setDraftError(null);
+    setIsSuccess(false);
     onClose();
   };
 
@@ -195,6 +253,27 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
     draftDate.trim() !== '' &&
     draftFactor.trim() !== '' &&
     draftNotes.trim() !== '';
+
+  // Check strict equality between current form and what was previewed
+  const isFormUnmodified =
+    previewSnapshot !== null &&
+    previewSnapshot.accountId === accountId &&
+    previewSnapshot.currency === currency &&
+    previewSnapshot.type === draftType &&
+    previewSnapshot.tradeDate === draftDate &&
+    previewSnapshot.factor === draftFactor.trim().replace(',', '.') &&
+    previewSnapshot.notes === draftNotes.trim();
+
+  // Confirmation is strictly enabled only when preview was computed, all legs READY,
+  // form is unmodified, and no mutation is in-flight.
+  const canConfirm =
+    Boolean(previewData) &&
+    previewData?.readyCount === previewData?.legs.length &&
+    isFormUnmodified &&
+    !confirmMutation.isPending &&
+    !previewMutation.isPending;
+
+  const selectedAccount = accountsList.find((a) => a.id === accountId);
 
   return (
     <Modal
@@ -221,6 +300,42 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
           <strong style={{ color: colors.textPrimary }}>Ajuste Canônico de Custódia:</strong> Desdobramentos (split)
           e grupamentos ajustam a quantidade e o preço médio sem gerar alienação, ganho realizado ou tributação.
         </div>
+
+        {/* Success Confirmation Banner */}
+        {isSuccess && (
+          <div
+            data-testid="corporate-action-success-receipt"
+            style={{
+              padding: `${spacing.base}px`,
+              backgroundColor: `${colors.positive}15`,
+              border: `1px solid ${colors.positive}`,
+              borderRadius: `${borderRadius.md}px`,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: `${spacing.sm}px`,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Badge variant="positive">CONFIRMADO COM SUCESSO</Badge>
+              <span style={{ fontWeight: 700, color: colors.textPrimary }}>
+                Evento Registrado no Livro-Razão
+              </span>
+            </div>
+            <div style={{ fontSize: '0.875rem', color: colors.textSecondary }}>
+              O evento societário de {ticker || assetId} ({CORPORATE_ACTION_TYPE_LABELS[draftType] ?? draftType}{' '}
+              {draftFactor}:1) foi registrado atomicamente. As posições e médias de custo foram atualizadas via replay puro.
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: `${spacing.xs}px` }}>
+              <Button
+                variant="primary"
+                onClick={handleClose}
+                data-testid="corporate-action-success-close-button"
+              >
+                Concluir
+              </Button>
+            </div>
+          </div>
+        )}
 
         {flowError && (
           <div
@@ -250,7 +365,7 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
             value={accountId}
             onChange={(e) => {
               setAccountId(e.target.value);
-              setPreviewData(null);
+              invalidatePreview();
             }}
             disabled={previewMutation.isPending || confirmMutation.isPending}
             data-testid="corporate-action-account-select"
@@ -262,7 +377,7 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
             value={currency}
             onChange={(e) => {
               setCurrency(e.target.value);
-              setPreviewData(null);
+              invalidatePreview();
             }}
             disabled={previewMutation.isPending || confirmMutation.isPending}
             data-testid="corporate-action-currency-select"
@@ -309,7 +424,7 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
               value={draftType}
               onChange={(e) => {
                 setDraftType(e.target.value as ManualCorporateActionType);
-                setPreviewData(null);
+                invalidatePreview();
               }}
               data-testid="corporate-action-type-select"
             />
@@ -320,7 +435,7 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
               value={draftFactor}
               onChange={(e) => {
                 setDraftFactor(e.target.value);
-                setPreviewData(null);
+                invalidatePreview();
               }}
               data-testid="corporate-action-factor-input"
             />
@@ -333,7 +448,7 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
               value={draftDate}
               onChange={(e) => {
                 setDraftDate(e.target.value);
-                setPreviewData(null);
+                invalidatePreview();
               }}
               data-testid="corporate-action-date-input"
             />
@@ -344,7 +459,7 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
               value={draftNotes}
               onChange={(e) => {
                 setDraftNotes(e.target.value);
-                setPreviewData(null);
+                invalidatePreview();
               }}
               data-testid="corporate-action-notes-input"
             />
@@ -357,7 +472,7 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
               variant="secondary"
               onClick={handlePreview}
               isLoading={previewMutation.isPending}
-              disabled={!isFormValid || previewMutation.isPending}
+              disabled={!isFormValid || previewMutation.isPending || confirmMutation.isPending}
               style={{ width: '100%', minHeight: '44px', fontWeight: 600 }}
               data-testid="preview-corporate-action-button"
             >
@@ -471,21 +586,42 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
               Fingerprint: <code>{previewData.ledgerFingerprint}</code>
             </div>
 
-            {/* Zero-Write Safety Callout */}
+            {/* Safety Confirmation Summary Card (Section 16) */}
             <div
+              data-testid="confirm-safety-summary"
               style={{
-                padding: '8px 12px',
-                backgroundColor: `${colors.info}15`,
-                border: `1px solid ${colors.info}40`,
+                padding: '10px 12px',
+                backgroundColor: colors.surface,
+                border: `1px solid ${colors.border}60`,
                 borderRadius: `${borderRadius.sm}px`,
-                fontSize: '0.75rem',
-                color: colors.info,
+                fontSize: '0.8125rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '4px',
+                marginTop: `${spacing.xs}px`,
               }}
             >
-              🔒 Modo estrito de pré-visualização. Nenhuma gravação financeira foi realizada.
+              <div style={{ fontWeight: 600, color: colors.textPrimary }}>
+                Resumo da Confirmação:
+              </div>
+              <div>
+                Ativo: <strong>{ticker || assetId}</strong> • Tipo:{' '}
+                <strong>{CORPORATE_ACTION_TYPE_LABELS[draftType] ?? draftType} {draftFactor}:1</strong>
+              </div>
+              <div>
+                Data Efetiva: <strong>{draftDate}</strong> • Conta:{' '}
+                <strong>{selectedAccount?.name ?? accountId}</strong>
+              </div>
+              <div>
+                Efeito na Posição:{' '}
+                <strong>
+                  {previewData.legs[0]?.beforeQuantity} → {previewData.legs[0]?.afterQuantity}
+                </strong>{' '}
+                (Custo preservado • Zero ganho realizado • Zero efeito caixa)
+              </div>
             </div>
 
-            {/* Confirmation Section (Guarded / Separate) */}
+            {/* Confirmation Action Button (Enabled Only With Valid Preview) */}
             <div
               style={{
                 display: 'flex',
@@ -497,30 +633,33 @@ export const CorporateActionModal: React.FC<CorporateActionModalProps> = ({
             >
               <Button
                 type="button"
-                variant="outline"
+                variant="primary"
                 onClick={() => confirmMutation.mutate()}
                 isLoading={confirmMutation.isPending}
-                disabled={true}
-                title="A confirmação está desabilitada nesta fase de homologação de preview (APP-23C-R4A-R10A-UI01)"
+                disabled={!canConfirm}
                 data-testid="confirm-corporate-action-button"
+                style={{ minHeight: '44px', fontWeight: 700 }}
               >
-                Confirmar Evento (Desabilitado na Prévia)
+                {confirmMutation.isPending ? 'Confirmando Evento...' : 'Confirmar Evento'}
               </Button>
             </div>
           </div>
         )}
 
         {/* Modal Close Action */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: `${spacing.sm}px` }}>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleClose}
-            data-testid="close-corporate-action-modal-button"
-          >
-            Fechar
-          </Button>
-        </div>
+        {!isSuccess && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: `${spacing.sm}px` }}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleClose}
+              disabled={confirmMutation.isPending}
+              data-testid="close-corporate-action-modal-button"
+            >
+              Fechar
+            </Button>
+          </div>
+        )}
       </div>
     </Modal>
   );
