@@ -6,6 +6,9 @@ import {
   deriveDocumentaryStatus,
   filterForeignReconciliationItems,
   sortForeignReconciliationItems,
+  getDecimalScale,
+  formatDecimalWithScale,
+  formatReconciliationGap,
   DOCUMENTARY_STATUS_LABELS,
   DOCUMENTARY_STATUS_BADGE_VARIANTS,
   DOCUMENT_EXHAUSTION_TOOLTIP,
@@ -400,6 +403,147 @@ describe('PROJECT ATLAS — APP-23C-R4A-R11: Foreign Documentary Gap Tracking & 
       );
 
       expect(html).not.toContain('Reconciliação Documental (Extrato Avenue)');
+    });
+  });
+
+  describe('Section HOTFIX-01: Generic Decimal Scale Preservation & Zero-Float Formatters', () => {
+    const createWrapper = () => {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      return ({ children }: { children: React.ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      );
+    };
+
+    it('accurately derives decimal scale using getDecimalScale', () => {
+      expect(getDecimalScale('23.3454')).toBe(4);
+      expect(getDecimalScale('14.0854')).toBe(4);
+      expect(getDecimalScale('1.85561')).toBe(5);
+      expect(getDecimalScale('0.56561')).toBe(5);
+      expect(getDecimalScale('0')).toBe(0);
+      expect(getDecimalScale('100')).toBe(0);
+      expect(getDecimalScale('')).toBe(0);
+      expect(getDecimalScale(null)).toBe(0);
+      expect(getDecimalScale(undefined)).toBe(0);
+      expect(getDecimalScale('0.1000')).toBe(4);
+      expect(getDecimalScale('0.00001')).toBe(5);
+    });
+
+    it('pads decimal strings to target scale without float distortion using formatDecimalWithScale', () => {
+      expect(formatDecimalWithScale('9.26', 4)).toBe('9.2600');
+      expect(formatDecimalWithScale('1.29', 5)).toBe('1.29000');
+      expect(formatDecimalWithScale('0', 4)).toBe('0');
+      expect(formatDecimalWithScale('1.234567', 4)).toBe('1.234567');
+      expect(formatDecimalWithScale('10', 2)).toBe('10.00');
+      expect(formatDecimalWithScale('-1.29', 5)).toBe('-1.29000');
+    });
+
+    it('formats reconciliation gaps dynamically preserving operand scale using formatReconciliationGap', () => {
+      // XP: 23.3454 - 14.0854 = 9.26 -> padded to 4 decimal places -> 9.2600
+      expect(formatReconciliationGap('9.26', '23.3454', '14.0854')).toBe('9.2600');
+      // DIS: 1.85561 - 0.56561 = 1.29 -> padded to 5 decimal places -> 1.29000
+      expect(formatReconciliationGap('1.29', '1.85561', '0.56561')).toBe('1.29000');
+      // Matched: 0 remains 0
+      expect(formatReconciliationGap('0', '1.2502', '1.2502')).toBe('0');
+      // Edge cases:
+      expect(formatReconciliationGap('0.1', '10.0000', '9.9000')).toBe('0.1000');
+      expect(formatReconciliationGap('0.00001', '1.00001', '1.00000')).toBe('0.00001');
+    });
+
+    it('renders exact preserved scale (9.2600 XP and 1.29000 DIS) in ForeignReconciliationSection even when deltaQuantity is unpadded', () => {
+      const unpaddedData: ForeignReconciliationResponse = {
+        ...mockReconciliationData,
+        items: [
+          {
+            ...mockReconciliationData.items[0],
+            deltaQuantity: '9.26', // unpadded from Decimal.js
+          },
+          {
+            ...mockReconciliationData.items[1],
+            deltaQuantity: '1.29', // unpadded from Decimal.js
+          },
+          mockReconciliationData.items[2],
+        ],
+      };
+
+      vi.spyOn(hooks, 'useForeignReconciliation').mockReturnValue({
+        data: unpaddedData,
+        isLoading: false,
+        error: null,
+      } as any);
+
+      const html = renderToString(<ForeignReconciliationSection portfolioId="port-uuid" />);
+
+      // Verify scale is preserved on primary surface
+      expect(html).toContain('9.2600 XP');
+      expect(html).toContain('1.29000 DIS');
+      expect(html).toContain('0 (Exato)');
+    });
+
+    it('renders exact preserved scale (9.2600 for XP, 1.29000 for DIS) in PositionDetailModal even when deltaQuantity is unpadded', () => {
+      const unpaddedData: ForeignReconciliationResponse = {
+        ...mockReconciliationData,
+        items: [
+          {
+            ...mockReconciliationData.items[0],
+            deltaQuantity: '9.26', // unpadded
+          },
+          {
+            ...mockReconciliationData.items[1],
+            deltaQuantity: '1.29', // unpadded
+          },
+          mockReconciliationData.items[2],
+        ],
+      };
+
+      vi.spyOn(hooks, 'useForeignReconciliation').mockReturnValue({
+        data: unpaddedData,
+        isLoading: false,
+        error: null,
+      } as any);
+
+      const Wrapper = createWrapper();
+
+      // Test XP modal
+      const xpHtml = renderToString(
+        <Wrapper>
+          <PositionDetailModal
+            position={{
+              assetId: 'asset-xp-uuid',
+              ticker: 'XP',
+              assetType: 'STOCK',
+              quantity: '14.0854',
+              averageCost: { amount: '38.50', currency: 'USD' },
+              costBasisStatus: 'KNOWN',
+            } as any}
+            isOpen={true}
+            onClose={vi.fn()}
+            portfolioId="port-uuid"
+          />
+        </Wrapper>
+      );
+      expect(xpHtml).toContain('9.2600');
+
+      // Test DIS modal
+      const disHtml = renderToString(
+        <Wrapper>
+          <PositionDetailModal
+            position={{
+              assetId: 'asset-dis-uuid',
+              ticker: 'DIS',
+              assetType: 'STOCK',
+              quantity: '0.56561',
+              averageCost: { amount: '175.20', currency: 'USD' },
+              costBasisStatus: 'KNOWN',
+            } as any}
+            isOpen={true}
+            onClose={vi.fn()}
+            portfolioId="port-uuid"
+          />
+        </Wrapper>
+      );
+      expect(disHtml).toContain('1.29000');
     });
   });
 });

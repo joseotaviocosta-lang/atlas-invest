@@ -96,6 +96,60 @@ export const DOCUMENT_EXHAUSTION_TOOLTIP =
   'Documento exaurido: todas as operações identificáveis neste arquivo já foram processadas. Isso não garante que todo o histórico da posição esteja disponível.';
 
 /**
+ * Pure string utility to determine decimal scale (number of digits after decimal point).
+ * Zero float conversions.
+ */
+export function getDecimalScale(val: string | null | undefined): number {
+  if (!val) return 0;
+  const dotIndex = val.indexOf('.');
+  if (dotIndex === -1) return 0;
+  return val.length - dotIndex - 1;
+}
+
+/**
+ * Pure string utility to format a decimal string to a target scale by padding with trailing zeros.
+ * Does not truncate if string already has more digits.
+ * If val === '0', returns '0'.
+ * Zero float conversions.
+ */
+export function formatDecimalWithScale(val: string, targetScale: number): string {
+  if (!val || targetScale <= 0) return val;
+  if (val === '0') return '0';
+
+  const dotIndex = val.indexOf('.');
+  if (dotIndex === -1) {
+    return val + '.' + '0'.repeat(targetScale);
+  }
+
+  const currentScale = val.length - dotIndex - 1;
+  if (currentScale < targetScale) {
+    return val + '0'.repeat(targetScale - currentScale);
+  }
+
+  return val;
+}
+
+/**
+ * Formats a reconciliation gap quantity preserving the maximum scale among operand quantities.
+ * Avoids trailing zero loss (e.g. 23.3454 - 14.0854 = 9.26 -> 9.2600; 1.85561 - 0.56561 = 1.29 -> 1.29000).
+ * If delta is '0' or zero, returns '0'.
+ * Zero float conversions.
+ */
+export function formatReconciliationGap(
+  deltaQuantity: string,
+  statementQuantity?: string,
+  ledgerQuantity?: string,
+): string {
+  if (!deltaQuantity || deltaQuantity === '0') return '0';
+  const targetScale = Math.max(
+    getDecimalScale(statementQuantity),
+    getDecimalScale(ledgerQuantity),
+    getDecimalScale(deltaQuantity),
+  );
+  return formatDecimalWithScale(deltaQuantity, targetScale);
+}
+
+/**
  * Maps a canonical reconciliation item to its honest documentary status.
  */
 export function deriveDocumentaryStatus(

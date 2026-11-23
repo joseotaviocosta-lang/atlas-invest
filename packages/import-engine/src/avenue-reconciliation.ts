@@ -102,6 +102,40 @@ export interface ReconcileAvenueStatementInput {
  * Compares documented statement positions and cash snapshots against historical ledger-derived
  * positions as of the statement closing date. Zero I/O, zero mutations, zero fabricated trades.
  */
+/**
+ * Pure string utility to determine decimal scale (number of digits after decimal point).
+ * Zero float conversions.
+ */
+function getDecimalScale(val: string | null | undefined): number {
+  if (!val) return 0;
+  const dotIndex = val.indexOf('.');
+  if (dotIndex === -1) return 0;
+  return val.length - dotIndex - 1;
+}
+
+/**
+ * Pure string utility to format a decimal string to a target scale by padding with trailing zeros.
+ * Does not truncate if string already has more digits.
+ * If val === '0', returns '0'.
+ * Zero float conversions.
+ */
+function formatDecimalWithScale(val: string, targetScale: number): string {
+  if (!val || targetScale <= 0) return val;
+  if (val === '0') return '0';
+
+  const dotIndex = val.indexOf('.');
+  if (dotIndex === -1) {
+    return val + '.' + '0'.repeat(targetScale);
+  }
+
+  const currentScale = val.length - dotIndex - 1;
+  if (currentScale < targetScale) {
+    return val + '0'.repeat(targetScale - currentScale);
+  }
+
+  return val;
+}
+
 export function reconcileAvenueStatement(
   input: ReconcileAvenueStatementInput,
 ): AvenueStatementReconciliationResult {
@@ -207,6 +241,11 @@ export function reconcileAvenueStatement(
       });
     } else {
       const delta = stmtQty.subtract(ledgQty);
+      const targetScale = Math.max(
+        getDecimalScale(pos.quantity),
+        getDecimalScale(ledgerPos.quantity),
+      );
+      const formattedDelta = formatDecimalWithScale(delta.toString(), targetScale);
       items.push({
         ticker: rawTicker,
         description: pos.description || matchingAsset.name,
@@ -215,7 +254,7 @@ export function reconcileAvenueStatement(
         currency: matchingAsset.currency ?? 'USD',
         statementQuantity: pos.quantity,
         ledgerQuantity: ledgerPos.quantity,
-        deltaQuantity: delta.toString(),
+        deltaQuantity: formattedDelta,
         statementPrice: pos.price,
         statementMarketValue: pos.marketValue,
         status: 'QUANTITY_MISMATCH',

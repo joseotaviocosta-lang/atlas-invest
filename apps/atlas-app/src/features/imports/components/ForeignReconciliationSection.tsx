@@ -14,6 +14,7 @@ import {
   DOCUMENT_EXHAUSTION_TOOLTIP,
   filterForeignReconciliationItems,
   sortForeignReconciliationItems,
+  formatReconciliationGap,
   type ForeignReconciliationItemViewModel,
 } from '@atlas/ui';
 import { useForeignReconciliation } from '../hooks';
@@ -457,7 +458,9 @@ const ReconciliationItemCard: React.FC<ReconciliationItemCardProps> = ({ item })
               }}
               data-testid={`delta-quantity-${item.ticker}`}
             >
-              {hasGap ? `${item.deltaQuantity} ${item.ticker}` : '0 (Exato)'}
+              {hasGap
+                ? `${formatReconciliationGap(item.deltaQuantity, item.statementQuantity, item.ledgerQuantity)} ${item.ticker}`
+                : '0 (Exato)'}
             </div>
           </div>
         </div>

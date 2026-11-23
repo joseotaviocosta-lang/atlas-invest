@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { PositionValuationDto } from '../types';
 import { Modal, Badge, Button, CopyTickerButton } from '../../../components/ui';
-import { colors, spacing, borderRadius, formatCurrency, formatQuantity, formatPercentage, formatDate, DOCUMENTARY_STATUS_LABELS, DOCUMENTARY_STATUS_BADGE_VARIANTS, DOCUMENT_EXHAUSTION_TOOLTIP } from '@atlas/ui';
+import { colors, spacing, borderRadius, formatCurrency, formatQuantity, formatPercentage, formatDate, DOCUMENTARY_STATUS_LABELS, DOCUMENTARY_STATUS_BADGE_VARIANTS, DOCUMENT_EXHAUSTION_TOOLTIP, formatReconciliationGap } from '@atlas/ui';
 import { registerAndroidBackHandler } from '../../../hooks/useAndroidBackButton';
 import { marketApi } from '../../market/api';
 import { CorporateActionModal } from './CorporateActionModal';
@@ -526,8 +526,15 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
                     fontWeight: 700,
                     color: foreignItem.documentaryStatus === 'RECONCILED' ? colors.positive : colors.warning,
                   }}
+                  data-testid="foreign-reconciliation-gap-value"
                 >
-                  {foreignItem.documentaryStatus === 'RECONCILED' ? '0' : foreignItem.deltaQuantity}
+                  {foreignItem.documentaryStatus === 'RECONCILED'
+                    ? '0'
+                    : formatReconciliationGap(
+                        foreignItem.deltaQuantity,
+                        foreignItem.statementQuantity,
+                        foreignItem.ledgerQuantity,
+                      )}
                 </div>
               </div>
             </div>
