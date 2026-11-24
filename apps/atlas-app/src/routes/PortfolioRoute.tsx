@@ -221,7 +221,9 @@ export const PortfolioRoute: React.FC = () => {
 
         {activeTab === 'allocation' && <AllocationSection />}
 
-        {activeTab === 'performance' && <PerformanceSection />}
+        {activeTab === 'performance' && (
+          <PerformanceSection portfolioId={selectedPortfolio?.id ?? selectedPortfolioId} />
+        )}
 
         {activeTab === 'history' && <HistorySection />}
       </div>

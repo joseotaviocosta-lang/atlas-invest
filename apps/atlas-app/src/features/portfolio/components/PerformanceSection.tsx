@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import { usePortfolio } from '../../../providers/PortfolioProvider';
 import { usePortfolioPerformance, usePortfolioPerformanceSeries } from '../hooks';
 import { PerformanceSeriesChart } from './PerformanceSeriesChart';
-import { ForeignPerformanceSection } from './ForeignPerformanceSection';
 import { ForeignPerformanceHistorySection } from './ForeignPerformanceHistorySection';
 import { Card, StatCard, Skeleton, EmptyState } from '../../../components/ui';
 import {
@@ -22,8 +21,13 @@ const PERIODS: Array<{ label: string; value: PerformancePeriodPreset }> = [
   { label: 'Início', value: 'INCEPTION' },
 ];
 
-export const PerformanceSection: React.FC = () => {
-  const { selectedPortfolioId } = usePortfolio();
+export interface PerformanceSectionProps {
+  portfolioId?: string | null;
+}
+
+export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfolioId }) => {
+  const { selectedPortfolio, selectedPortfolioId: contextPortfolioId } = usePortfolio();
+  const effectivePortfolioId = portfolioId ?? contextPortfolioId ?? selectedPortfolio?.id ?? null;
   const [selectedPeriod, setSelectedPeriod] = useState<PerformancePeriodPreset>('1Y');
   const [selectedBenchmark, setSelectedBenchmark] = useState<'CDI' | 'IBOV' | ''>('CDI');
 
@@ -31,12 +35,12 @@ export const PerformanceSection: React.FC = () => {
     data: perfRes,
     isLoading: isPerfLoading,
     isError: isPerfError,
-  } = usePortfolioPerformance(selectedPortfolioId, selectedPeriod, selectedBenchmark || undefined);
+  } = usePortfolioPerformance(effectivePortfolioId, selectedPeriod, selectedBenchmark || undefined);
 
   const {
     data: seriesRes,
     isLoading: isSeriesLoading,
-  } = usePortfolioPerformanceSeries(selectedPortfolioId, selectedPeriod, selectedBenchmark || undefined);
+  } = usePortfolioPerformanceSeries(effectivePortfolioId, selectedPeriod, selectedBenchmark || undefined);
 
   const seriesVM = useMemo(() => {
     if (!seriesRes?.data) return null;
@@ -47,30 +51,8 @@ export const PerformanceSection: React.FC = () => {
     }
   }, [seriesRes]);
 
-  if (isPerfLoading && isSeriesLoading) {
-    return (
-      <Card>
-        <Skeleton height={280} />
-      </Card>
-    );
-  }
-
-  if (isPerfError || !perfRes?.data) {
-    return (
-      <Card>
-        <EmptyState
-          title="Rentabilidade Indisponível"
-          description="Não foi possível calcular o retorno da carteira para o período selecionado."
-        />
-      </Card>
-    );
-  }
-
-  const { currencies } = perfRes.data;
-  const currencyKeys = Object.keys(currencies);
-  const primaryCurrency = currencyKeys[0] ?? 'BRL';
-  const metric = currencies[primaryCurrency];
-
+  const primaryCurrency = perfRes?.data ? Object.keys(perfRes.data.currencies)[0] ?? 'BRL' : 'BRL';
+  const metric = perfRes?.data?.currencies?.[primaryCurrency];
   const primarySeries = seriesVM?.currencies?.find((c) => c.currency === primaryCurrency) ?? seriesVM?.currencies?.[0];
 
   const twrFormatted = metric?.twr ? formatPercentage(metric.twr, { showSign: true }) : null;
@@ -142,58 +124,71 @@ export const PerformanceSection: React.FC = () => {
         </div>
       </Card>
 
-      {/* Metric Stat Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
-        <StatCard
-          label="Retorno Ponderado (TWR)"
-          value={twrFormatted}
-          subValue="Métrica pura de alocação"
-          changeType={isTwrPositive ? 'positive' : isTwrNegative ? 'negative' : 'neutral'}
-          isPlaceholder={!twrFormatted}
-        />
-        <StatCard
-          label="Taxa Interna de Retorno (XIRR)"
-          value={xirrFormatted}
-          subValue="Ponderado por fluxos e aportes"
-          changeType={isTwrPositive ? 'positive' : isTwrNegative ? 'negative' : 'neutral'}
-          isPlaceholder={!xirrFormatted}
-        />
-        {selectedBenchmark && (
-          <StatCard
-            label={`Benchmark (${selectedBenchmark})`}
-            value={benchmarkReturnFormatted}
-            subValue={diffFormatted ? `Alfa: ${diffFormatted}` : undefined}
-            changeType={diffFormatted && !diffFormatted.startsWith('-') ? 'positive' : 'negative'}
-            isPlaceholder={!benchmarkReturnFormatted}
+      {/* Domestic Performance / Series State */}
+      {isPerfLoading && isSeriesLoading ? (
+        <Card>
+          <Skeleton height={280} />
+        </Card>
+      ) : isPerfError || !perfRes?.data ? (
+        <Card>
+          <EmptyState
+            title="Rentabilidade Indisponível"
+            description="Não foi possível calcular o retorno da carteira para o período selecionado."
           />
-        )}
-      </div>
-
-      {/* SVG Performance Chart */}
-      <Card>
-        <div style={{ marginBottom: '16px' }}>
-          <h4 style={{ margin: '0 0 4px 0', fontSize: '1rem', fontWeight: 600, color: colors.textPrimary }}>
-            Evolução Acumulada
-          </h4>
-          <p style={{ margin: 0, fontSize: '0.8125rem', color: colors.textSecondary }}>
-            Curva de rentabilidade ponderada no tempo versus benchmark oficial
-          </p>
-        </div>
-
-        {primarySeries && primarySeries.points.length > 0 ? (
-          <PerformanceSeriesChart series={primarySeries} height={300} />
-        ) : (
-          <div style={{ padding: '2rem 1rem', textAlign: 'center', color: colors.textSecondary, fontSize: '0.875rem' }}>
-            Dados de série temporal indisponíveis para este período.
+        </Card>
+      ) : (
+        <>
+          {/* Metric Stat Cards */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+            <StatCard
+              label="Retorno Ponderado (TWR)"
+              value={twrFormatted}
+              subValue="Métrica pura de alocação"
+              changeType={isTwrPositive ? 'positive' : isTwrNegative ? 'negative' : 'neutral'}
+              isPlaceholder={!twrFormatted}
+            />
+            <StatCard
+              label="Taxa Interna de Retorno (XIRR)"
+              value={xirrFormatted}
+              subValue="Ponderado por fluxos e aportes"
+              changeType={isTwrPositive ? 'positive' : isTwrNegative ? 'negative' : 'neutral'}
+              isPlaceholder={!xirrFormatted}
+            />
+            {selectedBenchmark && (
+              <StatCard
+                label={`Benchmark (${selectedBenchmark})`}
+                value={benchmarkReturnFormatted}
+                subValue={diffFormatted ? `Alfa: ${diffFormatted}` : undefined}
+                changeType={diffFormatted && !diffFormatted.startsWith('-') ? 'positive' : 'negative'}
+                isPlaceholder={!benchmarkReturnFormatted}
+              />
+            )}
           </div>
-        )}
-      </Card>
 
-      {/* Foreign Performance Section (USD) */}
-      <ForeignPerformanceSection portfolioId={selectedPortfolioId} />
+          {/* SVG Performance Chart */}
+          <Card>
+            <div style={{ marginBottom: '16px' }}>
+              <h4 style={{ margin: '0 0 4px 0', fontSize: '1rem', fontWeight: 600, color: colors.textPrimary }}>
+                Evolução Acumulada
+              </h4>
+              <p style={{ margin: 0, fontSize: '0.8125rem', color: colors.textSecondary }}>
+                Curva de rentabilidade ponderada no tempo versus benchmark oficial
+              </p>
+            </div>
+
+            {primarySeries && primarySeries.points.length > 0 ? (
+              <PerformanceSeriesChart series={primarySeries} height={300} />
+            ) : (
+              <div style={{ padding: '2rem 1rem', textAlign: 'center', color: colors.textSecondary, fontSize: '0.875rem' }}>
+                Dados de série temporal indisponíveis para este período.
+              </div>
+            )}
+          </Card>
+        </>
+      )}
 
       {/* Foreign Performance History & Period Analytics (USD) */}
-      <ForeignPerformanceHistorySection portfolioId={selectedPortfolioId} />
+      <ForeignPerformanceHistorySection portfolioId={effectivePortfolioId} />
     </div>
   );
 };
