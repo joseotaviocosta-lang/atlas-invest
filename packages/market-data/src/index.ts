@@ -557,8 +557,8 @@ export interface MarketDataSymbol {
   assetId: AssetId;
 }
 
-const B3_EXCHANGES = ['B3', 'BVMF', 'B3SA', 'BMFBOVESPA'] as const;
-const US_EXCHANGES = ['NASDAQ', 'NYSE', 'NYSEARCA', 'AMEX', 'OTC'] as const;
+export const B3_EXCHANGES = ['B3', 'BVMF', 'B3SA', 'BMFBOVESPA'] as const;
+export const US_EXCHANGES = ['NASDAQ', 'NYSE', 'NYSEARCA', 'AMEX', 'OTC'] as const;
 
 const SUPPORTED_QUOTE_ASSET_TYPES: readonly AssetType[] = ['STOCK', 'FII', 'ETF', 'BDR'];
 

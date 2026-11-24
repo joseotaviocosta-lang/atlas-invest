@@ -22,8 +22,8 @@ import type {
   PortfolioNewsAlertCandidateDto,
   PortfolioNewsAlertHistoryStatus,
   PortfolioNewsEvent,
-} from './portfolio-news.types.js';
-import type { PersistedPortfolioNewsEventMeta } from './news-state.js';
+} from './portfolio-news.types';
+import type { PersistedPortfolioNewsEventMeta } from './news-state';
 
 const UUID_LIKE_FALLBACK = (): string => {
   const randomUuid =

@@ -21,6 +21,7 @@ import {
   InMemoryMarketDataProvider,
   InMemoryQuoteCache,
   readMarketDataConfigFromEnv,
+  US_EXCHANGES,
 } from '@atlas/market-data';
 import {
   valuePortfolio,
@@ -224,13 +225,17 @@ export class GetPortfolioValuationUseCase {
         const quoteFreshness = freshnessStatus === 'FRESH' ? 'FRESH' : 'STALE';
         const quoteStatus = freshnessStatus === 'FRESH' ? 'EOD' : 'STALE';
 
+        const meta = assetMap.get(assetId);
+        const isUsExchange = meta && (US_EXCHANGES as readonly string[]).includes(meta.exchange.trim().toUpperCase());
+        const quoteSource = isUsExchange && persisted.provider === 'BRAPI' ? 'YAHOO' : persisted.provider;
+
         quotesMap.set(assetId, {
           assetId,
           price: persisted.close,
           currency: persisted.currency as never,
           asOf: persisted.tradingDate.toString(),
           receivedAt: persisted.lastFetchedAt.toISOString(),
-          source: persisted.provider,
+          source: quoteSource,
           status: quoteStatus,
           freshness: quoteFreshness,
           providerSymbol: persisted.providerSymbol,

@@ -87,7 +87,9 @@ export const QuotesTable: React.FC<QuotesTableProps> = ({
                   ? formatCurrency(quote.price, quote.currency)
                   : '—';
                 const dateFormatted = quote?.asOf ? formatDate(quote.asOf) : '—';
-                const source = quote?.source || (quote ? 'BRAPI EOD' : '—');
+                const source = quote?.source === 'YAHOO' || (pos.currency === 'USD' && quote?.source === 'BRAPI')
+                  ? 'Yahoo Finance'
+                  : (quote?.source || (quote ? 'BRAPI EOD' : '—'));
 
                 return (
                   <tr
@@ -144,7 +146,9 @@ export const QuotesTable: React.FC<QuotesTableProps> = ({
             ? formatCurrency(quote.price, quote.currency)
             : '—';
           const dateFormatted = quote?.asOf ? formatDate(quote.asOf) : '—';
-          const source = quote?.source || (quote ? 'BRAPI EOD' : '—');
+          const source = quote?.source === 'YAHOO' || (pos.currency === 'USD' && quote?.source === 'BRAPI')
+            ? 'Yahoo Finance'
+            : (quote?.source || (quote ? 'BRAPI EOD' : '—'));
 
           return (
             <div

@@ -23,8 +23,8 @@ import {
   NewsSourceType,
   PortfolioDailyNewsDigest,
   PortfolioNewsEvent,
-} from './portfolio-news.types.js';
-import { compareEventsByMaterialityAndNovelty } from './news-state.js';
+} from './portfolio-news.types';
+import { compareEventsByMaterialityAndNovelty } from './news-state';
 
 export interface NewsMaterialityInput {
   headline: string;

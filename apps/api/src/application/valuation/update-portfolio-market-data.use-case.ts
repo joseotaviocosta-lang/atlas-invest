@@ -252,7 +252,7 @@ export class UpdatePortfolioMarketDataUseCase {
               tradingDate: hp.date,
               currency: hp.currency,
               close: hp.close.amount,
-              provider: providerName,
+              provider: hp.source,
               providerSymbol: asset.ticker,
             });
 
@@ -292,7 +292,7 @@ export class UpdatePortfolioMarketDataUseCase {
                 tradingDate,
                 currency: q.currency,
                 close: q.price.amount,
-                provider: providerName,
+                provider: q.source,
                 providerSymbol: q.providerSymbol,
               });
 

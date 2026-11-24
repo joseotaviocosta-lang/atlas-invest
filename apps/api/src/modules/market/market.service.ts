@@ -11,6 +11,7 @@ import {
   classifyEodQuoteFreshness,
   AssetFundamentalsService,
   AssetFundamentalsResult,
+  US_EXCHANGES,
 } from '@atlas/market-data';
 import {
   ASSET_REPOSITORY,
@@ -83,11 +84,13 @@ export class MarketService {
       });
       const freshness = freshnessStatus === 'FRESH' ? 'FRESH' : 'STALE';
       quoteFreshness = freshness;
+      const isUsExchange = asset.exchange && (US_EXCHANGES as readonly string[]).includes(asset.exchange.trim().toUpperCase());
+      const provider = isUsExchange && persistedQuote.provider === 'BRAPI' ? 'YAHOO' : persistedQuote.provider;
       quote = {
         price: persistedQuote.close,
         currency: persistedQuote.currency,
         tradingDate: persistedQuote.tradingDate.toString(),
-        provider: persistedQuote.provider,
+        provider,
         freshness,
       };
     }

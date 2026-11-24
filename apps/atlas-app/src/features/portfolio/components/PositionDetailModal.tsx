@@ -81,21 +81,30 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
   const fundamentals = fundamentalsRes?.fundamentals;
   const provenance = fundamentalsRes?.source;
 
+  const hasFundamentalsData = Boolean(
+    fundamentals &&
+      (fundamentals.priceEarnings !== null ||
+        fundamentals.priceToBook !== null ||
+        fundamentals.dividendYield !== null ||
+        fundamentals.returnOnEquity !== null ||
+        fundamentals.marketCap !== null),
+  );
+
   const getFundamentalsBadge = () => {
-    if (!provenance) {
-      if (isLoadingFundamentals) {
-        return <Badge variant="neutral">Carregando...</Badge>;
-      }
+    if (isLoadingFundamentals) {
+      return <Badge variant="neutral">Carregando...</Badge>;
+    }
+    if (!provenance || !hasFundamentalsData || provenance.status === 'UNAVAILABLE') {
       return <Badge variant="neutral">INDISPONÍVEL</Badge>;
     }
+    const providerName = provenance.provider === 'BRAPI' ? 'BRAPI' : provenance.provider || 'PROVEDOR';
     switch (provenance.status) {
       case 'FRESH':
-        return <Badge variant="positive">PROVEDOR (BRAPI)</Badge>;
+        return <Badge variant="positive">{`PROVEDOR (${providerName})`}</Badge>;
       case 'CACHED':
-        return <Badge variant="neutral">CACHE ATIVO</Badge>;
+        return <Badge variant="neutral">{`CACHE ATIVO (${providerName})`}</Badge>;
       case 'STALE':
-        return <Badge variant="warning">CACHE D-1+</Badge>;
-      case 'UNAVAILABLE':
+        return <Badge variant="warning">{`CACHE D-1+ (${providerName})`}</Badge>;
       default:
         return <Badge variant="neutral">INDISPONÍVEL</Badge>;
     }
@@ -134,8 +143,23 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
     : false;
   const resultColor = isPositive ? colors.positive : isNegative ? colors.negative : colors.textSecondary;
 
+  const formatQuoteProvider = (source?: string | null): string => {
+    if (!source || source === 'Sem cotação') return 'Sem cotação';
+    const s = source.toUpperCase();
+    if (s === 'YAHOO') return 'Yahoo Finance';
+    if (s === 'BRAPI') return 'BRAPI';
+    if (s === 'B3' || s === 'B3_DIRECT') return 'B3';
+    if (s === 'STOOQ') return 'Stooq';
+    return source;
+  };
+
   const quoteDateFormatted = position.quote?.asOf ? formatDate(position.quote.asOf) : '—';
-  const quoteSource = position.quote ? (position.quote.source || 'EOD') : 'Sem cotação';
+  const isForeignAsset = position.currency === 'USD' || (position.assetType === 'STOCK' && position.currency !== 'BRL');
+  const rawQuoteSource = position.quote?.source;
+  const quoteSource = rawQuoteSource === 'YAHOO' || (isForeignAsset && rawQuoteSource === 'BRAPI')
+    ? 'YAHOO'
+    : rawQuoteSource || 'EOD';
+  const quoteProviderLabel = position.quote ? formatQuoteProvider(quoteSource) : 'Sem cotação';
   const freshnessLabel = position.quote?.freshness === 'FRESH' ? 'Em dia' : 'D-1';
 
   // Calculate weight % if available or from total
@@ -277,9 +301,19 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
             <span style={{ fontSize: '1rem', fontWeight: 700, color: colors.textPrimary }}>
               {currentPriceFormatted}
             </span>
-            <span style={{ fontSize: '0.6875rem', color: colors.textSecondary, display: 'block', marginTop: '2px' }}>
-              Data: {quoteDateFormatted}
-            </span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginTop: '2px' }}>
+              <span style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>
+                {`Data: ${quoteDateFormatted}`}
+              </span>
+              {position.quote && (
+                <span
+                  data-testid="quote-source-label"
+                  style={{ fontSize: '0.6875rem', color: colors.textSecondary }}
+                >
+                  {`Fonte da cotação: ${quoteProviderLabel}`}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Weight in Portfolio */}
@@ -298,7 +332,7 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
               {calculatedWeight ? `${calculatedWeight}%` : '—'}
             </span>
             <span style={{ fontSize: '0.6875rem', color: colors.textSecondary, display: 'block', marginTop: '2px' }}>
-              Fonte: {quoteSource}
+              Cálculo derivado (Patrimônio)
             </span>
           </div>
         </div>
@@ -322,8 +356,13 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
                 <span style={{ fontSize: '0.875rem', fontWeight: 700, color: colors.textPrimary }}>
                   Indicadores Fundamentalistas
                 </span>
-                <span style={{ fontSize: '0.6875rem', color: colors.textSecondary, display: 'block', marginTop: '2px' }}>
-                  Métricas descritivas públicas de mercado. Caráter exclusivamente informativo.
+                <span
+                  data-testid="fundamentals-source-label"
+                  style={{ fontSize: '0.6875rem', color: colors.textSecondary, display: 'block', marginTop: '2px' }}
+                >
+                  {hasFundamentalsData
+                    ? `Provedor de indicadores: ${provenance?.provider ?? 'BRAPI'} • Caráter exclusivamente informativo.`
+                    : 'Indicadores fundamentalistas públicos indisponíveis para este ativo no provedor atual.'}
                 </span>
               </div>
               <div data-testid="fundamentals-status-badge">

@@ -26,8 +26,8 @@ import type {
   PortfolioNewsEvent,
   PortfolioNewsEventStateType,
   PortfolioNewsStateSummary,
-} from './portfolio-news.types.js';
-import { normalizeHeadlineForMatch, stripPublisherTail } from './news-canonicalizer.js';
+} from './portfolio-news.types';
+import { normalizeHeadlineForMatch, stripPublisherTail } from './news-canonicalizer';
 
 export interface PersistedPortfolioNewsEventMeta {
   official?: boolean;
