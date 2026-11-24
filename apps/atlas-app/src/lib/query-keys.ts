@@ -25,6 +25,8 @@ export const portfolioKeys = {
     [...portfolioKeys.performances(), id, { startDate, endDate, benchmark: benchmark ?? '' }] as const,
   performanceSeries: (id: string, startDate: string, endDate: string, benchmark?: string) =>
     [...portfolioKeys.performances(), id, 'series', { startDate, endDate, benchmark: benchmark ?? '' }] as const,
+  foreignPerformance: (id: string, currency: string = 'USD') =>
+    [...portfolioKeys.all, 'foreign-performance', id, currency] as const,
   histories: () => [...portfolioKeys.all, 'history'] as const,
   history: (id: string, filters?: Record<string, unknown>) =>
     [...portfolioKeys.histories(), id, filters ?? {}] as const,

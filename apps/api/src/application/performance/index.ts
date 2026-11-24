@@ -19,3 +19,5 @@ export * from './active-performance-read-models';
 export * from './rolling-analytics-read-models';
 export * from './tail-risk-read-models';
 export * from './scenario-read-models';
+export * from './get-foreign-performance.use-case';
+export * from './foreign-performance.read-models';

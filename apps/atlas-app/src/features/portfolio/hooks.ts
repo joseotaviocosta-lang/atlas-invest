@@ -6,6 +6,7 @@ import type {
   PortfolioValuationResponse,
   PortfolioAllocationResponse,
   PortfolioPerformanceResponse,
+  ForeignPortfolioPerformanceResponse,
   PortfolioHistoryResponse,
   IngestionReceiptDto,
 } from './types';
@@ -104,6 +105,21 @@ export function usePortfolioHistory(portfolioId: string | null, limit = 50) {
     },
     enabled: Boolean(portfolioId),
     staleTime: 60 * 1000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useForeignPerformance(portfolioId: string | null, currency = 'USD') {
+  return useQuery<ForeignPortfolioPerformanceResponse>({
+    queryKey: portfolioId
+      ? portfolioKeys.foreignPerformance(portfolioId, currency)
+      : ['foreign-performance', 'none'],
+    queryFn: () => {
+      if (!portfolioId) throw new Error('No portfolio selected');
+      return portfolioApi.getForeignPerformance(portfolioId, currency);
+    },
+    enabled: Boolean(portfolioId),
+    staleTime: 30 * 1000,
     refetchOnWindowFocus: true,
   });
 }

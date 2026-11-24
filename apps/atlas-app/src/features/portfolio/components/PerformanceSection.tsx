@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { usePortfolio } from '../../../providers/PortfolioProvider';
 import { usePortfolioPerformance, usePortfolioPerformanceSeries } from '../hooks';
 import { PerformanceSeriesChart } from './PerformanceSeriesChart';
+import { ForeignPerformanceSection } from './ForeignPerformanceSection';
 import { Card, StatCard, Skeleton, EmptyState } from '../../../components/ui';
 import {
   colors,
@@ -186,6 +187,9 @@ export const PerformanceSection: React.FC = () => {
           </div>
         )}
       </Card>
+
+      {/* Foreign Performance Section (USD) */}
+      <ForeignPerformanceSection portfolioId={selectedPortfolioId} />
     </div>
   );
 };

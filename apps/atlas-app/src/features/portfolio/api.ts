@@ -4,6 +4,7 @@ import type {
   PortfolioValuationResponse,
   PortfolioAllocationResponse,
   PortfolioPerformanceResponse,
+  ForeignPortfolioPerformanceResponse,
   PortfolioHistoryResponse,
   IngestionReceiptDto,
 } from './types';
@@ -48,6 +49,16 @@ export const portfolioApi = {
     const bQuery = benchmark ? `&benchmark=${benchmark}` : '';
     return apiClient.get<PortfolioPerformanceResponse>(
       `/api/v1/portfolios/${portfolioId}/performance?startDate=${startDate}&endDate=${endDate}${bQuery}`
+    );
+  },
+
+  async getForeignPerformance(
+    portfolioId: string,
+    currency?: string
+  ): Promise<ForeignPortfolioPerformanceResponse> {
+    const cQuery = currency ? `?currency=${currency}` : '';
+    return apiClient.get<ForeignPortfolioPerformanceResponse>(
+      `/api/v1/portfolios/${portfolioId}/foreign-performance${cQuery}`
     );
   },
 

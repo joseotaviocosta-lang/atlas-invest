@@ -6,6 +6,7 @@ import { PortfolioSummaryCards } from '../features/portfolio/components/Portfoli
 import { PositionsTable } from '../features/portfolio/components/PositionsTable';
 import { DocumentaryExceptionsBanner } from '../features/portfolio/components/DocumentaryExceptionsBanner';
 import { ForeignPortfolioCompletenessCard } from '../features/portfolio/components/ForeignPortfolioCompletenessCard';
+import { ForeignPerformanceSection } from '../features/portfolio/components/ForeignPerformanceSection';
 import { AllocationSection } from '../features/portfolio/components/AllocationSection';
 import { PerformanceSection } from '../features/portfolio/components/PerformanceSection';
 import { HistorySection } from '../features/portfolio/components/HistorySection';
@@ -204,6 +205,9 @@ export const PortfolioRoute: React.FC = () => {
             <ForeignPortfolioCompletenessCard
               portfolioId={selectedPortfolio?.id ?? selectedPortfolioId}
               valuation={effectiveValuation}
+            />
+            <ForeignPerformanceSection
+              portfolioId={selectedPortfolio?.id ?? selectedPortfolioId}
             />
             <PositionsTable
               positions={positions}

@@ -18,7 +18,7 @@ import {
   ApiBody,
   ApiBearerAuth,
 } from '@nestjs/swagger';
-import { GetPortfolioPerformanceUseCase } from '../../application/performance';
+import { GetPortfolioPerformanceUseCase, GetForeignPerformanceUseCase } from '../../application/performance';
 import { GetPortfolioPerformanceSeriesUseCase } from '../../application/performance/get-portfolio-performance-series.use-case';
 import { GetPortfolioRiskMetricsUseCase } from '../../application/performance/get-portfolio-risk-metrics.use-case';
 import { GetPortfolioRiskAdjustedMetricsUseCase } from '../../application/performance/get-portfolio-risk-adjusted-metrics.use-case';
@@ -58,7 +58,31 @@ export class PerformanceController {
     private readonly runPortfolioScenarioUseCase: RunPortfolioScenarioUseCase,
     @Inject(GetPortfolioIntelligenceSummaryUseCase)
     private readonly getPortfolioIntelligenceSummaryUseCase: GetPortfolioIntelligenceSummaryUseCase,
+    @Inject(GetForeignPerformanceUseCase)
+    private readonly getForeignPerformanceUseCase: GetForeignPerformanceUseCase,
   ) {}
+
+  @Get(':portfolioId/foreign-performance')
+  @ApiOperation({
+    summary: 'Get read-only foreign portfolio performance in native currency (USD)',
+  })
+  @ApiParam({ name: 'portfolioId', description: 'UUID of the portfolio' })
+  @ApiQuery({ name: 'currency', required: false, description: 'Target currency (defaults to USD)' })
+  @ApiResponse({ status: 200, description: 'Foreign performance read model' })
+  @ApiResponse({ status: 404, description: 'Portfolio not found or unauthorized' })
+  @ApiResponse({ status: 422, description: 'Replay failure' })
+  async getForeignPerformance(
+    @Param('portfolioId', UUIDParamPipe) portfolioId: string,
+    @Query('currency') currency: string | undefined,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    const data = await this.getForeignPerformanceUseCase.execute({
+      portfolioId,
+      userId: principal.userId,
+      currency,
+    });
+    return { data };
+  }
 
   @Get(':portfolioId/performance')
   @ApiOperation({

@@ -1399,3 +1399,90 @@ export interface HistoricalContributionInsightsDto {
   };
   modelVersion: string;
 }
+
+// --- Foreign Performance Types (APP-23C-R4A-R14) ---
+
+export type ForeignPerformanceConfidenceStatus = 'COMPLETE' | 'PARTIAL' | 'UNKNOWN';
+
+export interface ForeignPerformanceCorporateAction {
+  ticker: string;
+  type: string;
+  ratio?: string;
+  tradeDate: string;
+  notes: string;
+}
+
+export interface ForeignPerformancePosition {
+  assetId: string;
+  ticker: string;
+  name: string;
+  exchange: string;
+  currency: string;
+  quantity: string;
+  averageCost: string;
+  costBasis: string;
+  currentPrice: string | null;
+  marketValue: string | null;
+  unrealizedGainLoss: string | null;
+  unrealizedGainLossPercent: string | null;
+  realizedGainLoss: string;
+  grossIncome: string;
+  foreignWithholding: string;
+  netIncome: string;
+  totalReturn: string | null;
+  totalReturnPercent: string | null;
+  quoteSource: string;
+  quoteStatus: string;
+  quoteDate: string | null;
+  hasCorporateAction: boolean;
+  corporateActionSummary: string | null;
+  confidence: ForeignPerformanceConfidenceStatus;
+  documentaryStatus: string;
+  documentaryGap: string | null;
+  notes: string | null;
+}
+
+export interface ForeignPerformanceTotals {
+  currency: string;
+  marketValue: string;
+  costBasis: string;
+  unrealizedGainLoss: string;
+  unrealizedGainLossPercent: string;
+  realizedGainLoss: string;
+  grossIncome: string;
+  foreignWithholding: string;
+  netIncome: string;
+  totalReturn: string;
+  totalReturnPercent: string;
+}
+
+export interface ForeignPerformanceConfidence {
+  status: ForeignPerformanceConfidenceStatus;
+  warning: string;
+  taxDisclaimer: string;
+  safeCopy: string;
+  positionsCount: number;
+  completeCount: number;
+  partialCount: number;
+}
+
+export interface ForeignPortfolioPerformanceData {
+  portfolioId: string;
+  currency: string;
+  asOf: string;
+  period: string;
+  account: {
+    id: string | null;
+    name: string;
+    label: string;
+    currency: string;
+  };
+  confidence: ForeignPerformanceConfidence;
+  totals: ForeignPerformanceTotals;
+  positions: ForeignPerformancePosition[];
+  corporateActions: ForeignPerformanceCorporateAction[];
+}
+
+export interface ForeignPortfolioPerformanceResponse {
+  data: ForeignPortfolioPerformanceData;
+}
