@@ -201,7 +201,10 @@ export const PortfolioRoute: React.FC = () => {
           <div>
             <PortfolioSummaryCards valuation={effectiveValuation} isLoading={isLoadingValuation && !effectiveValuation} />
             <DocumentaryExceptionsBanner positions={positions} />
-            <ForeignPortfolioCompletenessCard portfolioId={selectedPortfolio?.id ?? selectedPortfolioId} />
+            <ForeignPortfolioCompletenessCard
+              portfolioId={selectedPortfolio?.id ?? selectedPortfolioId}
+              valuation={effectiveValuation}
+            />
             <PositionsTable
               positions={positions}
               isLoading={isLoadingValuation && !effectiveValuation}

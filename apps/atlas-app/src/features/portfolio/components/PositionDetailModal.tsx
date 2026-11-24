@@ -135,7 +135,7 @@ export const PositionDetailModal: React.FC<PositionDetailModalProps> = ({
   const resultColor = isPositive ? colors.positive : isNegative ? colors.negative : colors.textSecondary;
 
   const quoteDateFormatted = position.quote?.asOf ? formatDate(position.quote.asOf) : '—';
-  const quoteSource = position.quote?.source || 'BRAPI EOD';
+  const quoteSource = position.quote ? (position.quote.source || 'EOD') : 'Sem cotação';
   const freshnessLabel = position.quote?.freshness === 'FRESH' ? 'Em dia' : 'D-1';
 
   // Calculate weight % if available or from total

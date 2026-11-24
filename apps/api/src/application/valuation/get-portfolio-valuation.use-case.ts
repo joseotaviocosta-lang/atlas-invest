@@ -1,6 +1,7 @@
 import {
   Inject,
   Injectable,
+  Optional,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -16,6 +17,7 @@ import { replayPortfolio, PortfolioReplayError } from '@atlas/portfolio-engine';
 import {
   classifyEodQuoteFreshness,
   MarketDataService,
+  MarketDataProvider,
   InMemoryMarketDataProvider,
   InMemoryQuoteCache,
   readMarketDataConfigFromEnv,
@@ -33,6 +35,7 @@ import {
   MARKET_QUOTE_REPOSITORY,
   FX_OBSERVATION_REPOSITORY,
 } from '../../database/tokens';
+import { MARKET_DATA_PROVIDER } from '../../market-data/tokens';
 import { IFxObservationRepository } from '@atlas/database';
 import { ValuationFxRate } from '@atlas/valuation-engine';
 import { PortfolioValuationReadModel } from './read-models';
@@ -52,11 +55,14 @@ export class GetPortfolioValuationUseCase {
     private readonly marketQuoteRepository: IMarketQuoteRepository,
     @Inject(FX_OBSERVATION_REPOSITORY)
     private readonly fxObservationRepository: IFxObservationRepository,
+    @Optional()
+    @Inject(MARKET_DATA_PROVIDER)
+    private readonly injectedMarketDataProvider?: MarketDataProvider,
   ) {
     const cfg = readMarketDataConfigFromEnv({
-      MARKET_DATA_PROVIDER: 'IN_MEMORY',
+      MARKET_DATA_PROVIDER: this.injectedMarketDataProvider?.provider ?? 'IN_MEMORY',
     } as unknown as Record<string, string>);
-    const provider = new InMemoryMarketDataProvider();
+    const provider = this.injectedMarketDataProvider ?? new InMemoryMarketDataProvider();
     this.marketDataService = new MarketDataService({
       provider,
       cache: new InMemoryQuoteCache(),

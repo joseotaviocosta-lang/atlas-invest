@@ -615,6 +615,17 @@ export function resolveMarketDataSymbol(
     return { provider, providerSymbol: `${ticker}${suffix}`, assetId: ref.assetId };
   }
   if ((US_EXCHANGES as readonly string[]).includes(exchange)) {
+    if (ticker === 'BRKB' || ticker === 'BRK.B') {
+      if (provider === 'YAHOO') {
+        return { provider, providerSymbol: 'BRK-B', assetId: ref.assetId };
+      }
+      if (provider === 'STOOQ') {
+        return { provider, providerSymbol: 'brk-b.us', assetId: ref.assetId };
+      }
+    }
+    if (provider === 'STOOQ') {
+      return { provider, providerSymbol: `${ticker.toLowerCase()}.us`, assetId: ref.assetId };
+    }
     return { provider, providerSymbol: ticker, assetId: ref.assetId };
   }
   return { provider, providerSymbol: `${ticker}.${exchange}`, assetId: ref.assetId };
@@ -2192,6 +2203,368 @@ export class BrapiHistoricalMarketDataProvider implements HistoricalMarketDataPr
     }
 
     return prices;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Yahoo Finance Provider Adapter (Phase 5J / APP-23C-R4A-R13)
+// ---------------------------------------------------------------------------
+
+export interface YahooAdapterOptions {
+  timeoutMs?: number;
+  fetchFn?: typeof fetch;
+}
+
+export class YahooProviderAdapter implements MarketDataProvider {
+  readonly provider: MarketDataSource = 'YAHOO';
+  private readonly timeoutMs: number;
+  private readonly fetchFn: typeof fetch;
+
+  constructor(options: YahooAdapterOptions = {}) {
+    this.timeoutMs = options.timeoutMs ?? MARKET_DATA_DEFAULT_TIMEOUT_MS;
+    this.fetchFn = options.fetchFn ?? globalThis.fetch;
+  }
+
+  async getQuote(ref: MarketDataAssetRef): Promise<MarketQuote> {
+    const batch = await this.getQuotes([ref]);
+    const quote = batch.quotes[0];
+    if (quote) {
+      return quote;
+    }
+    const err = batch.unavailable[0];
+    if (err) {
+      throw new MarketDataError(
+        `Failed to fetch quote for asset '${ref.ticker}': ${err.code}`,
+        err.code,
+        { retryable: err.retryable, assetId: ref.assetId },
+      );
+    }
+    throw new MarketDataError(
+      `Quote not found for asset '${ref.ticker}'`,
+      'MARKET_DATA.SYMBOL_NOT_FOUND',
+      { retryable: false, assetId: ref.assetId },
+    );
+  }
+
+  async getQuotes(refs: readonly MarketDataAssetRef[]): Promise<BatchQuoteResult> {
+    if (refs.length === 0) return createEmptyBatchResult();
+    const result: BatchQuoteResult = createEmptyBatchResult();
+
+    for (const ref of refs) {
+      try {
+        const symbolObj = resolveMarketDataSymbol(ref, 'YAHOO');
+        const symbol = symbolObj.providerSymbol;
+
+        const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+
+        let res: Response;
+        try {
+          res = await this.fetchFn(url, {
+            method: 'GET',
+            headers: {
+              'User-Agent': 'Atlas-Invest/0.4.0',
+              Accept: 'application/json',
+            },
+            signal: controller.signal,
+          });
+        } catch (fetchErr: unknown) {
+          clearTimeout(timeout);
+          const isTimeout = fetchErr instanceof Error && fetchErr.name === 'AbortError';
+          result.unavailable.push({
+            assetId: ref.assetId,
+            code: isTimeout ? 'MARKET_DATA.TIMEOUT' : 'MARKET_DATA.PROVIDER_UNAVAILABLE',
+            retryable: true,
+          });
+          continue;
+        }
+        clearTimeout(timeout);
+
+        if (res.status === 404) {
+          result.unavailable.push({
+            assetId: ref.assetId,
+            code: 'MARKET_DATA.SYMBOL_NOT_FOUND',
+            retryable: false,
+          });
+          continue;
+        }
+
+        if (res.status === 429) {
+          result.unavailable.push({
+            assetId: ref.assetId,
+            code: 'MARKET_DATA.RATE_LIMITED',
+            retryable: true,
+          });
+          continue;
+        }
+
+        if (!res.ok) {
+          result.unavailable.push({
+            assetId: ref.assetId,
+            code: 'MARKET_DATA.PROVIDER_UNAVAILABLE',
+            retryable: res.status >= 500,
+          });
+          continue;
+        }
+
+        const data = (await res.json()) as {
+          chart?: {
+            result?: Array<{
+              meta?: {
+                symbol?: string;
+                currency?: string;
+                regularMarketPrice?: number;
+                regularMarketTime?: number;
+              };
+              indicators?: {
+                quote?: Array<{
+                  close?: (number | null)[];
+                }>;
+              };
+            }>;
+            error?: unknown;
+          };
+        };
+
+        if (data.chart?.error || !data.chart?.result || data.chart.result.length === 0) {
+          result.unavailable.push({
+            assetId: ref.assetId,
+            code: 'MARKET_DATA.INVALID_RESPONSE',
+            retryable: false,
+          });
+          continue;
+        }
+
+        const chartItem = data.chart.result[0];
+        const meta = chartItem?.meta;
+        const closes = chartItem?.indicators?.quote?.[0]?.close?.filter(
+          (c): c is number => c !== null && c !== undefined,
+        );
+        const rawPrice = meta?.regularMarketPrice ?? (closes && closes.length > 0 ? closes[closes.length - 1] : undefined);
+
+        const priceStr = toCanonicalDecimalString(rawPrice);
+        if (!priceStr || priceStr === '0' || priceStr.startsWith('-')) {
+          result.unavailable.push({
+            assetId: ref.assetId,
+            code: 'MARKET_DATA.INVALID_PRICE',
+            retryable: false,
+          });
+          continue;
+        }
+
+        const quoteCurrency = meta?.currency ?? ref.currency;
+        if (ref.currency && quoteCurrency && ref.currency !== quoteCurrency) {
+          result.unavailable.push({
+            assetId: ref.assetId,
+            code: 'MARKET_DATA.INVALID_RESPONSE',
+            retryable: false,
+          });
+          continue;
+        }
+
+        const nowIso = new Date().toISOString();
+        const marketTime = meta?.regularMarketTime
+          ? new Date(meta.regularMarketTime * 1000).toISOString()
+          : undefined;
+        const asOf = marketTime ?? nowIso;
+
+        const quote = createMarketQuote({
+          assetId: ref.assetId,
+          price: priceStr,
+          currency: quoteCurrency,
+          asOf,
+          receivedAt: nowIso,
+          marketTime,
+          source: 'YAHOO',
+          status: 'EOD',
+          providerSymbol: symbol,
+        });
+
+        result.quotes.push(quote);
+      } catch (err: unknown) {
+        const code = err instanceof MarketDataError ? err.code : 'MARKET_DATA.INVALID_RESPONSE';
+        result.unavailable.push({
+          assetId: ref.assetId,
+          code,
+          retryable: false,
+        });
+      }
+    }
+
+    return result;
+  }
+}
+
+export class YahooHistoricalMarketDataProvider implements HistoricalMarketDataProvider {
+  readonly provider: MarketDataSource = 'YAHOO';
+  private readonly timeoutMs: number;
+  private readonly fetchFn: typeof fetch;
+
+  constructor(options: YahooAdapterOptions = {}) {
+    this.timeoutMs = options.timeoutMs ?? 15000;
+    this.fetchFn = options.fetchFn ?? globalThis.fetch;
+  }
+
+  async getDailyPrice(assetRef: MarketDataAssetRef, date: LocalDate): Promise<HistoricalMarketPrice> {
+    const prices = await this.getDailyPrices(assetRef, date, date);
+    const found = prices.find((p) => p.date.equals(date));
+    if (!found) {
+      throw new MarketDataError(
+        `Historical price not found for ${assetRef.ticker} on ${date.toString()}`,
+        'MARKET_DATA.SYMBOL_NOT_FOUND',
+        { retryable: false, assetId: assetRef.assetId },
+      );
+    }
+    return found;
+  }
+
+  async getDailyPrices(
+    assetRef: MarketDataAssetRef,
+    from: LocalDate,
+    to: LocalDate,
+  ): Promise<HistoricalMarketPrice[]> {
+    const symbolObj = resolveMarketDataSymbol(assetRef, 'YAHOO');
+    const symbol = symbolObj.providerSymbol;
+
+    const fromTs = Math.floor(Date.UTC(from.year, from.month - 1, from.day) / 1000);
+    const toTs = Math.floor(Date.UTC(to.year, to.month - 1, to.day + 1) / 1000);
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?period1=${fromTs}&period2=${toTs}&interval=1d`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    let response: Response;
+    try {
+      response = await this.fetchFn(url, {
+        headers: { 'User-Agent': 'Atlas-Invest/0.4.0', Accept: 'application/json' },
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (!response.ok) {
+      throw new MarketDataError(
+        `Historical provider error: ${response.status}`,
+        'MARKET_DATA.PROVIDER_UNAVAILABLE',
+        { retryable: response.status >= 500, assetId: assetRef.assetId },
+      );
+    }
+
+    const data = (await response.json()) as {
+      chart?: {
+        result?: Array<{
+          meta?: { currency?: string };
+          timestamp?: number[];
+          indicators?: { quote?: Array<{ close?: (number | null)[] }> };
+        }>;
+      };
+    };
+
+    const res = data.chart?.result?.[0];
+    if (!res?.timestamp || !res?.indicators?.quote?.[0]?.close) return [];
+
+    const currency = (res.meta?.currency ?? assetRef.currency) as Currency;
+    const timestamps = res.timestamp;
+    const closes = res.indicators.quote[0].close;
+    const prices: HistoricalMarketPrice[] = [];
+
+    for (let i = 0; i < timestamps.length; i++) {
+      const ts = timestamps[i];
+      const closeNum = closes[i];
+      if (ts === undefined || closeNum === null || closeNum === undefined) continue;
+
+      const d = new Date(ts * 1000);
+      const priceDate = LocalDate.fromParts(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+      if (priceDate.compare(from) < 0 || priceDate.compare(to) > 0) continue;
+
+      const priceStr = toCanonicalDecimalString(closeNum);
+      if (!priceStr) continue;
+
+      prices.push({
+        assetId: assetRef.assetId,
+        date: priceDate,
+        close: Money.from(priceStr, currency),
+        currency,
+        source: 'YAHOO',
+        status: 'EXACT',
+      });
+    }
+
+    return prices;
+  }
+}
+
+export class RoutingMarketDataProvider implements MarketDataProvider {
+  readonly provider: MarketDataSource;
+
+  constructor(
+    private readonly b3Provider: MarketDataProvider,
+    private readonly usProvider: MarketDataProvider,
+  ) {
+    this.provider = b3Provider.provider;
+  }
+
+  async getQuote(ref: MarketDataAssetRef): Promise<MarketQuote> {
+    const exchange = ref.exchange.trim().toUpperCase();
+    if ((US_EXCHANGES as readonly string[]).includes(exchange)) {
+      return this.usProvider.getQuote(ref);
+    }
+    return this.b3Provider.getQuote(ref);
+  }
+
+  async getQuotes(refs: readonly MarketDataAssetRef[]): Promise<BatchQuoteResult> {
+    const b3Refs: MarketDataAssetRef[] = [];
+    const usRefs: MarketDataAssetRef[] = [];
+    for (const ref of refs) {
+      const exchange = ref.exchange.trim().toUpperCase();
+      if ((US_EXCHANGES as readonly string[]).includes(exchange)) {
+        usRefs.push(ref);
+      } else {
+        b3Refs.push(ref);
+      }
+    }
+
+    const [b3Result, usResult] = await Promise.all([
+      b3Refs.length > 0 ? this.b3Provider.getQuotes(b3Refs) : Promise.resolve(createEmptyBatchResult()),
+      usRefs.length > 0 ? this.usProvider.getQuotes(usRefs) : Promise.resolve(createEmptyBatchResult()),
+    ]);
+
+    return {
+      quotes: [...b3Result.quotes, ...usResult.quotes],
+      unavailable: [...b3Result.unavailable, ...usResult.unavailable],
+    };
+  }
+}
+
+export class RoutingHistoricalMarketDataProvider implements HistoricalMarketDataProvider {
+  readonly provider: MarketDataSource;
+
+  constructor(
+    private readonly b3Provider: HistoricalMarketDataProvider,
+    private readonly usProvider: HistoricalMarketDataProvider,
+  ) {
+    this.provider = b3Provider.provider;
+  }
+
+  async getDailyPrice(assetRef: MarketDataAssetRef, date: LocalDate): Promise<HistoricalMarketPrice> {
+    const exchange = assetRef.exchange.trim().toUpperCase();
+    if ((US_EXCHANGES as readonly string[]).includes(exchange)) {
+      return this.usProvider.getDailyPrice(assetRef, date);
+    }
+    return this.b3Provider.getDailyPrice(assetRef, date);
+  }
+
+  async getDailyPrices(
+    assetRef: MarketDataAssetRef,
+    from: LocalDate,
+    to: LocalDate,
+  ): Promise<HistoricalMarketPrice[]> {
+    const exchange = assetRef.exchange.trim().toUpperCase();
+    if ((US_EXCHANGES as readonly string[]).includes(exchange)) {
+      return this.usProvider.getDailyPrices(assetRef, from, to);
+    }
+    return this.b3Provider.getDailyPrices(assetRef, from, to);
   }
 }
 

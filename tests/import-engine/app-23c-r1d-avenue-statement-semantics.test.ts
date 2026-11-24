@@ -162,10 +162,10 @@ describe('PROJECT ATLAS — APP-23C-R1D: Avenue Statement Human-Homologation Fix
       expect(resolved.unresolvedLabel).toBe(false);
     });
 
-    it('clearing account number 6AU-69434 is NOT an institution', () => {
-      // 6AU-69434 does not match any institution alias
-      expect(resolveCustodyInstitution('6AU-69434')).toBeNull();
-      const resolved = resolveDocumentCustody('6AU-69434');
+    it('clearing account number 6AU-99999 is NOT an institution', () => {
+      // Unrecognized clearing account number does not match any institution alias
+      expect(resolveCustodyInstitution('6AU-99999')).toBeNull();
+      const resolved = resolveDocumentCustody('6AU-99999');
       expect(resolved.institutionCode).toBeNull();
     });
   });

@@ -14,6 +14,10 @@ import {
   BrapiHistoricalMarketDataProvider,
   InMemoryMarketDataProvider,
   InMemoryHistoricalMarketDataProvider,
+  YahooProviderAdapter,
+  YahooHistoricalMarketDataProvider,
+  RoutingMarketDataProvider,
+  RoutingHistoricalMarketDataProvider,
   assetRefFromAsset,
   normalizeTradingDate,
   daysBetweenLocalDates,
@@ -123,8 +127,13 @@ export class UpdatePortfolioMarketDataUseCase {
       });
       historicalProvider = inMemoryHist;
     } else if (params.providerOverride === 'BRAPI') {
-      marketDataProvider = new BrapiProviderAdapter();
-      historicalProvider = new BrapiHistoricalMarketDataProvider();
+      const brapi = new BrapiProviderAdapter();
+      const yahoo = new YahooProviderAdapter();
+      marketDataProvider = new RoutingMarketDataProvider(brapi, yahoo);
+      historicalProvider = new RoutingHistoricalMarketDataProvider(
+        new BrapiHistoricalMarketDataProvider(),
+        new YahooHistoricalMarketDataProvider(),
+      );
     }
 
     const providerName = marketDataProvider.provider;

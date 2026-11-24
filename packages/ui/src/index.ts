@@ -61,6 +61,7 @@ export * from './view-models/notification-center.view-model';
 export * from './view-models/corporate-action.view-model';
 export * from './view-models/foreign-reconciliation.view-model';
 export * from './view-models/foreign-portfolio-completeness.view-model';
+export * from './view-models/foreign-quote-coverage.view-model';
 
 import { colors } from './tokens/colors';
 import { spacing } from './tokens/spacing';

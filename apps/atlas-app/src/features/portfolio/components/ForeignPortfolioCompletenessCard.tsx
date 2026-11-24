@@ -10,17 +10,23 @@ import {
   spacing,
   borderRadius,
   deriveForeignPortfolioCompleteness,
+  deriveForeignQuoteCoverage,
   DOCUMENT_EXHAUSTION_TOOLTIP,
+  formatCurrency,
+  formatPercentage,
 } from '@atlas/ui';
 import { useForeignReconciliation } from '../../imports/hooks';
+import type { PortfolioValuationData } from '../types';
 
 export interface ForeignPortfolioCompletenessCardProps {
   portfolioId?: string | null;
+  valuation?: PortfolioValuationData | null;
   style?: React.CSSProperties;
 }
 
 export const ForeignPortfolioCompletenessCard: React.FC<ForeignPortfolioCompletenessCardProps> = ({
   portfolioId,
+  valuation,
   style,
 }) => {
   const navigate = useNavigate();
@@ -31,6 +37,11 @@ export const ForeignPortfolioCompletenessCard: React.FC<ForeignPortfolioComplete
   const completeness = React.useMemo(() => {
     return deriveForeignPortfolioCompleteness(recData);
   }, [recData]);
+
+  // Derive quote coverage purely from valuation data (separate contract from reconciliation)
+  const quoteCoverage = React.useMemo(() => {
+    return deriveForeignQuoteCoverage(valuation?.positions, valuation?.totalsByCurrency, 'USD');
+  }, [valuation]);
 
   // If loading or no statement baseline and no foreign positions, omit to prevent layout clutter
   if (!portfolioId || isLoading) {
@@ -315,6 +326,129 @@ export const ForeignPortfolioCompletenessCard: React.FC<ForeignPortfolioComplete
             </div>
           )}
         </div>
+
+        {/* Foreign Market Data & Quote Coverage Section (APP-23C-R4A-R13) */}
+        {quoteCoverage.totalForeignPositions > 0 && (
+          <div
+            data-testid="foreign-quote-coverage-section"
+            style={{
+              marginTop: `${spacing.sm}px`,
+              padding: `${spacing.md}px`,
+              backgroundColor: colors.surfaceElevated,
+              borderRadius: `${borderRadius.md}px`,
+              border: `1px solid ${colors.border}`,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '8px',
+                marginBottom: `${spacing.sm}px`,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '1rem' }}>📈</span>
+                <span style={{ fontSize: '0.875rem', fontWeight: 600, color: colors.textPrimary }}>
+                  Cotações e Precificação Internacional (USD)
+                </span>
+              </div>
+              <Badge
+                variant={quoteCoverage.status === 'COMPLETE' ? 'positive' : quoteCoverage.status === 'PARTIAL' ? 'warning' : 'neutral'}
+                data-testid="quote-coverage-badge"
+              >
+                {quoteCoverage.status === 'COMPLETE'
+                  ? `Cotações: Completa (${quoteCoverage.quotedPositions}/${quoteCoverage.totalForeignPositions})`
+                  : quoteCoverage.status === 'PARTIAL'
+                  ? `Cotações: Parcial (${quoteCoverage.quotedPositions}/${quoteCoverage.totalForeignPositions})`
+                  : 'Sem Cotações'}
+              </Badge>
+            </div>
+
+            {quoteCoverage.nativeTotals && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+                  gap: `${spacing.sm}px`,
+                  marginBottom: '8px',
+                }}
+              >
+                <div
+                  style={{
+                    backgroundColor: colors.surface,
+                    padding: `${spacing.sm}px ${spacing.md}px`,
+                    borderRadius: `${borderRadius.sm}px`,
+                    border: `1px solid ${colors.border}`,
+                  }}
+                >
+                  <span style={{ fontSize: '0.6875rem', color: colors.textSecondary, display: 'block' }}>
+                    Patrimônio (USD)
+                  </span>
+                  <strong style={{ fontSize: '1rem', color: colors.textPrimary }}>
+                    {quoteCoverage.nativeTotals.totalMarketValue
+                      ? formatCurrency(quoteCoverage.nativeTotals.totalMarketValue, 'USD')
+                      : '—'}
+                  </strong>
+                </div>
+
+                <div
+                  style={{
+                    backgroundColor: colors.surface,
+                    padding: `${spacing.sm}px ${spacing.md}px`,
+                    borderRadius: `${borderRadius.sm}px`,
+                    border: `1px solid ${colors.border}`,
+                  }}
+                >
+                  <span style={{ fontSize: '0.6875rem', color: colors.textSecondary, display: 'block' }}>
+                    Custo de Aquisição (USD)
+                  </span>
+                  <strong style={{ fontSize: '1rem', color: colors.textPrimary }}>
+                    {quoteCoverage.nativeTotals.totalCost
+                      ? formatCurrency(quoteCoverage.nativeTotals.totalCost, 'USD')
+                      : '—'}
+                  </strong>
+                </div>
+
+                <div
+                  style={{
+                    backgroundColor: colors.surface,
+                    padding: `${spacing.sm}px ${spacing.md}px`,
+                    borderRadius: `${borderRadius.sm}px`,
+                    border: `1px solid ${colors.border}`,
+                  }}
+                >
+                  <span style={{ fontSize: '0.6875rem', color: colors.textSecondary, display: 'block' }}>
+                    Resultado Não Realizado (USD)
+                  </span>
+                  <strong
+                    style={{
+                      fontSize: '1rem',
+                      color:
+                        quoteCoverage.nativeTotals.totalUnrealizedGainLoss &&
+                        !quoteCoverage.nativeTotals.totalUnrealizedGainLoss.startsWith('-') &&
+                        quoteCoverage.nativeTotals.totalUnrealizedGainLoss !== '0'
+                          ? colors.positive
+                          : quoteCoverage.nativeTotals.totalUnrealizedGainLoss?.startsWith('-')
+                          ? colors.negative
+                          : colors.textPrimary,
+                    }}
+                  >
+                    {quoteCoverage.nativeTotals.totalUnrealizedGainLoss
+                      ? `${formatCurrency(quoteCoverage.nativeTotals.totalUnrealizedGainLoss, 'USD')} (${formatPercentage(quoteCoverage.nativeTotals.totalUnrealizedGainLossPercent ?? '0', { showSign: true })})`
+                      : '—'}
+                  </strong>
+                </div>
+              </div>
+            )}
+
+            <div style={{ fontSize: '0.6875rem', color: colors.textSecondary }}>
+              Cotações em moeda nativa (USD) fornecidas via Yahoo Finance sem conversão cambial no livro-razão (zero ledger FX).
+            </div>
+          </div>
+        )}
 
         {/* Document Status Note */}
         <div style={{ fontSize: '0.6875rem', color: colors.textSecondary, fontStyle: 'italic', lineHeight: 1.4 }}>

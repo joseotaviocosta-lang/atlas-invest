@@ -558,6 +558,25 @@ export function toCivilDate(raw: string | undefined): string | null {
   }
 }
 
+/**
+ * Strict regex for US-style numbers with optional 3-digit comma thousands groupings
+ * and optional decimal part. Accepts e.g. "123", "123.45", "2,417.2400000", "12,345,678.90".
+ * Rejects invalid groupings e.g. "2,41", "1,23,456", "2,,417", "$100", etc.
+ */
+export const US_NUMBER_TOKEN_REGEX = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/;
+
+export function isValidUsNumberToken(token: string | null | undefined): boolean {
+  if (!token) return false;
+  return US_NUMBER_TOKEN_REGEX.test(token.trim());
+}
+
+export function normalizeUsNumberToken(token: string | null | undefined): string | null {
+  if (!token) return null;
+  const trimmed = token.trim();
+  if (!US_NUMBER_TOKEN_REGEX.test(trimmed)) return null;
+  return trimmed.replace(/,/g, '');
+}
+
 function cleanDecimal(raw: string | undefined): string | null {
   if (!raw) return null;
   const cleaned = raw.replace(/[$\s,]/g, '').trim();
@@ -651,8 +670,8 @@ export function parseAvenueTradeConfirmation(
           !/^[A-Z0-9./-]+$/.test(symRaw) ||
           !acTypeRaw ||
           acTypeRaw.length > 3 ||
-          !/^\d+(?:\.\d+)?$/.test(qtyRaw) ||
-          !/^\d+(?:\.\d+)?$/.test(pxRaw)
+          !isValidUsNumberToken(qtyRaw) ||
+          !isValidUsNumberToken(pxRaw)
         ) {
           continue;
         }
@@ -723,8 +742,8 @@ export function parseAvenueTradeConfirmation(
           ticker: symRaw,
           operation: bs === 'B' ? 'BUY' : 'SELL',
           rawOperation: bs,
-          quantity: qtyRaw,
-          unitPrice: pxRaw,
+          quantity: normalizeUsNumberToken(qtyRaw)!,
+          unitPrice: normalizeUsNumberToken(pxRaw)!,
           fees,
           currency: 'USD',
           accountLabel: accountNumber ?? undefined,
@@ -773,11 +792,11 @@ export function parseAvenueTradeConfirmation(
           tradeDate &&
           settlementDate &&
           qtyRaw &&
-          /^\d+\.\d+$/.test(qtyRaw) &&
+          isValidUsNumberToken(qtyRaw) &&
           symRaw &&
           /^[A-Z0-9.]+$/.test(symRaw) &&
           pxRaw &&
-          /^\d+\.\d+$/.test(pxRaw)
+          isValidUsNumberToken(pxRaw)
         ) {
           let tradeNumber: string | null = null;
           let cusip: string | null = null;
@@ -789,11 +808,11 @@ export function parseAvenueTradeConfirmation(
           const afRaw = lines[i + 9];
           const netRaw = lines[i + 11];
 
-          const principal = pRaw && /^\d+(\.\d+)?$/.test(pRaw) ? pRaw : undefined;
-          const commission = commRaw && /^\d+(\.\d+)?$/.test(commRaw) ? commRaw : '0.00';
-          const transactionFee = tfRaw && /^\d+(\.\d+)?$/.test(tfRaw) ? tfRaw : '0.00';
-          const additionalFees = afRaw && /^\d+(\.\d+)?$/.test(afRaw) ? afRaw : '0.00';
-          const netAmount = netRaw && /^\d+(\.\d+)?$/.test(netRaw) ? netRaw : principal;
+          const principal = isValidUsNumberToken(pRaw) ? normalizeUsNumberToken(pRaw)! : undefined;
+          const commission = isValidUsNumberToken(commRaw) ? normalizeUsNumberToken(commRaw)! : '0.00';
+          const transactionFee = isValidUsNumberToken(tfRaw) ? normalizeUsNumberToken(tfRaw)! : '0.00';
+          const additionalFees = isValidUsNumberToken(afRaw) ? normalizeUsNumberToken(afRaw)! : '0.00';
+          const netAmount = isValidUsNumberToken(netRaw) ? normalizeUsNumberToken(netRaw)! : principal;
 
           let fees = '0.00';
           try {
@@ -851,8 +870,8 @@ export function parseAvenueTradeConfirmation(
             ticker: symRaw,
             operation: bs === 'B' ? 'BUY' : 'SELL',
             rawOperation: bs,
-            quantity: qtyRaw,
-            unitPrice: pxRaw,
+            quantity: normalizeUsNumberToken(qtyRaw)!,
+            unitPrice: normalizeUsNumberToken(pxRaw)!,
             fees,
             currency: 'USD',
             accountLabel: accountNumber ?? undefined,

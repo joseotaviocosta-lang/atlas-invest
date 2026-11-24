@@ -7,6 +7,10 @@ import {
   InMemoryMarketDataProvider,
   BrapiProviderAdapter,
   MarketDataProvider,
+  YahooProviderAdapter,
+  YahooHistoricalMarketDataProvider,
+  RoutingMarketDataProvider,
+  RoutingHistoricalMarketDataProvider,
 } from '@atlas/market-data';
 import {
   InMemoryBenchmarkDataProvider,
@@ -41,8 +45,14 @@ function createMarketDataProvider(): MarketDataProvider {
   const token = process.env.MARKET_DATA_API_TOKEN ?? process.env.BRAPI_API_KEY;
   const timeoutMs = parseInt(process.env.MARKET_DATA_TIMEOUT_MS ?? '10000', 10);
 
-  if (providerName === 'BRAPI') {
-    sharedMarketDataProvider = new BrapiProviderAdapter({ token, timeoutMs });
+  if (providerName === 'YAHOO') {
+    sharedMarketDataProvider = new YahooProviderAdapter({ timeoutMs });
+    return sharedMarketDataProvider;
+  }
+  if (providerName === 'BRAPI' || providerName === 'ROUTED') {
+    const brapi = new BrapiProviderAdapter({ token, timeoutMs });
+    const yahoo = new YahooProviderAdapter({ timeoutMs });
+    sharedMarketDataProvider = new RoutingMarketDataProvider(brapi, yahoo);
     return sharedMarketDataProvider;
   }
   if (process.env.NODE_ENV === 'production') {
@@ -110,8 +120,14 @@ function createHistoricalIngestionProvider(): HistoricalMarketDataProvider {
   );
   const maxLookback = parseInt(process.env.HISTORICAL_MARKET_DATA_MAX_LOOKBACK_DAYS ?? '7', 10);
 
-  if (providerName === 'BRAPI') {
-    sharedIngestionProvider = new BrapiHistoricalMarketDataProvider({ token, timeoutMs });
+  if (providerName === 'YAHOO') {
+    sharedIngestionProvider = new YahooHistoricalMarketDataProvider({ timeoutMs });
+    return sharedIngestionProvider;
+  }
+  if (providerName === 'BRAPI' || providerName === 'ROUTED') {
+    const brapi = new BrapiHistoricalMarketDataProvider({ token, timeoutMs });
+    const yahoo = new YahooHistoricalMarketDataProvider({ timeoutMs });
+    sharedIngestionProvider = new RoutingHistoricalMarketDataProvider(brapi, yahoo);
     return sharedIngestionProvider;
   }
   if (providerName === 'STOOQ') {
