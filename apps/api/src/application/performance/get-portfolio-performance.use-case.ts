@@ -27,7 +27,7 @@ import {
   BENCHMARK_DATA_PROVIDER,
   RATE_BENCHMARK_DATA_PROVIDER,
 } from '../../market-data/tokens';
-import { PortfolioPerformanceReadModel } from './read-models';
+import { PortfolioPerformanceReadModel, PerformanceCurrencyReadModel } from './read-models';
 import { HistoricalValuationBuilder } from './historical-valuation.builder';
 
 @Injectable()
@@ -285,18 +285,7 @@ export class GetPortfolioPerformanceUseCase {
       0,
     );
     if (totalObs < 2) {
-      const currenciesRecord: Record<
-        string,
-        {
-          currency: string;
-          twr: string | null;
-          xirr: string | null;
-          twrStatus: string;
-          xirrStatus: string;
-          status: string;
-          dataAvailability: string;
-        }
-      > = {};
+      const currenciesRecord: Record<string, PerformanceCurrencyReadModel> = {};
       for (const cur of currencies) {
         currenciesRecord[cur] = {
           currency: cur,
@@ -304,6 +293,8 @@ export class GetPortfolioPerformanceUseCase {
           xirr: null,
           twrStatus: 'INSUFFICIENT_DATA',
           xirrStatus: 'INSUFFICIENT_DATA',
+          xirrUnavailableReason:
+            externalFlows.length === 0 ? 'MISSING_EXTERNAL_FLOWS' : 'INSUFFICIENT_DATA',
           status: 'INSUFFICIENT_DATA',
           dataAvailability: 'UNAVAILABLE',
         };
@@ -324,27 +315,29 @@ export class GetPortfolioPerformanceUseCase {
       cashFlowsByCurrency: cashFlowsByCurrency as never,
     });
 
-    const currenciesRecord2: Record<
-      string,
-      {
-        currency: string;
-        twr: string | null;
-        xirr: string | null;
-        twrStatus: string;
-        xirrStatus: string;
-        status: string;
-        dataAvailability: string;
-      }
-    > = {};
+    const currenciesRecord2: Record<string, PerformanceCurrencyReadModel> = {};
     for (const [cur, data] of Object.entries(perf.currencies) as Array<
       [string, import('@atlas/performance-engine').PerformanceByCurrency]
     >) {
+      let xirrUnavailableReason: string | null = null;
+      if (!data.xirr?.returnPercentage) {
+        if (
+          externalFlows.length === 0 ||
+          (cashFlowsByCurrency[cur] && cashFlowsByCurrency[cur].length === 0)
+        ) {
+          xirrUnavailableReason = 'MISSING_EXTERNAL_FLOWS';
+        } else {
+          xirrUnavailableReason = 'INSUFFICIENT_DATA';
+        }
+      }
+
       const base: {
         currency: string;
         twr: string | null;
         xirr: string | null;
         twrStatus: string;
         xirrStatus: string;
+        xirrUnavailableReason?: string | null;
         status: string;
         dataAvailability: string;
         benchmark?: {
@@ -364,6 +357,7 @@ export class GetPortfolioPerformanceUseCase {
         xirr: data.xirr?.returnPercentage ? data.xirr.returnPercentage.value : null,
         twrStatus: data.twr?.status ?? 'INSUFFICIENT_DATA',
         xirrStatus: data.xirr?.status ?? 'INSUFFICIENT_DATA',
+        xirrUnavailableReason,
         status: data.status,
         dataAvailability: data.dataAvailability,
       };

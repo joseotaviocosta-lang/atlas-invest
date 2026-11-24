@@ -9,6 +9,7 @@ export interface PerformanceCurrencyReadModel {
   xirr: string | null;
   twrStatus: string;
   xirrStatus: string;
+  xirrUnavailableReason?: 'MISSING_EXTERNAL_FLOWS' | 'INSUFFICIENT_DATA' | string | null;
   status: string;
   dataAvailability: string;
   benchmark?: {

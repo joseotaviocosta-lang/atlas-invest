@@ -40,6 +40,8 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
   const {
     data: seriesRes,
     isLoading: isSeriesLoading,
+    isFetching: isSeriesFetching,
+    isError: isSeriesError,
   } = usePortfolioPerformanceSeries(effectivePortfolioId, selectedPeriod, selectedBenchmark || undefined);
 
   const seriesVM = useMemo(() => {
@@ -66,6 +68,12 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
 
   const isTwrPositive = metric?.twr && !metric.twr.startsWith('-') && metric.twr !== '0';
   const isTwrNegative = metric?.twr && metric.twr.startsWith('-');
+
+  const xirrSubtitle = xirrFormatted
+    ? 'Ponderado por fluxos e aportes'
+    : metric?.xirrUnavailableReason === 'MISSING_EXTERNAL_FLOWS'
+    ? 'Indisponível: histórico de aportes e retiradas externas não está registrado.'
+    : 'Indisponível para este período';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -124,11 +132,13 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
         </div>
       </Card>
 
-      {/* Domestic Performance / Series State */}
-      {isPerfLoading && isSeriesLoading ? (
-        <Card>
-          <Skeleton height={280} />
-        </Card>
+      {/* Domestic Performance Metrics State */}
+      {isPerfLoading ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+          <Card><Skeleton height={80} /></Card>
+          <Card><Skeleton height={80} /></Card>
+          {selectedBenchmark && <Card><Skeleton height={80} /></Card>}
+        </div>
       ) : isPerfError || !perfRes?.data ? (
         <Card>
           <EmptyState
@@ -137,55 +147,70 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
           />
         </Card>
       ) : (
-        <>
-          {/* Metric Stat Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+          <StatCard
+            label="Retorno Ponderado (TWR)"
+            value={twrFormatted}
+            subValue={twrFormatted ? 'Métrica pura de alocação' : (metric?.twrStatus === 'INSUFFICIENT_DATA' ? 'Cotações históricas insuficientes no período' : 'Indisponível no período')}
+            changeType={isTwrPositive ? 'positive' : isTwrNegative ? 'negative' : 'neutral'}
+            isPlaceholder={!twrFormatted}
+          />
+          <StatCard
+            label="Taxa Interna de Retorno (XIRR)"
+            value={xirrFormatted}
+            subValue={xirrSubtitle}
+            changeType={isTwrPositive ? 'positive' : isTwrNegative ? 'negative' : 'neutral'}
+            isPlaceholder={!xirrFormatted}
+          />
+          {selectedBenchmark && (
             <StatCard
-              label="Retorno Ponderado (TWR)"
-              value={twrFormatted}
-              subValue={twrFormatted ? 'Métrica pura de alocação' : (metric?.twrStatus === 'INSUFFICIENT_DATA' ? 'Cotações históricas insuficientes no período' : 'Indisponível no período')}
-              changeType={isTwrPositive ? 'positive' : isTwrNegative ? 'negative' : 'neutral'}
-              isPlaceholder={!twrFormatted}
+              label={`Benchmark (${selectedBenchmark})`}
+              value={benchmarkReturnFormatted}
+              subValue={benchmarkReturnFormatted ? (diffFormatted ? `Alfa: ${diffFormatted}` : undefined) : 'Dados de benchmark indisponíveis no período'}
+              changeType={diffFormatted && !diffFormatted.startsWith('-') ? 'positive' : 'negative'}
+              isPlaceholder={!benchmarkReturnFormatted}
             />
-            <StatCard
-              label="Taxa Interna de Retorno (XIRR)"
-              value={xirrFormatted}
-              subValue={xirrFormatted ? 'Ponderado por fluxos e aportes' : 'Indisponível: histórico de aportes e retiradas externas não está registrado.'}
-              changeType={isTwrPositive ? 'positive' : isTwrNegative ? 'negative' : 'neutral'}
-              isPlaceholder={!xirrFormatted}
-            />
-            {selectedBenchmark && (
-              <StatCard
-                label={`Benchmark (${selectedBenchmark})`}
-                value={benchmarkReturnFormatted}
-                subValue={benchmarkReturnFormatted ? (diffFormatted ? `Alfa: ${diffFormatted}` : undefined) : 'Dados de benchmark indisponíveis no período'}
-                changeType={diffFormatted && !diffFormatted.startsWith('-') ? 'positive' : 'negative'}
-                isPlaceholder={!benchmarkReturnFormatted}
-              />
-            )}
-          </div>
-
-          {/* SVG Performance Chart */}
-          <Card>
-            <div style={{ marginBottom: '16px' }}>
-              <h4 style={{ margin: '0 0 4px 0', fontSize: '1rem', fontWeight: 600, color: colors.textPrimary }}>
-                Evolução Acumulada
-              </h4>
-              <p style={{ margin: 0, fontSize: '0.8125rem', color: colors.textSecondary }}>
-                Curva de rentabilidade ponderada no tempo versus benchmark oficial
-              </p>
-            </div>
-
-            {primarySeries && primarySeries.points.length > 0 ? (
-              <PerformanceSeriesChart series={primarySeries} height={300} />
-            ) : (
-              <div style={{ padding: '2rem 1rem', textAlign: 'center', color: colors.textSecondary, fontSize: '0.875rem' }}>
-                Dados de série temporal indisponíveis para este período.
-              </div>
-            )}
-          </Card>
-        </>
+          )}
+        </div>
       )}
+
+      {/* SVG Performance Chart */}
+      <Card>
+        <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div>
+            <h4 style={{ margin: '0 0 4px 0', fontSize: '1rem', fontWeight: 600, color: colors.textPrimary }}>
+              Evolução Acumulada
+            </h4>
+            <p style={{ margin: 0, fontSize: '0.8125rem', color: colors.textSecondary }}>
+              Curva de rentabilidade ponderada no tempo versus benchmark oficial
+            </p>
+          </div>
+          {isSeriesFetching && primarySeries && (
+            <span style={{ fontSize: '0.75rem', color: colors.accent, fontWeight: 500 }}>
+              Atualizando...
+            </span>
+          )}
+        </div>
+
+        {isSeriesLoading && !primarySeries ? (
+          <div style={{ padding: '1rem 0' }}>
+            <Skeleton height={260} />
+            <div style={{ textAlign: 'center', marginTop: '12px', color: colors.textSecondary, fontSize: '0.8125rem' }}>
+              Carregando série histórica...
+            </div>
+          </div>
+        ) : isSeriesError ? (
+          <div style={{ padding: '2rem 1rem', textAlign: 'center', color: colors.negative, fontSize: '0.875rem' }}>
+            Não foi possível carregar a série histórica.
+          </div>
+        ) : primarySeries && primarySeries.points.length > 0 ? (
+          <PerformanceSeriesChart series={primarySeries} height={300} />
+        ) : (
+          <div style={{ padding: '2rem 1rem', textAlign: 'center', color: colors.textSecondary, fontSize: '0.875rem' }}>
+            Dados de série temporal indisponíveis para este período.
+          </div>
+        )}
+      </Card>
 
       {/* Foreign Performance History & Period Analytics (USD) */}
       <ForeignPerformanceHistorySection portfolioId={effectivePortfolioId} />

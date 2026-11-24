@@ -146,6 +146,7 @@ export interface CurrencyPerformanceDto {
   xirr: string | null;
   twrStatus: string;
   xirrStatus: string;
+  xirrUnavailableReason?: string | null;
   status: string;
   dataAvailability: string;
   benchmark?: {
