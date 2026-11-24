@@ -7,6 +7,8 @@ import type {
   PortfolioAllocationResponse,
   PortfolioPerformanceResponse,
   ForeignPortfolioPerformanceResponse,
+  ForeignPortfolioPerformanceHistoryResponse,
+  ForeignPerformancePeriodType,
   PortfolioHistoryResponse,
   IngestionReceiptDto,
 } from './types';
@@ -117,6 +119,36 @@ export function useForeignPerformance(portfolioId: string | null, currency = 'US
     queryFn: () => {
       if (!portfolioId) throw new Error('No portfolio selected');
       return portfolioApi.getForeignPerformance(portfolioId, currency);
+    },
+    enabled: Boolean(portfolioId),
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useForeignPerformanceHistory(
+  portfolioId: string | null,
+  options: {
+    period?: ForeignPerformancePeriodType;
+    from?: string;
+    to?: string;
+    currency?: string;
+  } = {}
+) {
+  const period = options.period ?? 'INCEPTION';
+  const currency = options.currency ?? 'USD';
+  return useQuery<ForeignPortfolioPerformanceHistoryResponse>({
+    queryKey: portfolioId
+      ? portfolioKeys.foreignPerformanceHistory(portfolioId, period, options.from, options.to, currency)
+      : ['foreign-performance-history', 'none'],
+    queryFn: () => {
+      if (!portfolioId) throw new Error('No portfolio selected');
+      return portfolioApi.getForeignPerformanceHistory(portfolioId, {
+        period,
+        from: options.from,
+        to: options.to,
+        currency,
+      });
     },
     enabled: Boolean(portfolioId),
     staleTime: 30 * 1000,

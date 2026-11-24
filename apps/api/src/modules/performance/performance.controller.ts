@@ -18,7 +18,12 @@ import {
   ApiBody,
   ApiBearerAuth,
 } from '@nestjs/swagger';
-import { GetPortfolioPerformanceUseCase, GetForeignPerformanceUseCase } from '../../application/performance';
+import {
+  GetPortfolioPerformanceUseCase,
+  GetForeignPerformanceUseCase,
+  GetForeignPerformanceHistoryUseCase,
+  ForeignPerformancePeriodType,
+} from '../../application/performance';
 import { GetPortfolioPerformanceSeriesUseCase } from '../../application/performance/get-portfolio-performance-series.use-case';
 import { GetPortfolioRiskMetricsUseCase } from '../../application/performance/get-portfolio-risk-metrics.use-case';
 import { GetPortfolioRiskAdjustedMetricsUseCase } from '../../application/performance/get-portfolio-risk-adjusted-metrics.use-case';
@@ -60,6 +65,8 @@ export class PerformanceController {
     private readonly getPortfolioIntelligenceSummaryUseCase: GetPortfolioIntelligenceSummaryUseCase,
     @Inject(GetForeignPerformanceUseCase)
     private readonly getForeignPerformanceUseCase: GetForeignPerformanceUseCase,
+    @Inject(GetForeignPerformanceHistoryUseCase)
+    private readonly getForeignPerformanceHistoryUseCase: GetForeignPerformanceHistoryUseCase,
   ) {}
 
   @Get(':portfolioId/foreign-performance')
@@ -79,6 +86,44 @@ export class PerformanceController {
     const data = await this.getForeignPerformanceUseCase.execute({
       portfolioId,
       userId: principal.userId,
+      currency,
+    });
+    return { data };
+  }
+
+  @Get(':portfolioId/foreign-performance/history')
+  @ApiOperation({
+    summary:
+      'Get read-only foreign portfolio performance history & period analytics in native currency (USD)',
+  })
+  @ApiParam({ name: 'portfolioId', description: 'UUID of the portfolio' })
+  @ApiQuery({
+    name: 'period',
+    required: false,
+    enum: ['INCEPTION', 'YTD', '1Y', 'CUSTOM'],
+    description: 'Performance period preset (defaults to INCEPTION)',
+  })
+  @ApiQuery({ name: 'from', required: false, description: 'Start date YYYY-MM-DD for CUSTOM period' })
+  @ApiQuery({ name: 'to', required: false, description: 'End date YYYY-MM-DD for CUSTOM period' })
+  @ApiQuery({ name: 'currency', required: false, description: 'Target currency (defaults to USD)' })
+  @ApiResponse({ status: 200, description: 'Foreign performance history read model' })
+  @ApiResponse({ status: 400, description: 'Invalid period or dates' })
+  @ApiResponse({ status: 404, description: 'Portfolio not found or unauthorized' })
+  @ApiResponse({ status: 422, description: 'Replay failure' })
+  async getForeignPerformanceHistory(
+    @Param('portfolioId', UUIDParamPipe) portfolioId: string,
+    @Query('period') period: ForeignPerformancePeriodType | undefined,
+    @Query('from') from: string | undefined,
+    @Query('to') to: string | undefined,
+    @Query('currency') currency: string | undefined,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    const data = await this.getForeignPerformanceHistoryUseCase.execute({
+      portfolioId,
+      userId: principal.userId,
+      period,
+      from,
+      to,
       currency,
     });
     return { data };

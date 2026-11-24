@@ -21,3 +21,5 @@ export * from './tail-risk-read-models';
 export * from './scenario-read-models';
 export * from './get-foreign-performance.use-case';
 export * from './foreign-performance.read-models';
+export * from './get-foreign-performance-history.use-case';
+export * from './foreign-performance-history.read-models';

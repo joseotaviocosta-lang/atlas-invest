@@ -79,6 +79,10 @@ export class Quantity {
     return this._value.toString();
   }
 
+  toFixed(decimalPlaces: number): string {
+    return this._value.toFixed(decimalPlaces);
+  }
+
   toJSON(): string {
     return this._value.toString();
   }

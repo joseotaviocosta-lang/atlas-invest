@@ -120,6 +120,10 @@ export class Money {
     return this._value.isNegative();
   }
 
+  toFixed(decimalPlaces: number): string {
+    return this._value.toFixed(decimalPlaces);
+  }
+
   toString(): string {
     return `${this.amount} ${this.currency}`;
   }

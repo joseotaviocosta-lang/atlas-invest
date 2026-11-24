@@ -3,6 +3,7 @@ import { usePortfolio } from '../../../providers/PortfolioProvider';
 import { usePortfolioPerformance, usePortfolioPerformanceSeries } from '../hooks';
 import { PerformanceSeriesChart } from './PerformanceSeriesChart';
 import { ForeignPerformanceSection } from './ForeignPerformanceSection';
+import { ForeignPerformanceHistorySection } from './ForeignPerformanceHistorySection';
 import { Card, StatCard, Skeleton, EmptyState } from '../../../components/ui';
 import {
   colors,
@@ -190,6 +191,9 @@ export const PerformanceSection: React.FC = () => {
 
       {/* Foreign Performance Section (USD) */}
       <ForeignPerformanceSection portfolioId={selectedPortfolioId} />
+
+      {/* Foreign Performance History & Period Analytics (USD) */}
+      <ForeignPerformanceHistorySection portfolioId={selectedPortfolioId} />
     </div>
   );
 };

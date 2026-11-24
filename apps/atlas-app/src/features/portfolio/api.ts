@@ -62,6 +62,26 @@ export const portfolioApi = {
     );
   },
 
+  async getForeignPerformanceHistory(
+    portfolioId: string,
+    params: {
+      period?: import('./types').ForeignPerformancePeriodType;
+      from?: string;
+      to?: string;
+      currency?: string;
+    } = {}
+  ): Promise<import('./types').ForeignPortfolioPerformanceHistoryResponse> {
+    const q = new URLSearchParams();
+    if (params.period) q.set('period', params.period);
+    if (params.from) q.set('from', params.from);
+    if (params.to) q.set('to', params.to);
+    if (params.currency) q.set('currency', params.currency);
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    return apiClient.get<import('./types').ForeignPortfolioPerformanceHistoryResponse>(
+      `/api/v1/portfolios/${portfolioId}/foreign-performance/history${qs}`
+    );
+  },
+
   async getPerformanceSeries(
     portfolioId: string,
     startDate: string,
