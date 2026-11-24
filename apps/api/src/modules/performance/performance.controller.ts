@@ -129,6 +129,24 @@ export class PerformanceController {
     return { data };
   }
 
+  @Get(':portfolioId/performance/inception-date')
+  @ApiOperation({
+    summary: 'Get canonical domestic inception date for a portfolio',
+  })
+  @ApiParam({ name: 'portfolioId', description: 'UUID of the portfolio' })
+  @ApiResponse({ status: 200, description: 'Inception date (may be null)' })
+  @ApiResponse({ status: 404, description: 'Portfolio not found' })
+  async getInceptionDate(
+    @Param('portfolioId', UUIDParamPipe) portfolioId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    const inceptionDate = await this.getPortfolioPerformanceUseCase.getInceptionDate(
+      portfolioId,
+      principal.userId,
+    );
+    return { data: { inceptionDate } };
+  }
+
   @Get(':portfolioId/performance')
   @ApiOperation({
     summary:

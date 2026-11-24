@@ -37,7 +37,7 @@ import {
   clampPeriodToInception,
 } from './performance-calculation-context';
 
-const MAX_SERIES_PERIOD_DAYS = 5 * 366;
+const MAX_SERIES_PERIOD_DAYS = 30 * 366;
 
 function daysBetweenCivil(a: LocalDate, b: LocalDate): number {
   const da = Date.UTC(a.year, a.month - 1, a.day);
@@ -142,7 +142,18 @@ export class GetPortfolioPerformanceSeriesUseCase {
       }
     }
 
-    const periodStart = start ?? LocalDate.from('2026-08-20');
+    const transactions = await this.transactionRepository.findByPortfolioId(params.portfolioId);
+    const domesticTx = transactions.filter((t) => t.currency === 'BRL');
+    let inceptionDate: LocalDate | undefined;
+    if (domesticTx.length > 0) {
+      const sortedTx = [...domesticTx].sort((a, b) => a.tradeDate.compare(b.tradeDate));
+      inceptionDate = sortedTx[0]!.tradeDate;
+    } else if (transactions.length > 0) {
+      const sortedTx = [...transactions].sort((a, b) => a.tradeDate.compare(b.tradeDate));
+      inceptionDate = sortedTx[0]!.tradeDate;
+    }
+
+    const periodStart = start ?? inceptionDate ?? LocalDate.from('2026-08-20');
     const periodEnd = end ?? LocalDate.from('2026-09-20');
 
     if (periodEnd.compare(todayCivil()) > 0) {
@@ -157,8 +168,6 @@ export class GetPortfolioPerformanceSeriesUseCase {
         code: 'PERFORMANCE.INVALID_PERIOD',
       });
     }
-
-    const transactions = await this.transactionRepository.findByPortfolioId(params.portfolioId);
 
     const { effectiveStart, effectiveEnd } = clampPeriodToInception(
       transactions,

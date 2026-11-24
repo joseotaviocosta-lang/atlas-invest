@@ -75,6 +75,27 @@ export class GetPortfolioPerformanceUseCase {
     }
   }
 
+  async getInceptionDate(portfolioId: string, userId: string): Promise<string | null> {
+    const portfolio = await this.portfolioRepository.findById(portfolioId);
+    if (!portfolio || portfolio.userId !== userId) {
+      throw new NotFoundException({
+        message: `Portfolio with id '${portfolioId}' not found`,
+        code: 'PORTFOLIO.NOT_FOUND',
+      });
+    }
+    const transactions = await this.transactionRepository.findByPortfolioId(portfolioId);
+    const domesticTx = transactions.filter((t) => t.currency === 'BRL');
+    if (domesticTx.length > 0) {
+      const sortedTx = [...domesticTx].sort((a, b) => a.tradeDate.compare(b.tradeDate));
+      return sortedTx[0]!.tradeDate.toString();
+    }
+    if (transactions.length > 0) {
+      const sortedTx = [...transactions].sort((a, b) => a.tradeDate.compare(b.tradeDate));
+      return sortedTx[0]!.tradeDate.toString();
+    }
+    return null;
+  }
+
   async execute(params: {
     portfolioId: string;
     userId: string;
@@ -126,16 +147,21 @@ export class GetPortfolioPerformanceUseCase {
       });
     }
 
-    const periodStart = start ?? LocalDate.from('2026-08-20');
-    const periodEnd = end ?? LocalDate.from('2026-09-20');
-
     const transactions = await this.transactionRepository.findByPortfolioId(params.portfolioId);
-    // Compute inception as earliest tradeDate (real economic start)
+    // Compute domestic inception as earliest tradeDate (real economic start)
+    const domesticTx = transactions.filter((t) => t.currency === 'BRL');
     let inceptionDate: string | null = null;
-    if (transactions.length > 0) {
+    if (domesticTx.length > 0) {
+      const sortedTx = [...domesticTx].sort((a, b) => a.tradeDate.compare(b.tradeDate));
+      inceptionDate = sortedTx[0]!.tradeDate.toString();
+    } else if (transactions.length > 0) {
       const sortedTx = [...transactions].sort((a, b) => a.tradeDate.compare(b.tradeDate));
       inceptionDate = sortedTx[0]!.tradeDate.toString();
     }
+
+    const periodStart = start ?? (inceptionDate ? LocalDate.from(inceptionDate) : LocalDate.from('2026-08-20'));
+    const periodEnd = end ?? LocalDate.from('2026-09-20');
+
     let effectiveStart = periodStart;
     let effectiveEnd = periodEnd;
     if (inceptionDate) {

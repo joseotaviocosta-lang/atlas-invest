@@ -54,23 +54,40 @@ export function usePortfolioAllocation(portfolioId: string | null) {
   });
 }
 
+export function usePortfolioInceptionDate(portfolioId: string | null) {
+  return useQuery<{ inceptionDate: string | null }>({
+    queryKey: portfolioId ? ['portfolio-inception', portfolioId] : ['portfolio-inception', 'none'],
+    queryFn: async () => {
+      if (!portfolioId) throw new Error('No portfolio selected');
+      const res = await portfolioApi.getInceptionDate(portfolioId);
+      return res.data;
+    },
+    enabled: Boolean(portfolioId),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export function usePortfolioPerformance(
   portfolioId: string | null,
   preset: PerformancePeriodPreset = '1Y',
   benchmark?: string
 ) {
   const today = getTodayLocalDateString();
-  const period = getPeriodDates(preset, today) ?? getPeriodDates('1Y', today)!;
+  const { data: inceptionData } = usePortfolioInceptionDate(portfolioId);
+  const inceptionDate = inceptionData?.inceptionDate ?? null;
+
+  const period = getPeriodDates(preset, today, undefined, undefined, inceptionDate) ??
+    (preset === 'INCEPTION' ? null : getPeriodDates('1Y', today)!);
 
   return useQuery<PortfolioPerformanceResponse>({
-    queryKey: portfolioId
+    queryKey: portfolioId && period
       ? portfolioKeys.performance(portfolioId, period.startDate, period.endDate, benchmark)
       : ['portfolio-performance', 'none'],
     queryFn: () => {
-      if (!portfolioId) throw new Error('No portfolio selected');
+      if (!portfolioId || !period) throw new Error('No portfolio selected');
       return portfolioApi.getPerformance(portfolioId, period.startDate, period.endDate, benchmark);
     },
-    enabled: Boolean(portfolioId),
+    enabled: Boolean(portfolioId && period),
     staleTime: 60 * 1000,
     refetchOnWindowFocus: true,
   });
@@ -82,17 +99,21 @@ export function usePortfolioPerformanceSeries(
   benchmark?: string
 ) {
   const today = getTodayLocalDateString();
-  const period = getPeriodDates(preset, today) ?? getPeriodDates('1Y', today)!;
+  const { data: inceptionData } = usePortfolioInceptionDate(portfolioId);
+  const inceptionDate = inceptionData?.inceptionDate ?? null;
+
+  const period = getPeriodDates(preset, today, undefined, undefined, inceptionDate) ??
+    (preset === 'INCEPTION' ? null : getPeriodDates('1Y', today)!);
 
   return useQuery({
-    queryKey: portfolioId
+    queryKey: portfolioId && period
       ? portfolioKeys.performanceSeries(portfolioId, period.startDate, period.endDate, benchmark)
       : ['portfolio-performance-series', 'none'],
     queryFn: () => {
-      if (!portfolioId) throw new Error('No portfolio selected');
+      if (!portfolioId || !period) throw new Error('No portfolio selected');
       return portfolioApi.getPerformanceSeries(portfolioId, period.startDate, period.endDate, benchmark);
     },
-    enabled: Boolean(portfolioId),
+    enabled: Boolean(portfolioId && period),
     staleTime: 60 * 1000,
     refetchOnWindowFocus: true,
   });

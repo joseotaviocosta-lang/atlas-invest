@@ -40,6 +40,14 @@ export const portfolioApi = {
     });
   },
 
+  async getInceptionDate(
+    portfolioId: string
+  ): Promise<{ data: { inceptionDate: string | null } }> {
+    return apiClient.get<{ data: { inceptionDate: string | null } }>(
+      `/api/v1/portfolios/${portfolioId}/performance/inception-date`
+    );
+  },
+
   async getPerformance(
     portfolioId: string,
     startDate: string,

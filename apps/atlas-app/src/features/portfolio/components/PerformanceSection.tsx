@@ -143,14 +143,14 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
             <StatCard
               label="Retorno Ponderado (TWR)"
               value={twrFormatted}
-              subValue="Métrica pura de alocação"
+              subValue={twrFormatted ? 'Métrica pura de alocação' : (metric?.twrStatus === 'INSUFFICIENT_DATA' ? 'Cotações históricas insuficientes no período' : 'Indisponível no período')}
               changeType={isTwrPositive ? 'positive' : isTwrNegative ? 'negative' : 'neutral'}
               isPlaceholder={!twrFormatted}
             />
             <StatCard
               label="Taxa Interna de Retorno (XIRR)"
               value={xirrFormatted}
-              subValue="Ponderado por fluxos e aportes"
+              subValue={xirrFormatted ? 'Ponderado por fluxos e aportes' : 'Indisponível: histórico de aportes e retiradas externas não está registrado.'}
               changeType={isTwrPositive ? 'positive' : isTwrNegative ? 'negative' : 'neutral'}
               isPlaceholder={!xirrFormatted}
             />
@@ -158,7 +158,7 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
               <StatCard
                 label={`Benchmark (${selectedBenchmark})`}
                 value={benchmarkReturnFormatted}
-                subValue={diffFormatted ? `Alfa: ${diffFormatted}` : undefined}
+                subValue={benchmarkReturnFormatted ? (diffFormatted ? `Alfa: ${diffFormatted}` : undefined) : 'Dados de benchmark indisponíveis no período'}
                 changeType={diffFormatted && !diffFormatted.startsWith('-') ? 'positive' : 'negative'}
                 isPlaceholder={!benchmarkReturnFormatted}
               />

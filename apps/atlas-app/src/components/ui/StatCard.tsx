@@ -17,8 +17,7 @@ export const StatCard: React.FC<StatCardProps> = ({
   isPlaceholder = false,
 }) => {
   const displayValue = isPlaceholder || !value ? '—' : value;
-  const displaySubValue =
-    isPlaceholder && !subValue ? 'Disponível após primeiras operações' : subValue;
+  const displaySubValue = subValue ?? undefined;
 
   const getChangeColor = () => {
     if (isPlaceholder) return colors.textSecondary;
