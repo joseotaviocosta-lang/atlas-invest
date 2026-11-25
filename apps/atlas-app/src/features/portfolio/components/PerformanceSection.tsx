@@ -53,9 +53,21 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
     }
   }, [seriesRes]);
 
-  const primaryCurrency = perfRes?.data ? Object.keys(perfRes.data.currencies)[0] ?? 'BRL' : 'BRL';
+  // Domestic (BRL) is the canonical primary view when present; otherwise fall
+  // back to the first currency reported by the API.
+  const currencyKeys = perfRes?.data ? Object.keys(perfRes.data.currencies) : [];
+  const primaryCurrency = currencyKeys.includes('BRL') ? 'BRL' : currencyKeys[0] ?? 'BRL';
   const metric = perfRes?.data?.currencies?.[primaryCurrency];
-  const primarySeries = seriesVM?.currencies?.find((c) => c.currency === primaryCurrency) ?? seriesVM?.currencies?.[0];
+
+  // The portfolio curve is authoritative and benchmark-independent. The
+  // benchmark is an optional overlay that only exists when the API returned
+  // benchmark metadata for this currency. Selecting "Nenhum" must never
+  // suppress the portfolio curve.
+  const portfolioSeries =
+    seriesVM?.currencies?.find((c) => c.currency === primaryCurrency) ?? seriesVM?.currencies?.[0] ?? null;
+  const benchmarkApplies = Boolean(selectedBenchmark) && Boolean(portfolioSeries?.benchmarkId);
+  const benchmarkSeries = benchmarkApplies ? portfolioSeries : null;
+  const hasPortfolioPoints = Boolean(portfolioSeries && portfolioSeries.points.length > 0);
 
   const twrFormatted = metric?.twr ? formatPercentage(metric.twr, { showSign: true }) : null;
   const xirrFormatted = metric?.xirr ? formatPercentage(metric.xirr, { showSign: true }) : null;
@@ -73,7 +85,7 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
     ? 'Ponderado por fluxos e aportes'
     : metric?.xirrUnavailableReason === 'MISSING_EXTERNAL_FLOWS'
     ? 'Indisponível: histórico de aportes e retiradas externas não está registrado.'
-    : 'Indisponível para este período';
+    : 'XIRR indisponível para este período.';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -162,7 +174,7 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
             changeType={isTwrPositive ? 'positive' : isTwrNegative ? 'negative' : 'neutral'}
             isPlaceholder={!xirrFormatted}
           />
-          {selectedBenchmark && (
+          {benchmarkApplies && (
             <StatCard
               label={`Benchmark (${selectedBenchmark})`}
               value={benchmarkReturnFormatted}
@@ -182,17 +194,19 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
               Evolução Acumulada
             </h4>
             <p style={{ margin: 0, fontSize: '0.8125rem', color: colors.textSecondary }}>
-              Curva de rentabilidade ponderada no tempo versus benchmark oficial
+              {benchmarkApplies
+                ? 'Curva de rentabilidade ponderada no tempo versus benchmark oficial'
+                : 'Curva de rentabilidade ponderada no tempo da carteira'}
             </p>
           </div>
-          {isSeriesFetching && primarySeries && (
+          {isSeriesFetching && portfolioSeries && (
             <span style={{ fontSize: '0.75rem', color: colors.accent, fontWeight: 500 }}>
               Atualizando...
             </span>
           )}
         </div>
 
-        {isSeriesLoading && !primarySeries ? (
+        {isSeriesLoading && !portfolioSeries ? (
           <div style={{ padding: '1rem 0' }}>
             <Skeleton height={260} />
             <div style={{ textAlign: 'center', marginTop: '12px', color: colors.textSecondary, fontSize: '0.8125rem' }}>
@@ -203,8 +217,8 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
           <div style={{ padding: '2rem 1rem', textAlign: 'center', color: colors.negative, fontSize: '0.875rem' }}>
             Não foi possível carregar a série histórica.
           </div>
-        ) : primarySeries && primarySeries.points.length > 0 ? (
-          <PerformanceSeriesChart series={primarySeries} height={300} />
+        ) : hasPortfolioPoints && portfolioSeries ? (
+          <PerformanceSeriesChart series={benchmarkSeries ?? portfolioSeries} height={300} />
         ) : (
           <div style={{ padding: '2rem 1rem', textAlign: 'center', color: colors.textSecondary, fontSize: '0.875rem' }}>
             Dados de série temporal indisponíveis para este período.

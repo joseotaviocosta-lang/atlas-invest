@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { portfolioKeys, marketKeys } from '../../lib/query-keys';
 import { portfolioApi } from './api';
 import type {
@@ -88,6 +88,9 @@ export function usePortfolioPerformance(
       return portfolioApi.getPerformance(portfolioId, period.startDate, period.endDate, benchmark);
     },
     enabled: Boolean(portfolioId && period),
+    // Keep the previous snapshot while a new period/benchmark request is in
+    // flight so the section never flashes "unavailable" during transitions.
+    placeholderData: keepPreviousData,
     staleTime: 60 * 1000,
     refetchOnWindowFocus: true,
   });
@@ -114,6 +117,10 @@ export function usePortfolioPerformanceSeries(
       return portfolioApi.getPerformanceSeries(portfolioId, period.startDate, period.endDate, benchmark);
     },
     enabled: Boolean(portfolioId && period),
+    // Portfolio series is benchmark-independent; retaining the previous
+    // snapshot avoids a false empty/unavailable state when only the benchmark
+    // selection changes (including switching to "Nenhum").
+    placeholderData: keepPreviousData,
     staleTime: 60 * 1000,
     refetchOnWindowFocus: true,
   });

@@ -123,7 +123,7 @@ describe('APP-23D-R2-HOTFIX-01: Performance UI State & XIRR Availability Reason'
       if (dto.xirrUnavailableReason === 'MISSING_EXTERNAL_FLOWS') {
         return 'Indisponível: histórico de aportes e retiradas externas não está registrado.';
       }
-      return 'Indisponível para este período';
+      return 'XIRR indisponível para este período.';
     }
 
     expect(computeXirrSubtitle({ xirr: '14.50' })).toBe('Ponderado por fluxos e aportes');
@@ -131,9 +131,9 @@ describe('APP-23D-R2-HOTFIX-01: Performance UI State & XIRR Availability Reason'
       'Indisponível: histórico de aportes e retiradas externas não está registrado.',
     );
     expect(computeXirrSubtitle({ xirr: null, xirrUnavailableReason: 'INSUFFICIENT_DATA' })).toBe(
-      'Indisponível para este período',
+      'XIRR indisponível para este período.',
     );
-    expect(computeXirrSubtitle({ xirr: null })).toBe('Indisponível para este período');
+    expect(computeXirrSubtitle({ xirr: null })).toBe('XIRR indisponível para este período.');
   });
 
   it('verifies series chart loading vs unavailable state contract', () => {
