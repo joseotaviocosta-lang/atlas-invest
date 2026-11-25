@@ -1,8 +1,29 @@
 import { ITransactionRepository, IAssetRepository } from '@atlas/database';
-import { LocalDate, Money, Currency } from '@atlas/domain';
+import { Asset, LocalDate, Money, Currency } from '@atlas/domain';
 import { replayPortfolio, replayPortfolioTimeline, PortfolioState } from '@atlas/portfolio-engine';
-import { HistoricalMarketDataProvider, MarketDataAssetRef } from '@atlas/market-data';
+import {
+  HistoricalMarketDataProvider,
+  HistoricalMarketPrice,
+  MarketDataAssetRef,
+} from '@atlas/market-data';
 import { valuePosition } from '@atlas/valuation-engine';
+
+/** Preloaded assets/quotes for one batched timeline replay. */
+interface PreloadedValuationContext {
+  assets: Map<string, Asset>;
+  quotesByAsset: Map<string, HistoricalMarketPrice[]>;
+}
+
+function addDaysLocal(date: LocalDate, days: number): LocalDate {
+  const d = new Date(Date.UTC(date.year, date.month - 1, date.day + days));
+  return LocalDate.fromParts(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+}
+
+function daysBetweenLocal(a: LocalDate, b: LocalDate): number {
+  const da = Date.UTC(a.year, a.month - 1, a.day);
+  const db = Date.UTC(b.year, b.month - 1, b.day);
+  return Math.round((db - da) / (1000 * 60 * 60 * 24));
+}
 
 export interface HistoricalValuationObservation {
   date: LocalDate;
@@ -82,6 +103,15 @@ export class HistoricalValuationBuilder {
       const stateByDate = new Map(
         timeline.snapshots.map((s) => [s.asOfDate.toString(), s.state] as const),
       );
+      // Batch asset metadata + quote history once per timeline. This preserves
+      // the exact per-date price resolution (exact, then <=7-day previous
+      // trading day) while avoiding O(dates x positions) database round trips.
+      const preloaded = await this.preloadValuationContext({
+        states: timeline.snapshots.map((snapshot) => snapshot.state),
+        currency: params.currency,
+        start: sortedDates[0]!,
+        end: maxDate,
+      });
       const out: HistoricalValuationObservation[] = new Array(params.dates.length);
       for (const date of params.dates) {
         const state = stateByDate.get(date.toString());
@@ -102,6 +132,7 @@ export class HistoricalValuationBuilder {
           state,
           date,
           currency: params.currency,
+          preloaded,
         });
       }
       return out;
@@ -138,6 +169,7 @@ export class HistoricalValuationBuilder {
     state: PortfolioState;
     date: LocalDate;
     currency: Currency;
+    preloaded?: PreloadedValuationContext | null;
   }): Promise<HistoricalValuationObservation> {
     const positions = Array.from(params.state.assets.values()).filter(
       (p) => p.currency === params.currency,
@@ -159,7 +191,9 @@ export class HistoricalValuationBuilder {
     let exactCount = 0;
 
     for (const pos of positions) {
-      const asset = await this.assetRepository.findById(String(pos.assetId));
+      const asset = params.preloaded
+        ? (params.preloaded.assets.get(String(pos.assetId)) ?? null)
+        : await this.assetRepository.findById(String(pos.assetId));
       if (!asset) continue;
       const ref: MarketDataAssetRef = {
         assetId: String(pos.assetId) as never,
@@ -169,7 +203,17 @@ export class HistoricalValuationBuilder {
         assetType: asset.type as never,
       };
       try {
-        const histPrice = await this.historicalProvider.getDailyPrice(ref, params.date);
+        let histPrice: HistoricalMarketPrice | null = params.preloaded
+          ? this.resolvePreloadedQuote(
+              params.preloaded.quotesByAsset.get(String(pos.assetId)) ?? [],
+              params.date,
+            )
+          : null;
+        if (!histPrice) {
+          // Preserve exact per-date semantics for providers with capped ranges
+          // or assets whose quote history was not preloaded.
+          histPrice = await this.historicalProvider.getDailyPrice(ref, params.date);
+        }
         if (histPrice.status === 'UNAVAILABLE') continue;
         // Reuse valuation-engine logic (quantity × price, currency mismatch, partial)
         const valuation = valuePosition(
@@ -218,6 +262,78 @@ export class HistoricalValuationBuilder {
       valuedPositions: valuedCount,
       totalPositions,
       exactValuedPositions: exactCount,
+    };
+  }
+
+  /**
+   * Loads every asset that appears in any timeline snapshot and its quote
+   * history once. Returns null on failure so the caller can fall back to the
+   * legacy per-date path with identical semantics.
+   */
+  private async preloadValuationContext(params: {
+    states: readonly PortfolioState[];
+    currency: Currency;
+    start: LocalDate;
+    end: LocalDate;
+  }): Promise<PreloadedValuationContext | null> {
+    try {
+      const assetIds = new Set<string>();
+      for (const state of params.states) {
+        for (const position of state.assets.values()) {
+          if (position.currency === params.currency) assetIds.add(String(position.assetId));
+        }
+      }
+      const assets = await this.assetRepository.findByIds([...assetIds]);
+      const assetMap = new Map(assets.map((asset) => [String(asset.id), asset]));
+      const quotesByAsset = new Map<string, HistoricalMarketPrice[]>();
+      const from = addDaysLocal(params.start, -7);
+      for (const assetId of assetIds) {
+        const asset = assetMap.get(assetId);
+        if (!asset) continue;
+        const ref: MarketDataAssetRef = {
+          assetId: assetId as never,
+          ticker: asset.ticker,
+          exchange: asset.exchange,
+          currency: asset.currency as never,
+          assetType: asset.type as never,
+        };
+        try {
+          const quotes = await this.historicalProvider.getDailyPrices(
+            ref,
+            from,
+            params.end,
+          );
+          quotes.sort((a, b) => a.date.compare(b.date));
+          quotesByAsset.set(assetId, quotes);
+        } catch {
+          // Leave empty; the per-date fallback preserves exact semantics.
+        }
+      }
+      return { assets: assetMap, quotesByAsset };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Resolves the latest preloaded quote on or before `date` within the
+   * production 7-day lookback. Mirrors PersistedHistoricalMarketDataProvider:
+   * exact date -> EXACT; previous trading day -> PREVIOUS_TRADING_DAY.
+   */
+  private resolvePreloadedQuote(
+    quotes: readonly HistoricalMarketPrice[],
+    date: LocalDate,
+  ): HistoricalMarketPrice | null {
+    let best: HistoricalMarketPrice | null = null;
+    for (const quote of quotes) {
+      if (quote.date.compare(date) > 0) continue;
+      if (daysBetweenLocal(quote.date, date) > 7) continue;
+      if (!best || quote.date.compare(best.date) > 0) best = quote;
+    }
+    if (!best) return null;
+    return {
+      ...best,
+      status: best.date.compare(date) === 0 ? 'EXACT' : 'PREVIOUS_TRADING_DAY',
     };
   }
 

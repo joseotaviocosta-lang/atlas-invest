@@ -2,11 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { IAssetRepository } from '@atlas/database';
 import { Currency, LocalDate, Quantity, Transaction } from '@atlas/domain';
 import { replayPortfolio } from '@atlas/portfolio-engine';
-import {
-  HistoricalMarketDataProvider,
-  HistoricalMarketPrice,
-  MarketDataAssetRef,
-} from '@atlas/market-data';
+import { HistoricalMarketDataProvider, MarketDataAssetRef } from '@atlas/market-data';
 import { ASSET_REPOSITORY } from '../../database/tokens';
 import { HISTORICAL_MARKET_DATA_PROVIDER } from '../../market-data/tokens';
 import {
@@ -23,34 +19,17 @@ export const PERFORMANCE_ANOMALY_HIGH_RATIO = '2';
 export const PERFORMANCE_ANOMALY_LOW_RATIO = '0.5';
 export const PERFORMANCE_ANOMALY_MILD_RATIO = '1.5';
 export const PERFORMANCE_ANOMALY_MILD_INVERSE_RATIO = '0.666666666666666667';
-export const PERFORMANCE_ANOMALY_LOOKBACK_DAYS = 7;
 
-function addDays(date: LocalDate, days: number): LocalDate {
-  const d = new Date(Date.UTC(date.year, date.month - 1, date.day + days));
-  return LocalDate.fromParts(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
-}
-
-function daysBetween(a: LocalDate, b: LocalDate): number {
-  const da = Date.UTC(a.year, a.month - 1, a.day);
-  const db = Date.UTC(b.year, b.month - 1, b.day);
-  return Math.round((db - da) / (1000 * 60 * 60 * 24));
-}
-
-function latestQuoteOnOrBefore(
-  quotes: readonly HistoricalMarketPrice[],
-  date: LocalDate,
-): HistoricalMarketPrice | null {
-  let best: HistoricalMarketPrice | null = null;
-  for (const quote of quotes) {
-    if (quote.date.compare(date) > 0) continue;
-    if (daysBetween(quote.date, date) > PERFORMANCE_ANOMALY_LOOKBACK_DAYS) continue;
-    if (!best || quote.date.compare(best.date) > 0) best = quote;
-  }
-  return best;
-}
+/** Ephemeral, process-local reuse of a read-only derivation (never persisted). */
+const ANOMALY_CACHE_TTL_MS = 60_000;
+const ANOMALY_CACHE_MAX_ENTRIES = 32;
 
 @Injectable()
 export class PerformanceConfidenceService {
+  private readonly anomalyCache = new Map<
+    string,
+    { expiresAt: number; anomalies: PerformanceAnomalyInput[] }
+  >();
   constructor(
     @Inject(ASSET_REPOSITORY)
     private readonly assetRepository: IAssetRepository,
@@ -100,6 +79,7 @@ export class PerformanceConfidenceService {
     const transfers = await this.buildTransfers({ transactions, end, currency });
 
     const anomalies = await this.detectAnomalies({
+      portfolioId,
       transactions,
       end,
       currency,
@@ -199,10 +179,16 @@ export class PerformanceConfidenceService {
    * it only emits a confidence gap.
    */
   private async detectAnomalies(params: {
+    portfolioId: string;
     transactions: Transaction[];
     end: LocalDate;
     currency: Currency;
   }): Promise<PerformanceAnomalyInput[]> {
+    const cacheKey = `${params.portfolioId}|${params.end.toString()}|${params.currency}`;
+    const now = Date.now();
+    const cached = this.anomalyCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) return cached.anomalies;
+
     const byAsset = new Map<
       string,
       Array<{ date: LocalDate; unitPrice: Quantity }>
@@ -230,22 +216,18 @@ export class PerformanceConfidenceService {
         currency: asset.currency as never,
         assetType: asset.type as never,
       };
-      let quotes: HistoricalMarketPrice[] = [];
-      try {
-        quotes = await this.historicalProvider.getDailyPrices(
-          ref,
-          addDays(trades[0]!.date, -PERFORMANCE_ANOMALY_LOOKBACK_DAYS),
-          trades[trades.length - 1]!.date,
-        );
-      } catch {
-        continue;
-      }
-      quotes.sort((a, b) => a.date.compare(b.date));
 
       for (const trade of trades) {
-        const quote = latestQuoteOnOrBefore(quotes, trade.date);
-        if (!quote) continue;
         if (trade.unitPrice.isZero()) continue;
+        // getDailyPrice already applies the production exact -> <=7-day
+        // previous-trading-day resolution and never returns a future quote.
+        let quote;
+        try {
+          quote = await this.historicalProvider.getDailyPrice(ref, trade.date);
+        } catch {
+          continue;
+        }
+        if (quote.status === 'UNAVAILABLE') continue;
         const ratio = Quantity.from(quote.close.amount).divide(trade.unitPrice);
         const high = ratio.compare(Quantity.from(PERFORMANCE_ANOMALY_HIGH_RATIO)) >= 0;
         const low = ratio.compare(Quantity.from(PERFORMANCE_ANOMALY_LOW_RATIO)) <= 0;
@@ -261,6 +243,15 @@ export class PerformanceConfidenceService {
           detail: `quote/transaction-price ratio ${ratio.value}`,
         });
       }
+    }
+
+    this.anomalyCache.set(cacheKey, {
+      expiresAt: now + ANOMALY_CACHE_TTL_MS,
+      anomalies,
+    });
+    if (this.anomalyCache.size > ANOMALY_CACHE_MAX_ENTRIES) {
+      const oldest = this.anomalyCache.keys().next().value;
+      if (oldest) this.anomalyCache.delete(oldest);
     }
     return anomalies;
   }
