@@ -360,7 +360,110 @@ export function costPreviewRawFixture(): RawTransferCostPreview {
       { code: 'PRIOR_SALES_AFFECTED', labelKey: 'PREVIEW.PRIOR_SALES_AFFECTED', severity: 'warning' },
       { code: 'OTHER_GAPS_REMAIN', labelKey: 'PREVIEW.OTHER_GAPS_REMAIN', severity: 'warning' },
     ],
+    policy: {
+      policyVersion: 'OWNER_DECLARATION_COST_POLICY_V1',
+      selectedPolicyId: 'C',
+      evaluatedPolicyIds: ['A', 'B', 'C', 'D'],
+      persistenceEligibility: 'ELIGIBLE_CONDITIONAL',
+      eligibilityReasons: [
+        'QUANTITY_MATCHES_TRANSFER',
+        'COVERAGE_IS_100_PERCENT',
+        'EXPLICIT_OWNER_DECLARATION',
+        'NO_DOCUMENTARY_CONTRADICTION',
+        'AUDIT_TRAIL_COMPLETE',
+        'OWNER_DECLARATION_ONLY_PRESERVED',
+      ],
+      blockers: [],
+      evidenceStrength: 'OWNER_DECLARATION_ONLY',
+      internalRecordStatus: 'VERIFIED',
+      documentaryStatus: 'PRIMARY_DOCUMENT_ABSENT',
+      documentaryPromotionAllowed: false,
+      requiredAcknowledgements: [
+        {
+          key: 'OWNER_DECLARATION_AND_PRIMARY_DOCUMENT_ABSENT_V1',
+          text:
+            'Confirmo que estes valores foram informados por mim e que o documento primário de comprovação não está disponível no momento.',
+        },
+        {
+          key: 'DOCUMENTARY_STATUS_REMAINS_INCOMPLETE_V1',
+          text:
+            'Entendo que o custo continuará marcado como declaração do titular e que a ausência do documento primário permanecerá registrada.',
+        },
+        {
+          key: 'FISCAL_REVIEW_REQUIRED_V1',
+          text:
+            'Entendo que vendas posteriores podem ter resultado recalculado e que uma revisão fiscal será necessária.',
+        },
+      ],
+      confirmationStrength: 'CHECKBOX_AND_SECOND_STEP',
+      confirmationIsTwoStep: true,
+      preCheckedByDefault: false,
+      fiscalReviewRequired: true,
+      fiscalReviewReasonCodes: [
+        'HISTORICAL_REALIZED_RESULT_RECALCULATION_REQUIRED',
+        'PRIOR_SALES_MAY_AFFECT_TAX_BASIS',
+        'AUTOMATIC_TAX_REWRITE_FORBIDDEN',
+      ],
+      persistenceEnabled: false,
+      disabledReason: 'OWNER_WRITE_DISABLED_PHASE_R3B_R2',
+      primaryDocumentRequiredForDocumentedStatus: true,
+      gapTransition: {
+        current: 'EVIDENCE_PENDING',
+        afterOperationalApplication: 'OWNER_DECLARATION_APPLIED',
+        documentary: 'DOCUMENTARY_EVIDENCE_PENDING',
+        terminalDocumented: 'DOCUMENTED',
+        rejected: 'REJECTED',
+        operationalGapCloses: true,
+        documentaryGapCloses: false,
+      },
+      confidence: {
+        before: {
+          costCalculation: { status: 'PARTIAL', basis: 'UNKNOWN_COST', operational: false, documented: false },
+          documentary: { status: 'INCOMPLETE', primaryDocument: 'ABSENT' },
+          taxEvidence: { status: 'OWNER_DECLARATION_ONLY' },
+          performance: {
+            twrStatus: 'PARTIAL',
+            transferCostComponent: 'OPEN',
+            documentaryGapRemains: true,
+            externalFlowGapRemains: true,
+          },
+        },
+        afterOperationalApplication: {
+          costCalculation: { status: 'COMPLETE', basis: 'OWNER_DECLARATION', operational: true, documented: false },
+          documentary: { status: 'INCOMPLETE', primaryDocument: 'ABSENT' },
+          taxEvidence: { status: 'OWNER_DECLARATION_ONLY' },
+          performance: {
+            twrStatus: 'PARTIAL',
+            transferCostComponent: 'OPERATIONALLY_RESOLVED',
+            documentaryGapRemains: true,
+            externalFlowGapRemains: true,
+          },
+        },
+      },
+      workbench: {
+        appliedByOwnerDeclarationLabelKey: 'TRANSFER_GAP.APPLIED_BY_OWNER_DECLARATION',
+        primaryDocumentPendingLabelKey: 'TRANSFER_GAP.PRIMARY_DOCUMENT_PENDING',
+        primaryDocumentMissingDisclosure: 'Documento primário não localizado.',
+      },
+      disclosureKeys: [
+        'POLICY.OPERATIONAL_COST_NOT_DOCUMENTARY_PROOF',
+        'POLICY.PRIMARY_DOCUMENT_STILL_MISSING',
+        'POLICY.TAX_REVIEW_REQUIRED',
+        'POLICY.OWNER_WRITE_DISABLED',
+      ],
+      policyText:
+        'O Atlas pode futuramente usar esta declaração para cálculo operacional, mas a ausência de documento primário continuará registrada.',
+      priorInstitution: {
+        status: 'UNKNOWN',
+        name: null,
+        accountReference: null,
+        note:
+          'A instituição de origem da custódia histórica é desconhecida no Atlas. Referências externas de posição não comprovam custo nem corretora de origem.',
+      },
+    },
     expectedLedgerFingerprint: fingerprint,
+    expectedEvidenceFingerprint:
+      'b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1',
     fingerprintScope: 'PORTFOLIO_ASSET_TRANSACTIONS_EVIDENCE_QUOTE_GAPS_V1',
     previewState: 'READY',
     persistenceAllowed: false,

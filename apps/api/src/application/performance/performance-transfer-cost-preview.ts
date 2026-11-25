@@ -16,6 +16,11 @@ import {
   TransferCostEvidenceInput,
   TransferEvidenceRecord,
 } from './performance-transfer-evidence';
+import {
+  computeReconstructionEvidenceFingerprint,
+  evaluateTransferCostPersistencePolicy,
+  TransferCostPersistencePolicy,
+} from './performance-transfer-cost-policy';
 
 /**
  * APP-23D-R3B-R1 — zero-write transfer cost reconstruction preview.
@@ -335,7 +340,14 @@ export interface TransferCostPreviewResponse {
     labelKey: string;
     severity: 'info' | 'warning';
   }>;
+  /**
+   * APP-23D-R3B-R2 — read-only persistence policy. Persistence stays disabled.
+   * The block separates operational cost confidence from documentary proof.
+   */
+  policy: TransferCostPersistencePolicy;
   expectedLedgerFingerprint: string;
+  /** Evidence-only fingerprint used by the future confirmation contract. */
+  expectedEvidenceFingerprint: string;
   fingerprintScope: string;
   previewState: 'READY' | 'STALE';
   persistenceAllowed: false;
@@ -905,6 +917,24 @@ export function buildTransferCostPreview(
     verified.map((row) => row.unitCost).filter((value): value is string => Boolean(value)),
   );
 
+  const policy = evaluateTransferCostPersistencePolicy({
+    record,
+    verifiedEvidence: verified,
+    soldAfterTransfer: beforeRealized.map((row) => ({
+      transactionId: row.transactionId,
+      tradeDate: row.tradeDate,
+      quantity: row.quantity,
+    })),
+    remainingGapCodes,
+    twrStatus: projectedTwr,
+  });
+  const expectedEvidenceFingerprint = computeReconstructionEvidenceFingerprint({
+    verifiedEvidence: verified,
+    documentaryStatus: policy.documentaryStatus,
+    evidenceStrength: policy.evidenceStrength,
+    policyVersion: policy.policyVersion,
+  });
+
   return {
     gapId: record.gapId,
     transactionId: record.transactionId,
@@ -1091,7 +1121,9 @@ export function buildTransferCostPreview(
       officialReassessment: false,
     },
     warnings,
+    policy,
     expectedLedgerFingerprint: input.expectedLedgerFingerprint,
+    expectedEvidenceFingerprint,
     fingerprintScope: 'PORTFOLIO_ASSET_TRANSACTIONS_EVIDENCE_QUOTE_GAPS_V1',
     previewState: 'READY',
     persistenceAllowed: false,

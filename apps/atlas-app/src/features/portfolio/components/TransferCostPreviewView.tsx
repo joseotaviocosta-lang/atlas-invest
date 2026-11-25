@@ -79,6 +79,11 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
                   ? 'Erro na prévia'
                   : 'Prévia não gerada'}
           </Badge>
+          {preview?.policy ? (
+            <Badge variant="neutral" data-testid="transfer-cost-policy-disabled-badge">
+              Gravação desabilitada nesta fase
+            </Badge>
+          ) : null}
         </div>
       </div>
 
@@ -321,6 +326,128 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
               </table>
             </div>
           </section>
+
+          {preview.policy && (
+            <section data-testid="transfer-cost-policy">
+              <details>
+                <summary
+                  style={{
+                    cursor: 'pointer',
+                    minHeight: '44px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    fontSize: '0.9375rem',
+                    fontWeight: 600,
+                    color: colors.textPrimary,
+                  }}
+                >
+                  {preview.policy.title}
+                </summary>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px',
+                    marginTop: '10px',
+                  }}
+                >
+                  <p style={{ margin: 0, fontSize: '0.8125rem', color: colors.textSecondary, lineHeight: 1.55 }}>
+                    {preview.policy.policyText}
+                  </p>
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    <Badge variant="neutral">{preview.policy.selectedPolicyLabel}</Badge>
+                    <Badge variant={preview.policy.eligibilityLabel.startsWith('Elegível sob') ? 'positive' : 'warning'}>
+                      {preview.policy.eligibilityLabel}
+                    </Badge>
+                    <Badge variant="warning">{preview.policy.futureDocumentaryLabel}</Badge>
+                  </div>
+                  <p style={{ margin: 0, fontSize: '0.8125rem', color: colors.textSecondary }}>
+                    {preview.policy.eligibilityDetail}
+                  </p>
+                  {preview.policy.blockerLabels.length > 0 && (
+                    <ul style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      {preview.policy.blockerLabels.map((label, index) => (
+                        <li key={`${label}-${index}`} style={{ fontSize: '0.8125rem', color: colors.warning }}>
+                          {label}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div style={{ overflowX: 'auto' }}>
+                    <table
+                      data-testid="transfer-cost-policy-dimensions"
+                      style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}
+                    >
+                      <thead>
+                        <tr style={{ textAlign: 'left', color: colors.textMuted }}>
+                          <th style={{ padding: '6px 8px', borderBottom: `1px solid ${colors.border}` }}>Dimensão</th>
+                          <th style={{ padding: '6px 8px', borderBottom: `1px solid ${colors.border}` }}>Agora</th>
+                          <th style={{ padding: '6px 8px', borderBottom: `1px solid ${colors.border}` }}>
+                            Se aplicado operacionalmente
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {preview.policy.dimensions.map((dimension) => (
+                          <tr key={dimension.label}>
+                            <td style={{ padding: '6px 8px', color: colors.textSecondary, verticalAlign: 'top' }}>
+                              {dimension.label}
+                              <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>{dimension.note}</div>
+                            </td>
+                            <td style={{ padding: '6px 8px', color: colors.textPrimary }}>{dimension.before}</td>
+                            <td style={{ padding: '6px 8px', color: colors.textPrimary }}>{dimension.afterOperational}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                    <KeyValue label="Pendência hoje" value={preview.policy.gapCurrentLabel} />
+                    <KeyValue
+                      label="Após aplicação operacional futura"
+                      value={`${preview.policy.gapOperationalLabel} + ${preview.policy.gapDocumentaryLabel}`}
+                    />
+                    <KeyValue label="Somente com documento primário" value={preview.policy.gapDocumentedLabel} />
+                  </div>
+
+                  <p style={{ margin: 0, fontSize: '0.75rem', color: colors.textMuted }}>
+                    {preview.policy.documentaryPromotionNote} {preview.policy.primaryDocumentMissingDisclosure}
+                  </p>
+                  <p style={{ margin: 0, fontSize: '0.75rem', color: colors.textMuted }}>
+                    {preview.policy.priorInstitutionLabel}
+                  </p>
+
+                  <div>
+                    <h5 style={{ margin: '0 0 6px', fontSize: '0.8125rem', fontWeight: 600, color: colors.textPrimary }}>
+                      Ciência obrigatória (quando a gravação for habilitada)
+                    </h5>
+                    <ul style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      {preview.policy.acknowledgements.map((text) => (
+                        <li key={text} style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
+                          {text}
+                        </li>
+                      ))}
+                    </ul>
+                    <p style={{ margin: '6px 0 0', fontSize: '0.75rem', color: colors.textMuted }}>
+                      {preview.policy.confirmationDesignLabel}
+                    </p>
+                  </div>
+
+                  <p style={{ margin: 0, fontSize: '0.8125rem', color: colors.warning }}>
+                    {preview.policy.fiscalReviewLabel}
+                  </p>
+                  <p style={{ margin: 0, fontSize: '0.8125rem', color: colors.textSecondary }}>
+                    <strong style={{ color: colors.textPrimary }}>{preview.policy.persistenceDisabledLabel}</strong>
+                  </p>
+                  <p style={{ margin: 0, fontSize: '0.6875rem', color: colors.textMuted }}>
+                    Referência de auditoria: {preview.policy.auditReference}
+                  </p>
+                </div>
+              </details>
+            </section>
+          )}
 
           <section data-testid="transfer-cost-preview-tax">
             <SectionTitle>Impacto potencial fiscal</SectionTitle>

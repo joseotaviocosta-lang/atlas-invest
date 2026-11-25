@@ -93,6 +93,74 @@ export interface RawTransferCostPreviewRealizedRow {
   };
 }
 
+export interface RawTransferCostPersistencePolicy {
+  policyVersion: string;
+  selectedPolicyId: string;
+  evaluatedPolicyIds: string[];
+  persistenceEligibility: string;
+  eligibilityReasons: string[];
+  blockers: string[];
+  evidenceStrength: string;
+  internalRecordStatus: string;
+  documentaryStatus: string;
+  documentaryPromotionAllowed: boolean;
+  requiredAcknowledgements: Array<{ key: string; text: string }>;
+  confirmationStrength: string;
+  confirmationIsTwoStep: boolean;
+  preCheckedByDefault: boolean;
+  fiscalReviewRequired: boolean;
+  fiscalReviewReasonCodes: string[];
+  persistenceEnabled: boolean;
+  disabledReason: string;
+  primaryDocumentRequiredForDocumentedStatus: boolean;
+  gapTransition: {
+    current: string;
+    afterOperationalApplication: string;
+    documentary: string;
+    terminalDocumented: string;
+    rejected: string;
+    operationalGapCloses: boolean;
+    documentaryGapCloses: boolean;
+  };
+  confidence: {
+    before: {
+      costCalculation: { status: string; basis: string; operational: boolean; documented: boolean };
+      documentary: { status: string; primaryDocument: string };
+      taxEvidence: { status: string };
+      performance: {
+        twrStatus: string;
+        transferCostComponent: string;
+        documentaryGapRemains: boolean;
+        externalFlowGapRemains: boolean;
+      };
+    };
+    afterOperationalApplication: {
+      costCalculation: { status: string; basis: string; operational: boolean; documented: boolean };
+      documentary: { status: string; primaryDocument: string };
+      taxEvidence: { status: string };
+      performance: {
+        twrStatus: string;
+        transferCostComponent: string;
+        documentaryGapRemains: boolean;
+        externalFlowGapRemains: boolean;
+      };
+    };
+  };
+  workbench: {
+    appliedByOwnerDeclarationLabelKey: string;
+    primaryDocumentPendingLabelKey: string;
+    primaryDocumentMissingDisclosure: string;
+  };
+  disclosureKeys: string[];
+  policyText: string;
+  priorInstitution: {
+    status: string;
+    name: string | null;
+    accountReference: string | null;
+    note: string;
+  };
+}
+
 export interface RawTransferCostPreview {
   gapId: string;
   transactionId: string;
@@ -244,7 +312,9 @@ export interface RawTransferCostPreview {
     officialReassessment: boolean;
   };
   warnings: Array<{ code: string; labelKey: string; severity: string }>;
+  policy: RawTransferCostPersistencePolicy | null;
   expectedLedgerFingerprint: string;
+  expectedEvidenceFingerprint: string;
   fingerprintScope: string;
   previewState: string;
   persistenceAllowed: boolean;
@@ -293,6 +363,38 @@ export interface TransferCostPreviewPresetRowVM {
 export interface TransferCostPreviewRemainingGapVM {
   label: string;
   detail: string;
+}
+
+export interface TransferCostPolicyDimensionVM {
+  label: string;
+  before: string;
+  afterOperational: string;
+  note: string;
+}
+
+export interface TransferCostPolicyVM {
+  title: string;
+  selectedPolicyLabel: string;
+  versionLabel: string;
+  eligibilityLabel: string;
+  eligibilityDetail: string;
+  blockerLabels: string[];
+  documentaryPromotionNote: string;
+  acknowledgements: string[];
+  confirmationDesignLabel: string;
+  fiscalReviewLabel: string;
+  persistenceDisabledLabel: string;
+  gapCurrentLabel: string;
+  gapOperationalLabel: string;
+  gapDocumentaryLabel: string;
+  gapDocumentedLabel: string;
+  dimensions: TransferCostPolicyDimensionVM[];
+  futureAppliedLabel: string;
+  futureDocumentaryLabel: string;
+  primaryDocumentMissingDisclosure: string;
+  priorInstitutionLabel: string;
+  policyText: string;
+  auditReference: string;
 }
 
 export interface TransferCostPreviewVM {
@@ -373,6 +475,7 @@ export interface TransferCostPreviewVM {
     detail: string;
     noReassessmentLabel: string;
   };
+  policy: TransferCostPolicyVM | null;
   warnings: Array<{ label: string; severity: string }>;
   fingerprintShort: string;
   persistenceAllowed: boolean;
@@ -445,6 +548,172 @@ const TAX_BADGE_LABELS: Record<string, string> = {
   'TAX_IMPACT.POTENTIAL_REVIEW_REQUIRED': 'Impacto fiscal potencial — revisão necessária',
   'TAX_IMPACT.FUTURE_BASIS_MAY_CHANGE': 'Base fiscal futura pode mudar',
 };
+
+const POLICY_ID_LABELS: Record<string, string> = {
+  A: 'Política A — somente documento primário',
+  B: 'Política B — persistir com aviso permanente',
+  C: 'Política C — persistência condicional com proveniência permanente',
+  D: 'Política D — custo operacional separado do documental',
+};
+
+const ELIGIBILITY_LABELS: Record<string, string> = {
+  ELIGIBLE_CONDITIONAL: 'Elegível sob condições (gate humano pendente)',
+  CONDITIONALLY_ELIGIBLE: 'Elegível apenas após completar requisitos',
+  NOT_ELIGIBLE: 'Não elegível nesta política',
+};
+
+const COST_STATUS_LABELS: Record<string, string> = {
+  COMPLETE: 'Completo',
+  PARTIAL: 'Parcial',
+  UNAVAILABLE: 'Indisponível',
+};
+
+const COST_BASIS_LABELS: Record<string, string> = {
+  UNKNOWN_COST: 'Custo desconhecido',
+  OWNER_DECLARATION: 'Declaração do titular',
+  PRIMARY_DOCUMENT: 'Documento primário',
+};
+
+const DOCUMENTARY_STATUS_LABELS: Record<string, string> = {
+  DOCUMENTED: 'Documentado',
+  INCOMPLETE: 'Incompleto',
+};
+
+const PRIMARY_DOCUMENT_LABELS: Record<string, string> = {
+  PRESENT: 'presente',
+  ABSENT: 'ausente',
+};
+
+const TAX_EVIDENCE_LABELS: Record<string, string> = {
+  TAX_DOCUMENTED: 'Documentação fiscal presente',
+  OWNER_DECLARATION_ONLY: 'Somente declaração do titular',
+  NONE: 'Sem evidência',
+};
+
+const TRANSFER_COMPONENT_LABELS: Record<string, string> = {
+  OPEN: 'Pendente',
+  OPERATIONALLY_RESOLVED: 'Resolvido operacionalmente',
+};
+
+const GAP_TRANSITION_LABELS: Record<string, string> = {
+  EVIDENCE_PENDING: 'Evidência pendente',
+  OWNER_DECLARATION_APPLIED: 'Custo aplicado por declaração do titular',
+  DOCUMENTARY_EVIDENCE_PENDING: 'Documento primário pendente',
+  DOCUMENTED: 'Documentado',
+  REJECTED: 'Rejeitado',
+};
+
+const POLICY_BLOCKER_LABELS: Record<string, string> = {
+  NO_VERIFIED_EVIDENCE: 'Nenhuma evidência verificada.',
+  EVIDENCE_INSUFFICIENT: 'Evidência insuficiente.',
+  COVERAGE_INCOMPLETE: 'Cobertura inferior a 100% da quantidade transferida.',
+  COVERAGE_EXCEEDS_TRANSFER: 'Cobertura superior à quantidade transferida.',
+  CUSTODY_QUANTITY_INCONSISTENT:
+    'Quantidade vendida + atual não fecha com a quantidade transferida.',
+  DECLARED_COST_INVALID: 'Custo declarado inválido.',
+  DECLARED_COST_NOT_POSITIVE: 'Custo declarado não é positivo.',
+  EVIDENCE_CURRENCY_MISMATCH: 'Moeda da evidência divergente da transferência.',
+  ACQUISITION_DATE_AFTER_CUSTODY: 'Data de aquisição posterior à data da custódia.',
+  EVIDENCE_NOT_HUMAN_CONFIRMED: 'Evidência sem confirmação humana registrada.',
+  ACQUISITION_DATE_MISSING: 'Data de aquisição ausente.',
+};
+
+function policyReasonLabels(codes: readonly string[]): string[] {
+  return codes.map((code) => POLICY_BLOCKER_LABELS[code] ?? 'Requisito não atendido.');
+}
+
+function buildPolicyDimensions(
+  raw: RawTransferCostPersistencePolicy,
+): TransferCostPolicyDimensionVM[] {
+  const before = raw.confidence.before;
+  const after = raw.confidence.afterOperationalApplication;
+  return [
+    {
+      label: 'Confiança de cálculo de custo',
+      before: `${COST_STATUS_LABELS[before.costCalculation.status] ?? before.costCalculation.status} · ${
+        COST_BASIS_LABELS[before.costCalculation.basis] ?? before.costCalculation.basis
+      }`,
+      afterOperational: `${COST_STATUS_LABELS[after.costCalculation.status] ?? after.costCalculation.status} · ${
+        COST_BASIS_LABELS[after.costCalculation.basis] ?? after.costCalculation.basis
+      }`,
+      note: 'Passa a ser calculável, mas não se torna prova documental.',
+    },
+    {
+      label: 'Confiança documental',
+      before: `${DOCUMENTARY_STATUS_LABELS[before.documentary.status] ?? before.documentary.status} · documento primário ${
+        PRIMARY_DOCUMENT_LABELS[before.documentary.primaryDocument] ?? before.documentary.primaryDocument
+      }`,
+      afterOperational: `${DOCUMENTARY_STATUS_LABELS[after.documentary.status] ?? after.documentary.status} · documento primário ${
+        PRIMARY_DOCUMENT_LABELS[after.documentary.primaryDocument] ?? after.documentary.primaryDocument
+      }`,
+      note: 'A ausência do documento primário continua registrada.',
+    },
+    {
+      label: 'Confiança de evidência fiscal',
+      before: TAX_EVIDENCE_LABELS[before.taxEvidence.status] ?? before.taxEvidence.status,
+      afterOperational: TAX_EVIDENCE_LABELS[after.taxEvidence.status] ?? after.taxEvidence.status,
+      note: 'Declaração do titular não é documento fiscal.',
+    },
+    {
+      label: 'Confiança de performance (TWR)',
+      before: `${confidenceLabel(before.performance.twrStatus)} · custo da transferência: ${
+        TRANSFER_COMPONENT_LABELS[before.performance.transferCostComponent] ??
+        before.performance.transferCostComponent
+      }`,
+      afterOperational: `${confidenceLabel(after.performance.twrStatus)} · custo da transferência: ${
+        TRANSFER_COMPONENT_LABELS[after.performance.transferCostComponent] ??
+        after.performance.transferCostComponent
+      }`,
+      note: 'Somente o componente de custo da transferência muda; o TWR continua parcial.',
+    },
+  ];
+}
+
+function mapTransferCostPolicy(
+  raw: RawTransferCostPersistencePolicy,
+): TransferCostPolicyVM {
+  return {
+    title: 'Entender a política de custo declarado',
+    selectedPolicyLabel: POLICY_ID_LABELS[raw.selectedPolicyId] ?? 'Política selecionada',
+    versionLabel: raw.policyVersion,
+    eligibilityLabel:
+      ELIGIBILITY_LABELS[raw.persistenceEligibility] ?? raw.persistenceEligibility,
+    eligibilityDetail:
+      raw.persistenceEligibility === 'ELIGIBLE_CONDITIONAL'
+        ? 'Quantidade confere, cobertura de 100%, declaração explícita, confirmação humana forte, nenhuma contradição documental e trilha de auditoria completa.'
+        : 'A política condicional exige quantidade exata, cobertura de 100%, declaração explícita, confirmação humana forte, ausência de contradição documental e trilha de auditoria completa.',
+    blockerLabels: policyReasonLabels(raw.blockers),
+    documentaryPromotionNote:
+      'Esta declaração nunca será promovida a documento primário, documento verificado ou documento fiscal.',
+    acknowledgements: raw.requiredAcknowledgements.map((item) => item.text),
+    confirmationDesignLabel:
+      'Confirmação em duas etapas: caixa de ciência (nunca pré-marcada) e modal de confirmação final.',
+    fiscalReviewLabel:
+      'Revisão fiscal necessária: vendas posteriores podem ter resultado recalculado e nenhum imposto é recalculado automaticamente.',
+    persistenceDisabledLabel:
+      'Gravação desabilitada nesta fase. Nenhum botão de aplicação é exibido.',
+    gapCurrentLabel:
+      GAP_TRANSITION_LABELS[raw.gapTransition.current] ?? raw.gapTransition.current,
+    gapOperationalLabel:
+      GAP_TRANSITION_LABELS[raw.gapTransition.afterOperationalApplication] ??
+      raw.gapTransition.afterOperationalApplication,
+    gapDocumentaryLabel:
+      GAP_TRANSITION_LABELS[raw.gapTransition.documentary] ?? raw.gapTransition.documentary,
+    gapDocumentedLabel:
+      GAP_TRANSITION_LABELS[raw.gapTransition.terminalDocumented] ??
+      raw.gapTransition.terminalDocumented,
+    dimensions: buildPolicyDimensions(raw),
+    futureAppliedLabel: 'Custo aplicado por declaração do titular',
+    futureDocumentaryLabel: 'Documento primário pendente',
+    primaryDocumentMissingDisclosure: raw.workbench.primaryDocumentMissingDisclosure,
+    priorInstitutionLabel:
+      raw.priorInstitution.status === 'UNKNOWN'
+        ? 'Instituição de origem da custódia: desconhecida (não presumida).'
+        : 'Instituição de origem: referência externa apenas.',
+    policyText: raw.policyText,
+    auditReference: raw.policyVersion,
+  };
+}
 
 function money(value: string | null | undefined, currency: string): string {
   return value === null || value === undefined ? '—' : formatCurrency(value, currency);
@@ -706,6 +975,7 @@ export function mapTransferCostPreview(
       noReassessmentLabel:
         'Nenhum imposto foi recalculado ou aplicado nesta prévia.',
     },
+    policy: raw.policy ? mapTransferCostPolicy(raw.policy) : null,
     warnings: raw.warnings.map((warning) => ({
       label: WARNING_LABELS[warning.code] ?? warning.labelKey,
       severity: warning.severity,
