@@ -144,10 +144,14 @@ export type PerformanceConfidenceStatusDto = 'COMPLETE' | 'PARTIAL' | 'UNAVAILAB
 export type PerformanceGapSeverityDto = 'INFO' | 'WARNING' | 'BLOCKING';
 
 export interface PerformanceGapDto {
+  id?: string;
+  traceIds?: string[];
   code: string;
   severity: PerformanceGapSeverityDto;
   fromDate: string;
   toDate: string | null;
+  evidenceFromDate?: string;
+  evidenceToDate?: string | null;
   ongoing: boolean;
   affectedAssetIds: string[];
   affectedTickers: string[];

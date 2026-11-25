@@ -4,10 +4,17 @@ export interface PerformancePeriodReadModel {
 }
 
 export interface PerformanceGapReadModel {
+  /** Deterministic evidence-gap fingerprint (stable across refreshes). */
+  id: string;
+  scope: 'PORTFOLIO' | 'ASSET' | 'TRANSACTION' | 'PERIOD';
+  /** Per-asset trace fingerprints (multi-asset gaps split in the workbench). */
+  traceIds: string[];
   code: string;
   severity: 'INFO' | 'WARNING' | 'BLOCKING';
   fromDate: string;
   toDate: string | null;
+  evidenceFromDate: string;
+  evidenceToDate: string | null;
   ongoing: boolean;
   affectedAssetIds: string[];
   affectedTickers: string[];

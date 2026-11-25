@@ -25,6 +25,7 @@ import {
   ForeignPerformancePeriodType,
 } from '../../application/performance';
 import { GetPortfolioPerformanceSeriesUseCase } from '../../application/performance/get-portfolio-performance-series.use-case';
+import { GetPerformanceEvidenceGapsUseCase } from '../../application/performance/get-performance-evidence-gaps.use-case';
 import { GetPortfolioRiskMetricsUseCase } from '../../application/performance/get-portfolio-risk-metrics.use-case';
 import { GetPortfolioRiskAdjustedMetricsUseCase } from '../../application/performance/get-portfolio-risk-adjusted-metrics.use-case';
 import { GetPortfolioBenchmarkRelativeRiskUseCase } from '../../application/performance/get-portfolio-benchmark-relative-risk.use-case';
@@ -47,6 +48,8 @@ export class PerformanceController {
     private readonly getPortfolioPerformanceUseCase: GetPortfolioPerformanceUseCase,
     @Inject(GetPortfolioPerformanceSeriesUseCase)
     private readonly getPortfolioPerformanceSeriesUseCase: GetPortfolioPerformanceSeriesUseCase,
+    @Inject(GetPerformanceEvidenceGapsUseCase)
+    private readonly getPerformanceEvidenceGapsUseCase: GetPerformanceEvidenceGapsUseCase,
     @Inject(GetPortfolioRiskMetricsUseCase)
     private readonly getPortfolioRiskMetricsUseCase: GetPortfolioRiskMetricsUseCase,
     @Inject(GetPortfolioRiskAdjustedMetricsUseCase)
@@ -169,6 +172,25 @@ export class PerformanceController {
       startDate,
       endDate,
       benchmark,
+    });
+    return { data };
+  }
+
+  @Get(':portfolioId/performance/evidence-gaps')
+  @ApiOperation({
+    summary:
+      'Get read-only domestic historical evidence gaps for the performance confidence workbench',
+  })
+  @ApiParam({ name: 'portfolioId', description: 'UUID of the portfolio' })
+  @ApiResponse({ status: 200, description: 'Derived historical evidence gaps (read-only)' })
+  @ApiResponse({ status: 404, description: 'Portfolio not found or unauthorized' })
+  async getPerformanceEvidenceGaps(
+    @Param('portfolioId', UUIDParamPipe) portfolioId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    const data = await this.getPerformanceEvidenceGapsUseCase.execute({
+      portfolioId,
+      userId: principal.userId,
     });
     return { data };
   }

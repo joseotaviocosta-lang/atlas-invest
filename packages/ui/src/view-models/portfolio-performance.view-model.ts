@@ -11,10 +11,14 @@ export type PerformanceConfidenceStatus = 'COMPLETE' | 'PARTIAL' | 'UNAVAILABLE'
 export type PerformanceGapSeverity = 'INFO' | 'WARNING' | 'BLOCKING';
 
 export interface RawPerformanceGap {
+  id?: string;
+  traceIds?: string[];
   code: string;
   severity: PerformanceGapSeverity;
   fromDate: string;
   toDate: string | null;
+  evidenceFromDate?: string;
+  evidenceToDate?: string | null;
   ongoing: boolean;
   affectedAssetIds: string[];
   affectedTickers: string[];
@@ -28,6 +32,8 @@ export interface RawPerformanceConfidence {
 }
 
 export interface PerformanceGapVM {
+  id?: string;
+  traceIds: string[];
   code: string;
   severity: PerformanceGapSeverity;
   fromDate: string;
@@ -176,6 +182,12 @@ export function mapPerformanceConfidence(
   if (!raw) return null;
   const rawGaps = Array.isArray(raw.gaps) ? raw.gaps : [];
   const gaps: PerformanceGapVM[] = sortGapsForPresentation(rawGaps).map((gap) => ({
+    id: gap.id,
+    traceIds: Array.isArray(gap.traceIds)
+      ? gap.traceIds
+      : gap.id
+        ? [gap.id]
+        : [],
     code: gap.code,
     severity: gap.severity,
     fromDate: gap.fromDate,

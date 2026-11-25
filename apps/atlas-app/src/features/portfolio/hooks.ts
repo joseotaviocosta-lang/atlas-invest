@@ -12,7 +12,12 @@ import type {
   PortfolioHistoryResponse,
   IngestionReceiptDto,
 } from './types';
-import { getPeriodDates, getTodayLocalDateString, PerformancePeriodPreset } from '@atlas/ui';
+import {
+  getPeriodDates,
+  getTodayLocalDateString,
+  PerformancePeriodPreset,
+  RawEvidenceGapsResponse,
+} from '@atlas/ui';
 
 export function usePortfolios() {
   return useQuery<PortfolioDto[]>({
@@ -121,6 +126,21 @@ export function usePortfolioPerformanceSeries(
     // snapshot avoids a false empty/unavailable state when only the benchmark
     // selection changes (including switching to "Nenhum").
     placeholderData: keepPreviousData,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function usePerformanceEvidenceGaps(portfolioId: string | null) {
+  return useQuery<{ data: RawEvidenceGapsResponse }>({
+    queryKey: portfolioId
+      ? ['performance-evidence-gaps', portfolioId]
+      : ['performance-evidence-gaps', 'none'],
+    queryFn: () => {
+      if (!portfolioId) throw new Error('No portfolio selected');
+      return portfolioApi.getPerformanceEvidenceGaps(portfolioId);
+    },
+    enabled: Boolean(portfolioId),
     staleTime: 60 * 1000,
     refetchOnWindowFocus: true,
   });

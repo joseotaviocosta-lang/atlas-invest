@@ -28,7 +28,7 @@ const ANOMALY_CACHE_MAX_ENTRIES = 32;
 export class PerformanceConfidenceService {
   private readonly anomalyCache = new Map<
     string,
-    { expiresAt: number; anomalies: PerformanceAnomalyInput[] }
+    { expiresAt: number; promise: Promise<PerformanceAnomalyInput[]> }
   >();
   constructor(
     @Inject(ASSET_REPOSITORY)
@@ -187,8 +187,34 @@ export class PerformanceConfidenceService {
     const cacheKey = `${params.portfolioId}|${params.end.toString()}|${params.currency}`;
     const now = Date.now();
     const cached = this.anomalyCache.get(cacheKey);
-    if (cached && cached.expiresAt > now) return cached.anomalies;
+    if (cached && cached.expiresAt > now) return cached.promise;
 
+    // Single-flight: concurrent period derivations share one scan instead of
+    // each starting an independent (expensive) history walk.
+    const promise = this.scanAnomalies({
+      transactions: params.transactions,
+      end: params.end,
+      currency: params.currency,
+    }).catch((error) => {
+      this.anomalyCache.delete(cacheKey);
+      throw error;
+    });
+    this.anomalyCache.set(cacheKey, {
+      expiresAt: now + ANOMALY_CACHE_TTL_MS,
+      promise,
+    });
+    if (this.anomalyCache.size > ANOMALY_CACHE_MAX_ENTRIES) {
+      const oldest = this.anomalyCache.keys().next().value;
+      if (oldest) this.anomalyCache.delete(oldest);
+    }
+    return promise;
+  }
+
+  private async scanAnomalies(params: {
+    transactions: Transaction[];
+    end: LocalDate;
+    currency: Currency;
+  }): Promise<PerformanceAnomalyInput[]> {
     const byAsset = new Map<
       string,
       Array<{ date: LocalDate; unitPrice: Quantity }>
@@ -245,14 +271,6 @@ export class PerformanceConfidenceService {
       }
     }
 
-    this.anomalyCache.set(cacheKey, {
-      expiresAt: now + ANOMALY_CACHE_TTL_MS,
-      anomalies,
-    });
-    if (this.anomalyCache.size > ANOMALY_CACHE_MAX_ENTRIES) {
-      const oldest = this.anomalyCache.keys().next().value;
-      if (oldest) this.anomalyCache.delete(oldest);
-    }
     return anomalies;
   }
 }

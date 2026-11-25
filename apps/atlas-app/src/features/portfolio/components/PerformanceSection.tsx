@@ -77,6 +77,11 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
   const twrConfidenceVariant =
     twrConfidence?.badgeVariant ?? getPerformanceConfidenceBadgeVariant(twrConfidenceStatus);
   const twrConfidenceGaps = twrConfidence?.gaps ?? [];
+  const primaryEvidenceGapId =
+    twrConfidenceGaps[0]?.traceIds?.[0] ?? twrConfidenceGaps[0]?.id ?? null;
+  const evidenceGapHref = primaryEvidenceGapId
+    ? `#/portfolio/evidence-gaps?gap=${encodeURIComponent(primaryEvidenceGapId)}`
+    : '#/portfolio/evidence-gaps';
 
   // The portfolio curve is authoritative and benchmark-independent. The
   // benchmark is an optional overlay that only exists when the API returned
@@ -291,6 +296,27 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
               <p style={{ margin: '10px 0 0', fontSize: '0.75rem', color: colors.textMuted }}>
                 Esta é uma limitação de evidência histórica, não um erro de cálculo.
               </p>
+              <a
+                href={evidenceGapHref}
+                data-testid="view-evidence-gaps"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  minHeight: '44px',
+                  marginTop: '12px',
+                  padding: '0 14px',
+                  borderRadius: `${borderRadius.md}px`,
+                  border: `1px solid ${colors.accent}`,
+                  color: colors.accent,
+                  backgroundColor: colors.accentSubtle,
+                  fontSize: '0.8125rem',
+                  fontWeight: 600,
+                  textDecoration: 'none',
+                }}
+              >
+                Ver pendências históricas
+              </a>
             </Disclosure>
           )}
         </div>

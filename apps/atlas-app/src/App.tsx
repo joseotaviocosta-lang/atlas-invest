@@ -6,6 +6,7 @@ import { LoginRoute } from './routes/LoginRoute';
 import { AppLayout } from './layouts/AppLayout';
 import { TodayRoute } from './routes/TodayRoute';
 import { PortfolioRoute } from './routes/PortfolioRoute';
+import { PortfolioEvidenceGapsRoute } from './routes/PortfolioEvidenceGapsRoute';
 import { MarketRoute } from './routes/MarketRoute';
 import { ImportRoute } from './routes/ImportRoute';
 import { TaxRoute } from './routes/TaxRoute';
@@ -35,6 +36,7 @@ export const App: React.FC = () => {
               <Route index element={<Navigate to="/today" replace />} />
               <Route path="today" element={<TodayRoute />} />
               <Route path="portfolio" element={<PortfolioRoute />} />
+              <Route path="portfolio/evidence-gaps" element={<PortfolioEvidenceGapsRoute />} />
               <Route path="import" element={<ImportRoute />} />
               <Route path="market" element={<MarketRoute />} />
               <Route path="tax" element={<TaxRoute />} />

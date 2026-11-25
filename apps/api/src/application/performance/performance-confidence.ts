@@ -35,8 +35,12 @@ export type PerformanceGapImpact = (typeof PERFORMANCE_GAP_IMPACTS)[number];
 export interface PerformanceGap {
   code: PerformanceGapCategory;
   severity: PerformanceGapSeverity;
+  /** Affected interval for the selected period. */
   fromDate: string;
   toDate: string | null;
+  /** Canonical historical evidence date(s), independent of the selected period. */
+  evidenceFromDate: string;
+  evidenceToDate: string | null;
   ongoing: boolean;
   affectedAssetIds: readonly string[];
   affectedTickers: readonly string[];
@@ -148,6 +152,16 @@ function mergeAnomalyGaps(anomalies: readonly PerformanceGap[]): PerformanceGap[
           : existing.toDate > anomaly.toDate
             ? existing.toDate
             : anomaly.toDate,
+      evidenceFromDate:
+        existing.evidenceFromDate < anomaly.evidenceFromDate
+          ? existing.evidenceFromDate
+          : anomaly.evidenceFromDate,
+      evidenceToDate:
+        existing.evidenceToDate === null || anomaly.evidenceToDate === null
+          ? null
+          : existing.evidenceToDate > anomaly.evidenceToDate
+            ? existing.evidenceToDate
+            : anomaly.evidenceToDate,
       ongoing: existing.ongoing || anomaly.ongoing,
       affectedAssetIds: uniqueStrings([...existing.affectedAssetIds, ...anomaly.affectedAssetIds]),
       affectedTickers: uniqueStrings([...existing.affectedTickers, ...anomaly.affectedTickers]),
@@ -197,6 +211,8 @@ export function derivePerformanceConfidence(
       severity: 'BLOCKING',
       fromDate: startDate,
       toDate: endDate,
+      evidenceFromDate: startDate,
+      evidenceToDate: endDate,
       ongoing: false,
       affectedAssetIds: [],
       affectedTickers: [],
@@ -215,6 +231,8 @@ export function derivePerformanceConfidence(
       severity: 'WARNING',
       fromDate: startDate,
       toDate: null,
+      evidenceFromDate: startDate,
+      evidenceToDate: null,
       ongoing: true,
       affectedAssetIds: [],
       affectedTickers: [],
@@ -230,6 +248,8 @@ export function derivePerformanceConfidence(
       severity: 'WARNING',
       fromDate: startDate,
       toDate: startDate,
+      evidenceFromDate: startDate,
+      evidenceToDate: startDate,
       ongoing: false,
       affectedAssetIds: [],
       affectedTickers: [],
@@ -243,17 +263,21 @@ export function derivePerformanceConfidence(
     inRange(transfer.date, startDate, endDate),
   );
   if (inPeriodTransfers.length > 0) {
+    const transferFrom = inPeriodTransfers.reduce(
+      (min, transfer) => (transfer.date < min ? transfer.date : min),
+      inPeriodTransfers[0]!.date,
+    );
+    const transferTo = inPeriodTransfers.reduce(
+      (max, transfer) => (transfer.date > max ? transfer.date : max),
+      inPeriodTransfers[0]!.date,
+    );
     gaps.push({
       code: 'TRANSFER_IN_COST_INCOMPLETE',
       severity: 'WARNING',
-      fromDate: inPeriodTransfers.reduce(
-        (min, transfer) => (transfer.date < min ? transfer.date : min),
-        inPeriodTransfers[0]!.date,
-      ),
-      toDate: inPeriodTransfers.reduce(
-        (max, transfer) => (transfer.date > max ? transfer.date : max),
-        inPeriodTransfers[0]!.date,
-      ),
+      fromDate: transferFrom,
+      toDate: transferTo,
+      evidenceFromDate: transferFrom,
+      evidenceToDate: transferTo,
       ongoing: false,
       affectedAssetIds: uniqueStrings(inPeriodTransfers.map((transfer) => transfer.assetId)),
       affectedTickers: uniqueStrings(
@@ -276,6 +300,8 @@ export function derivePerformanceConfidence(
       severity: 'WARNING',
       fromDate: startDate,
       toDate: startDate,
+      evidenceFromDate: startDate,
+      evidenceToDate: startDate,
       ongoing: false,
       affectedAssetIds: uniqueStrings(incompleteOpening.map((position) => position.assetId)),
       affectedTickers: uniqueStrings(
@@ -297,6 +323,8 @@ export function derivePerformanceConfidence(
       severity: input.coverage.openingStatus === 'UNAVAILABLE' ? 'BLOCKING' : 'WARNING',
       fromDate: startDate,
       toDate: startDate,
+      evidenceFromDate: startDate,
+      evidenceToDate: startDate,
       ongoing: false,
       affectedAssetIds: uniqueStrings(unpricedOpening.map((position) => position.assetId)),
       affectedTickers: uniqueStrings(
@@ -319,6 +347,8 @@ export function derivePerformanceConfidence(
       severity: 'BLOCKING',
       fromDate: startDate,
       toDate: endDate,
+      evidenceFromDate: startDate,
+      evidenceToDate: endDate,
       ongoing: false,
       affectedAssetIds: [],
       affectedTickers: [],
@@ -334,6 +364,8 @@ export function derivePerformanceConfidence(
       severity: 'WARNING',
       fromDate: startDate,
       toDate: endDate,
+      evidenceFromDate: startDate,
+      evidenceToDate: endDate,
       ongoing: false,
       affectedAssetIds: [],
       affectedTickers: [],
@@ -350,6 +382,8 @@ export function derivePerformanceConfidence(
         severity: 'WARNING',
         fromDate: internalDates[0]!,
         toDate: internalDates[internalDates.length - 1]!,
+        evidenceFromDate: internalDates[0]!,
+        evidenceToDate: internalDates[internalDates.length - 1]!,
         ongoing: false,
         affectedAssetIds: [],
         affectedTickers: [],
@@ -377,6 +411,8 @@ export function derivePerformanceConfidence(
       // (the user-visible interval), with the historical evidence kept in detail.
       fromDate: openingContaminationOnly ? startDate : anomaly.date,
       toDate: openingContaminationOnly ? endDate : anomaly.date,
+      evidenceFromDate: anomaly.date,
+      evidenceToDate: anomaly.date,
       ongoing: false,
       affectedAssetIds: [anomaly.assetId],
       affectedTickers: anomaly.ticker ? [anomaly.ticker] : [],
