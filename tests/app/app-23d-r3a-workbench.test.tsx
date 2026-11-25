@@ -186,6 +186,9 @@ describe('APP-23D-R3A: HistoricalEvidenceWorkbench', () => {
     expect(html).toContain('IRBR3');
     expect(html).toContain('Evidência pendente');
     expect(html).toContain('Bloqueante');
+    expect(html).toContain('data-testid="transfer-evidence-link"');
+    expect(html).toContain('href="#/portfolio/transfer-evidence/evg_transfer"');
+    expect(html).toContain('Ver detalhes da transferência');
 
     // Raw enums / internal keys never leak into the primary UX.
     expect(html).not.toContain('MISSING_EXTERNAL_CASH_FLOWS');

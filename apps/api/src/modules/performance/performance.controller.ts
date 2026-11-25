@@ -26,6 +26,7 @@ import {
 } from '../../application/performance';
 import { GetPortfolioPerformanceSeriesUseCase } from '../../application/performance/get-portfolio-performance-series.use-case';
 import { GetPerformanceEvidenceGapsUseCase } from '../../application/performance/get-performance-evidence-gaps.use-case';
+import { GetTransferEvidenceUseCase } from '../../application/performance/get-transfer-evidence.use-case';
 import { GetPortfolioRiskMetricsUseCase } from '../../application/performance/get-portfolio-risk-metrics.use-case';
 import { GetPortfolioRiskAdjustedMetricsUseCase } from '../../application/performance/get-portfolio-risk-adjusted-metrics.use-case';
 import { GetPortfolioBenchmarkRelativeRiskUseCase } from '../../application/performance/get-portfolio-benchmark-relative-risk.use-case';
@@ -50,6 +51,8 @@ export class PerformanceController {
     private readonly getPortfolioPerformanceSeriesUseCase: GetPortfolioPerformanceSeriesUseCase,
     @Inject(GetPerformanceEvidenceGapsUseCase)
     private readonly getPerformanceEvidenceGapsUseCase: GetPerformanceEvidenceGapsUseCase,
+    @Inject(GetTransferEvidenceUseCase)
+    private readonly getTransferEvidenceUseCase: GetTransferEvidenceUseCase,
     @Inject(GetPortfolioRiskMetricsUseCase)
     private readonly getPortfolioRiskMetricsUseCase: GetPortfolioRiskMetricsUseCase,
     @Inject(GetPortfolioRiskAdjustedMetricsUseCase)
@@ -189,6 +192,25 @@ export class PerformanceController {
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
     const data = await this.getPerformanceEvidenceGapsUseCase.execute({
+      portfolioId,
+      userId: principal.userId,
+    });
+    return { data };
+  }
+
+  @Get(':portfolioId/performance/transfer-evidence')
+  @ApiOperation({
+    summary:
+      'Get read-only domestic TRANSFER_IN evidence and cost-reconstruction readiness',
+  })
+  @ApiParam({ name: 'portfolioId', description: 'UUID of the portfolio' })
+  @ApiResponse({ status: 200, description: 'Transfer evidence records (read-only)' })
+  @ApiResponse({ status: 404, description: 'Portfolio not found or unauthorized' })
+  async getTransferEvidence(
+    @Param('portfolioId', UUIDParamPipe) portfolioId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    const data = await this.getTransferEvidenceUseCase.execute({
       portfolioId,
       userId: principal.userId,
     });

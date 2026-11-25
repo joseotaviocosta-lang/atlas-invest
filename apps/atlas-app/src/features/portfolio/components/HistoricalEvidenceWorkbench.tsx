@@ -142,6 +142,30 @@ const GapCard: React.FC<{ gap: EvidenceGapVM; focused: boolean }> = ({ gap, focu
       {gap.impactedMetricLabels.join(', ') || '—'}
     </p>
 
+    {gap.code === 'TRANSFER_IN_COST_INCOMPLETE' && (
+      <a
+        href={`#/portfolio/transfer-evidence/${gap.id}`}
+        data-testid="transfer-evidence-link"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          minHeight: '44px',
+          marginTop: '10px',
+          padding: '0 14px',
+          borderRadius: `${borderRadius.md}px`,
+          border: `1px solid ${colors.accent}`,
+          color: colors.accent,
+          backgroundColor: colors.accentSubtle,
+          fontSize: '0.8125rem',
+          fontWeight: 600,
+          textDecoration: 'none',
+        }}
+      >
+        Ver detalhes da transferência
+      </a>
+    )}
+
     <div style={{ marginTop: '8px' }}>
       <Disclosure
         title="Evidência e próxima ação"

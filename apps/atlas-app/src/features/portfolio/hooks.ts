@@ -17,6 +17,7 @@ import {
   getTodayLocalDateString,
   PerformancePeriodPreset,
   RawEvidenceGapsResponse,
+  RawTransferEvidenceResponse,
 } from '@atlas/ui';
 
 export function usePortfolios() {
@@ -139,6 +140,21 @@ export function usePerformanceEvidenceGaps(portfolioId: string | null) {
     queryFn: () => {
       if (!portfolioId) throw new Error('No portfolio selected');
       return portfolioApi.getPerformanceEvidenceGaps(portfolioId);
+    },
+    enabled: Boolean(portfolioId),
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useTransferEvidence(portfolioId: string | null) {
+  return useQuery<{ data: RawTransferEvidenceResponse }>({
+    queryKey: portfolioId
+      ? ['transfer-evidence', portfolioId]
+      : ['transfer-evidence', 'none'],
+    queryFn: () => {
+      if (!portfolioId) throw new Error('No portfolio selected');
+      return portfolioApi.getTransferEvidence(portfolioId);
     },
     enabled: Boolean(portfolioId),
     staleTime: 60 * 1000,

@@ -7,6 +7,7 @@ import { AppLayout } from './layouts/AppLayout';
 import { TodayRoute } from './routes/TodayRoute';
 import { PortfolioRoute } from './routes/PortfolioRoute';
 import { PortfolioEvidenceGapsRoute } from './routes/PortfolioEvidenceGapsRoute';
+import { TransferEvidenceRoute } from './routes/TransferEvidenceRoute';
 import { MarketRoute } from './routes/MarketRoute';
 import { ImportRoute } from './routes/ImportRoute';
 import { TaxRoute } from './routes/TaxRoute';
@@ -37,6 +38,7 @@ export const App: React.FC = () => {
               <Route path="today" element={<TodayRoute />} />
               <Route path="portfolio" element={<PortfolioRoute />} />
               <Route path="portfolio/evidence-gaps" element={<PortfolioEvidenceGapsRoute />} />
+              <Route path="portfolio/transfer-evidence/:gapId" element={<TransferEvidenceRoute />} />
               <Route path="import" element={<ImportRoute />} />
               <Route path="market" element={<MarketRoute />} />
               <Route path="tax" element={<TaxRoute />} />

@@ -8,7 +8,11 @@ import type {
   PortfolioHistoryResponse,
   IngestionReceiptDto,
 } from './types';
-import type { RawEvidenceGapsResponse, RawPerformanceSeriesData } from '@atlas/ui';
+import type {
+  RawEvidenceGapsResponse,
+  RawPerformanceSeriesData,
+  RawTransferEvidenceResponse,
+} from '@atlas/ui';
 
 export const portfolioApi = {
   async listPortfolios(): Promise<PortfolioDto[]> {
@@ -107,6 +111,14 @@ export const portfolioApi = {
   ): Promise<{ data: RawEvidenceGapsResponse }> {
     return apiClient.get<{ data: RawEvidenceGapsResponse }>(
       `/api/v1/portfolios/${portfolioId}/performance/evidence-gaps`
+    );
+  },
+
+  async getTransferEvidence(
+    portfolioId: string
+  ): Promise<{ data: RawTransferEvidenceResponse }> {
+    return apiClient.get<{ data: RawTransferEvidenceResponse }>(
+      `/api/v1/portfolios/${portfolioId}/performance/transfer-evidence`
     );
   },
 

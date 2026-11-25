@@ -36,6 +36,7 @@ import { UpdateBenchmarkDataUseCase, GetBenchmarkCoverageUseCase } from './bench
 import { GetPortfolioPerformanceUseCase } from './performance';
 import { PerformanceConfidenceService } from './performance/performance-confidence.service';
 import { GetPerformanceEvidenceGapsUseCase } from './performance/get-performance-evidence-gaps.use-case';
+import { GetTransferEvidenceUseCase } from './performance/get-transfer-evidence.use-case';
 import { GetForeignPerformanceUseCase, GetForeignPerformanceHistoryUseCase } from './performance';
 import { GetPositionPerformanceUseCase } from './performance';
 import { GetPositionIncomeUseCase } from './performance/get-position-income.use-case';
@@ -196,6 +197,7 @@ const USE_CASES = [
   GetPortfolioPerformanceUseCase,
   PerformanceConfidenceService,
   GetPerformanceEvidenceGapsUseCase,
+  GetTransferEvidenceUseCase,
   GetPositionPerformanceUseCase,
   GetPositionIncomeUseCase,
   GetPositionDataQualityUseCase,
