@@ -12,6 +12,7 @@ import type {
   RawEvidenceGapsResponse,
   RawPerformanceSeriesData,
   RawTransferEvidenceResponse,
+  RawTransferCostPreview,
 } from '@atlas/ui';
 
 export const portfolioApi = {
@@ -119,6 +120,18 @@ export const portfolioApi = {
   ): Promise<{ data: RawTransferEvidenceResponse }> {
     return apiClient.get<{ data: RawTransferEvidenceResponse }>(
       `/api/v1/portfolios/${portfolioId}/performance/transfer-evidence`
+    );
+  },
+
+  async previewTransferCost(
+    portfolioId: string,
+    gapId: string
+  ): Promise<{ data: RawTransferCostPreview }> {
+    return apiClient.post<{ data: RawTransferCostPreview }>(
+      `/api/v1/portfolios/${portfolioId}/performance/transfer-evidence/${encodeURIComponent(
+        gapId
+      )}/preview`,
+      {}
     );
   },
 

@@ -5,6 +5,7 @@ import { Card, EmptyState, ErrorState, Skeleton } from '../components/ui';
 import { usePortfolio } from '../providers/PortfolioProvider';
 import { useTransferEvidence } from '../features/portfolio/hooks';
 import { TransferEvidenceDetail } from '../features/portfolio/components/TransferEvidenceDetail';
+import { TransferCostPreviewSection } from '../features/portfolio/components/TransferCostPreviewSection';
 
 export const TransferEvidenceRoute: React.FC = () => {
   const { gapId } = useParams<{ gapId: string }>();
@@ -63,7 +64,12 @@ export const TransferEvidenceRoute: React.FC = () => {
           description="A pendência de transferência selecionada não está disponível nas evidências atuais."
         />
       ) : (
-        <TransferEvidenceDetail record={record} />
+        <>
+          <TransferEvidenceDetail record={record} />
+          {portfolioId ? (
+            <TransferCostPreviewSection portfolioId={portfolioId} gapId={record.gapId} />
+          ) : null}
+        </>
       )}
     </div>
   );

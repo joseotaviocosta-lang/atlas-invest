@@ -18,6 +18,7 @@ import {
   PerformancePeriodPreset,
   RawEvidenceGapsResponse,
   RawTransferEvidenceResponse,
+  RawTransferCostPreview,
 } from '@atlas/ui';
 
 export function usePortfolios() {
@@ -159,6 +160,19 @@ export function useTransferEvidence(portfolioId: string | null) {
     enabled: Boolean(portfolioId),
     staleTime: 60 * 1000,
     refetchOnWindowFocus: true,
+  });
+}
+
+export function useTransferCostPreview(
+  portfolioId: string | null,
+  gapId: string | null
+) {
+  return useMutation<{ data: RawTransferCostPreview }>({
+    mutationFn: () => {
+      if (!portfolioId || !gapId) throw new Error('No transfer preview target');
+      return portfolioApi.previewTransferCost(portfolioId, gapId);
+    },
+    retry: false,
   });
 }
 

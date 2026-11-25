@@ -20,6 +20,7 @@ export * from './view-models/portfolio-performance.view-model';
 export * from './view-models/portfolio-performance-series.view-model';
 export * from './view-models/portfolio-evidence-gaps.view-model';
 export * from './view-models/portfolio-transfer-evidence.view-model';
+export * from './view-models/portfolio-transfer-cost-preview.view-model';
 export * from './view-models/portfolio-risk.view-model';
 export * from './view-models/portfolio-risk-adjusted.view-model';
 export * from './view-models/portfolio-benchmark-relative-risk.view-model';

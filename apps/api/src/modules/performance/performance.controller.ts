@@ -27,6 +27,7 @@ import {
 import { GetPortfolioPerformanceSeriesUseCase } from '../../application/performance/get-portfolio-performance-series.use-case';
 import { GetPerformanceEvidenceGapsUseCase } from '../../application/performance/get-performance-evidence-gaps.use-case';
 import { GetTransferEvidenceUseCase } from '../../application/performance/get-transfer-evidence.use-case';
+import { GetTransferCostPreviewUseCase } from '../../application/performance/get-transfer-cost-preview.use-case';
 import { GetPortfolioRiskMetricsUseCase } from '../../application/performance/get-portfolio-risk-metrics.use-case';
 import { GetPortfolioRiskAdjustedMetricsUseCase } from '../../application/performance/get-portfolio-risk-adjusted-metrics.use-case';
 import { GetPortfolioBenchmarkRelativeRiskUseCase } from '../../application/performance/get-portfolio-benchmark-relative-risk.use-case';
@@ -53,6 +54,8 @@ export class PerformanceController {
     private readonly getPerformanceEvidenceGapsUseCase: GetPerformanceEvidenceGapsUseCase,
     @Inject(GetTransferEvidenceUseCase)
     private readonly getTransferEvidenceUseCase: GetTransferEvidenceUseCase,
+    @Inject(GetTransferCostPreviewUseCase)
+    private readonly getTransferCostPreviewUseCase: GetTransferCostPreviewUseCase,
     @Inject(GetPortfolioRiskMetricsUseCase)
     private readonly getPortfolioRiskMetricsUseCase: GetPortfolioRiskMetricsUseCase,
     @Inject(GetPortfolioRiskAdjustedMetricsUseCase)
@@ -213,6 +216,31 @@ export class PerformanceController {
     const data = await this.getTransferEvidenceUseCase.execute({
       portfolioId,
       userId: principal.userId,
+    });
+    return { data };
+  }
+
+  @Post(':portfolioId/performance/transfer-evidence/:gapId/preview')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Generate a strictly read-only transfer cost reconstruction preview (no persistence)',
+  })
+  @ApiParam({ name: 'portfolioId', description: 'UUID of the portfolio' })
+  @ApiParam({ name: 'gapId', description: 'Deterministic transfer evidence gap id' })
+  @ApiResponse({ status: 200, description: 'Zero-write transfer cost preview' })
+  @ApiResponse({ status: 401, description: 'Authentication required' })
+  @ApiResponse({ status: 404, description: 'Portfolio or transfer gap not found' })
+  @ApiResponse({ status: 422, description: 'Preview not ready or projection failed' })
+  async previewTransferCost(
+    @Param('portfolioId', UUIDParamPipe) portfolioId: string,
+    @Param('gapId') gapId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    const data = await this.getTransferCostPreviewUseCase.execute({
+      portfolioId,
+      userId: principal.userId,
+      gapId,
     });
     return { data };
   }
