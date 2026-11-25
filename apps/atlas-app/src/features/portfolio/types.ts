@@ -140,6 +140,31 @@ export interface PortfolioAllocationResponse {
   data: PortfolioAllocationData;
 }
 
+export type PerformanceConfidenceStatusDto = 'COMPLETE' | 'PARTIAL' | 'UNAVAILABLE';
+export type PerformanceGapSeverityDto = 'INFO' | 'WARNING' | 'BLOCKING';
+
+export interface PerformanceGapDto {
+  code: string;
+  severity: PerformanceGapSeverityDto;
+  fromDate: string;
+  toDate: string | null;
+  ongoing: boolean;
+  affectedAssetIds: string[];
+  affectedTickers: string[];
+  impacts: string[];
+  detail?: string;
+}
+
+export interface PerformanceConfidenceDto {
+  status: PerformanceConfidenceStatusDto;
+  gaps: PerformanceGapDto[];
+}
+
+export interface PerformanceXirrConfidenceDto {
+  status: PerformanceConfidenceStatusDto;
+  reason: string | null;
+}
+
 export interface CurrencyPerformanceDto {
   currency: string;
   twr: string | null;
@@ -147,6 +172,9 @@ export interface CurrencyPerformanceDto {
   twrStatus: string;
   xirrStatus: string;
   xirrUnavailableReason?: string | null;
+  twrConfidence?: PerformanceConfidenceDto;
+  openingConfidence?: PerformanceConfidenceDto;
+  xirrConfidence?: PerformanceXirrConfidenceDto;
   status: string;
   dataAvailability: string;
   benchmark?: {

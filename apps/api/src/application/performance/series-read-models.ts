@@ -1,3 +1,5 @@
+import type { PerformanceConfidenceReadModel } from './read-models';
+
 export interface PerformanceSeriesPointReadModel {
   date: string;
   portfolioReturn: string | null;
@@ -18,6 +20,8 @@ export interface PerformanceSeriesCurrencyReadModel {
     status: string;
     dataAvailability: string;
   } | null;
+  seriesConfidence?: PerformanceConfidenceReadModel;
+  openingConfidence?: PerformanceConfidenceReadModel;
   points: PerformanceSeriesPointReadModel[];
 }
 

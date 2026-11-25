@@ -29,6 +29,12 @@ import {
 } from '../../market-data/tokens';
 import { PortfolioPerformanceReadModel, PerformanceCurrencyReadModel } from './read-models';
 import { HistoricalValuationBuilder } from './historical-valuation.builder';
+import { PerformanceConfidenceService } from './performance-confidence.service';
+import {
+  buildUnavailableConfidence,
+  deriveXirrConfidence,
+  toPerformanceConfidenceReadModel,
+} from './performance-confidence.read-model';
 
 @Injectable()
 export class GetPortfolioPerformanceUseCase {
@@ -45,6 +51,8 @@ export class GetPortfolioPerformanceUseCase {
     private readonly benchmarkProvider: BenchmarkDataProvider,
     @Inject(RATE_BENCHMARK_DATA_PROVIDER)
     private readonly rateBenchmarkProvider: RateBenchmarkDataProvider,
+    @Inject(PerformanceConfidenceService)
+    private readonly performanceConfidenceService: PerformanceConfidenceService,
   ) {}
 
   // For testing: allow injecting historical prices
@@ -216,8 +224,13 @@ export class GetPortfolioPerformanceUseCase {
     // (some positions lacked a price). This propagates into the benchmark
     // comparison status, so a partial series is never labelled complete.
     const valuationPartialByCurrency: Record<string, boolean> = {};
+    const valuationStatusByCurrency: Record<
+      string,
+      Record<string, 'COMPLETE' | 'PARTIAL' | 'UNAVAILABLE'>
+    > = {};
 
     for (const cur of currencies) {
+      const statusByDate: Record<string, 'COMPLETE' | 'PARTIAL' | 'UNAVAILABLE'> = {};
       const obs: Array<{
         date: LocalDate;
         value: import('@atlas/domain').Money;
@@ -242,6 +255,7 @@ export class GetPortfolioPerformanceUseCase {
             date,
             currency: cur,
           });
+          statusByDate[dateStr] = valuation.status;
           if (valuation.status !== 'UNAVAILABLE') {
             obs.push({
               date: valuation.date,
@@ -253,9 +267,10 @@ export class GetPortfolioPerformanceUseCase {
             valuationPartialByCurrency[cur] = true;
           }
         } catch {
-          // ignore
+          statusByDate[dateStr] = 'UNAVAILABLE';
         }
       }
+      valuationStatusByCurrency[cur] = statusByDate;
 
       // Build cash flows for this currency
       for (const t of externalFlows) {
@@ -295,6 +310,21 @@ export class GetPortfolioPerformanceUseCase {
           xirrStatus: 'INSUFFICIENT_DATA',
           xirrUnavailableReason:
             externalFlows.length === 0 ? 'MISSING_EXTERNAL_FLOWS' : 'INSUFFICIENT_DATA',
+          twrConfidence: buildUnavailableConfidence(
+            effectiveStart.toString(),
+            effectiveEnd.toString(),
+            ['TWR'],
+          ),
+          openingConfidence: buildUnavailableConfidence(
+            effectiveStart.toString(),
+            effectiveEnd.toString(),
+            ['OPENING'],
+          ),
+          xirrConfidence: {
+            status: 'UNAVAILABLE',
+            reason:
+              externalFlows.length === 0 ? 'MISSING_EXTERNAL_CASH_FLOWS' : 'INSUFFICIENT_DATA',
+          },
           status: 'INSUFFICIENT_DATA',
           dataAvailability: 'UNAVAILABLE',
         };
@@ -331,6 +361,35 @@ export class GetPortfolioPerformanceUseCase {
         }
       }
 
+      const statusByDate = valuationStatusByCurrency[cur] ?? {};
+      const coverageDates = Object.keys(statusByDate);
+      const partialDates = coverageDates.filter((d) => statusByDate[d] === 'PARTIAL');
+      const unavailableDates = coverageDates.filter((d) => statusByDate[d] === 'UNAVAILABLE');
+      const openingStatus = statusByDate[effectiveStart.toString()] ?? 'UNAVAILABLE';
+      const endingStatus = statusByDate[effectiveEnd.toString()] ?? 'UNAVAILABLE';
+      const isInception =
+        inceptionDate !== null && effectiveStart.toString() === inceptionDate;
+      const confidence = await this.performanceConfidenceService.derive({
+        portfolioId: params.portfolioId,
+        transactions,
+        start: effectiveStart,
+        end: effectiveEnd,
+        currency: cur as Currency,
+        isInception,
+        coverage: {
+          totalDates: coverageDates.length,
+          partialDates,
+          unavailableDates,
+          openingStatus,
+          endingStatus,
+        },
+        twrValue: data.twr?.returnPercentage.value ?? null,
+      });
+      const xirrConfidence = deriveXirrConfidence({
+        xirrValue: data.xirr?.returnPercentage?.value ?? null,
+        xirrUnavailableReason,
+      });
+
       const base: {
         currency: string;
         twr: string | null;
@@ -338,6 +397,9 @@ export class GetPortfolioPerformanceUseCase {
         twrStatus: string;
         xirrStatus: string;
         xirrUnavailableReason?: string | null;
+        twrConfidence?: import('./read-models').PerformanceConfidenceReadModel;
+        openingConfidence?: import('./read-models').PerformanceConfidenceReadModel;
+        xirrConfidence?: import('./read-models').PerformanceXirrConfidenceReadModel;
         status: string;
         dataAvailability: string;
         benchmark?: {
@@ -358,6 +420,9 @@ export class GetPortfolioPerformanceUseCase {
         twrStatus: data.twr?.status ?? 'INSUFFICIENT_DATA',
         xirrStatus: data.xirr?.status ?? 'INSUFFICIENT_DATA',
         xirrUnavailableReason,
+        twrConfidence: toPerformanceConfidenceReadModel(confidence.twr),
+        openingConfidence: toPerformanceConfidenceReadModel(confidence.opening),
+        xirrConfidence,
         status: data.status,
         dataAvailability: data.dataAvailability,
       };

@@ -7,6 +7,7 @@ export interface StatCardProps {
   subValue?: string | null;
   changeType?: 'positive' | 'negative' | 'neutral';
   isPlaceholder?: boolean;
+  badge?: React.ReactNode;
 }
 
 export const StatCard: React.FC<StatCardProps> = ({
@@ -15,6 +16,7 @@ export const StatCard: React.FC<StatCardProps> = ({
   subValue,
   changeType = 'neutral',
   isPlaceholder = false,
+  badge,
 }) => {
   const displayValue = isPlaceholder || !value ? '—' : value;
   const displaySubValue = subValue ?? undefined;
@@ -46,15 +48,25 @@ export const StatCard: React.FC<StatCardProps> = ({
         minWidth: '180px',
       }}
     >
-      <span
+      <div
         style={{
-          fontSize: '0.8125rem',
-          fontWeight: 500,
-          color: colors.textSecondary,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px',
         }}
       >
-        {label}
-      </span>
+        <span
+          style={{
+            fontSize: '0.8125rem',
+            fontWeight: 500,
+            color: colors.textSecondary,
+          }}
+        >
+          {label}
+        </span>
+        {badge}
+      </div>
       <span
         style={{
           fontSize: '1.5rem',

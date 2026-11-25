@@ -3,12 +3,16 @@ import { usePortfolio } from '../../../providers/PortfolioProvider';
 import { usePortfolioPerformance, usePortfolioPerformanceSeries } from '../hooks';
 import { PerformanceSeriesChart } from './PerformanceSeriesChart';
 import { ForeignPerformanceHistorySection } from './ForeignPerformanceHistorySection';
-import { Card, StatCard, Skeleton, EmptyState } from '../../../components/ui';
+import { Card, StatCard, Skeleton, EmptyState, Badge, Disclosure } from '../../../components/ui';
 import {
   colors,
   borderRadius,
   formatPercentage,
   mapToPortfolioPerformanceSeriesViewModel,
+  mapPerformanceConfidence,
+  getPerformanceConfidenceBadgeVariant,
+  getPerformanceConfidenceLabel,
+  PerformanceConfidenceStatus,
   PerformancePeriodPreset,
 } from '@atlas/ui';
 
@@ -59,6 +63,21 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
   const primaryCurrency = currencyKeys.includes('BRL') ? 'BRL' : currencyKeys[0] ?? 'BRL';
   const metric = perfRes?.data?.currencies?.[primaryCurrency];
 
+  // APP-23D-R3 — confidence is a first-class part of the TWR card. A precise
+  // number is never shown as implicitly trustworthy: PARTIAL always carries a
+  // visible badge + reason, UNAVAILABLE hides the number.
+  const twrConfidence = useMemo(
+    () => mapPerformanceConfidence(metric?.twrConfidence ?? null),
+    [metric?.twrConfidence],
+  );
+  const twrConfidenceStatus: PerformanceConfidenceStatus =
+    twrConfidence?.status ?? (metric?.twr ? 'COMPLETE' : 'UNAVAILABLE');
+  const twrConfidenceLabel =
+    twrConfidence?.statusLabel ?? getPerformanceConfidenceLabel(twrConfidenceStatus);
+  const twrConfidenceVariant =
+    twrConfidence?.badgeVariant ?? getPerformanceConfidenceBadgeVariant(twrConfidenceStatus);
+  const twrConfidenceGaps = twrConfidence?.gaps ?? [];
+
   // The portfolio curve is authoritative and benchmark-independent. The
   // benchmark is an optional overlay that only exists when the API returned
   // benchmark metadata for this currency. Selecting "Nenhum" must never
@@ -68,6 +87,18 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
   const benchmarkApplies = Boolean(selectedBenchmark) && Boolean(portfolioSeries?.benchmarkId);
   const benchmarkSeries = benchmarkApplies ? portfolioSeries : null;
   const hasPortfolioPoints = Boolean(portfolioSeries && portfolioSeries.points.length > 0);
+
+  const seriesConfidence = portfolioSeries?.seriesConfidence ?? null;
+  const seriesConfidenceStatus: PerformanceConfidenceStatus =
+    seriesConfidence?.status ??
+    (portfolioSeries?.isUnavailable
+      ? 'UNAVAILABLE'
+      : portfolioSeries?.isPartial
+        ? 'PARTIAL'
+        : 'COMPLETE');
+  const seriesConfidenceReason =
+    seriesConfidence?.primaryReason ??
+    (seriesConfidenceStatus === 'PARTIAL' ? 'cotações históricas parciais no período' : null);
 
   const twrFormatted = metric?.twr ? formatPercentage(metric.twr, { showSign: true }) : null;
   const xirrFormatted = metric?.xirr ? formatPercentage(metric.xirr, { showSign: true }) : null;
@@ -80,6 +111,20 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
 
   const isTwrPositive = metric?.twr && !metric.twr.startsWith('-') && metric.twr !== '0';
   const isTwrNegative = metric?.twr && metric.twr.startsWith('-');
+
+  const twrDisplayValue = twrConfidenceStatus === 'UNAVAILABLE' ? null : twrFormatted;
+  const twrSubValue =
+    twrConfidenceStatus === 'PARTIAL'
+      ? twrConfidence?.primaryReason
+        ? `Parcial: ${twrConfidence.primaryReason}`
+        : 'Parcial: histórico incompleto no período'
+      : twrConfidenceStatus === 'UNAVAILABLE'
+        ? (twrConfidence?.gaps[0]?.description ?? 'Indisponível no período')
+        : twrFormatted
+          ? 'Métrica pura de alocação'
+          : metric?.twrStatus === 'INSUFFICIENT_DATA'
+            ? 'Cotações históricas insuficientes no período'
+            : 'Indisponível no período';
 
   const xirrSubtitle = xirrFormatted
     ? 'Ponderado por fluxos e aportes'
@@ -159,29 +204,94 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
           />
         </Card>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
-          <StatCard
-            label="Retorno Ponderado (TWR)"
-            value={twrFormatted}
-            subValue={twrFormatted ? 'Métrica pura de alocação' : (metric?.twrStatus === 'INSUFFICIENT_DATA' ? 'Cotações históricas insuficientes no período' : 'Indisponível no período')}
-            changeType={isTwrPositive ? 'positive' : isTwrNegative ? 'negative' : 'neutral'}
-            isPlaceholder={!twrFormatted}
-          />
-          <StatCard
-            label="Taxa Interna de Retorno (XIRR)"
-            value={xirrFormatted}
-            subValue={xirrSubtitle}
-            changeType={isTwrPositive ? 'positive' : isTwrNegative ? 'negative' : 'neutral'}
-            isPlaceholder={!xirrFormatted}
-          />
-          {benchmarkApplies && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
             <StatCard
-              label={`Benchmark (${selectedBenchmark})`}
-              value={benchmarkReturnFormatted}
-              subValue={benchmarkReturnFormatted ? (diffFormatted ? `Alfa: ${diffFormatted}` : undefined) : 'Dados de benchmark indisponíveis no período'}
-              changeType={diffFormatted && !diffFormatted.startsWith('-') ? 'positive' : 'negative'}
-              isPlaceholder={!benchmarkReturnFormatted}
+              label="Retorno Ponderado (TWR)"
+              value={twrDisplayValue}
+              subValue={twrSubValue}
+              changeType={
+                twrConfidenceStatus === 'COMPLETE'
+                  ? isTwrPositive
+                    ? 'positive'
+                    : isTwrNegative
+                      ? 'negative'
+                      : 'neutral'
+                  : 'neutral'
+              }
+              isPlaceholder={!twrDisplayValue}
+              badge={
+                <Badge
+                  variant={twrConfidenceVariant}
+                  data-testid="twr-confidence-badge"
+                  title={twrConfidenceLabel}
+                >
+                  {twrConfidenceLabel}
+                </Badge>
+              }
             />
+            <StatCard
+              label="Taxa Interna de Retorno (XIRR)"
+              value={xirrFormatted}
+              subValue={xirrSubtitle}
+              changeType={isTwrPositive ? 'positive' : isTwrNegative ? 'negative' : 'neutral'}
+              isPlaceholder={!xirrFormatted}
+              badge={
+                !xirrFormatted ? (
+                  <Badge variant="neutral" data-testid="xirr-confidence-badge">
+                    Indisponível
+                  </Badge>
+                ) : undefined
+              }
+            />
+            {benchmarkApplies && (
+              <StatCard
+                label={`Benchmark (${selectedBenchmark})`}
+                value={benchmarkReturnFormatted}
+                subValue={benchmarkReturnFormatted ? (diffFormatted ? `Alfa: ${diffFormatted}` : undefined) : 'Dados de benchmark indisponíveis no período'}
+                changeType={diffFormatted && !diffFormatted.startsWith('-') ? 'positive' : 'negative'}
+                isPlaceholder={!benchmarkReturnFormatted}
+              />
+            )}
+          </div>
+
+          {twrConfidenceStatus !== 'COMPLETE' && twrConfidenceGaps.length > 0 && (
+            <Disclosure
+              title={`Por que esta rentabilidade é ${twrConfidenceStatus === 'PARTIAL' ? 'parcial' : 'indisponível'}?`}
+              badge={twrConfidenceLabel}
+              testId="twr-confidence-details"
+            >
+              <ul
+                data-testid="twr-confidence-reasons"
+                style={{
+                  margin: 0,
+                  paddingLeft: '18px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                }}
+              >
+                {twrConfidenceGaps.map((gap) => (
+                  <li
+                    key={`${gap.code}-${gap.fromDate}`}
+                    data-testid="twr-confidence-reason"
+                    style={{ fontSize: '0.8125rem', color: colors.textSecondary, lineHeight: 1.5 }}
+                  >
+                    <span>{gap.description}</span>{' '}
+                    <span style={{ color: colors.textMuted }}>({gap.periodLabel})</span>
+                    {gap.affectedTickers.length > 0 && (
+                      <span style={{ color: colors.textMuted }}>
+                        {' '}
+                        · {gap.affectedTickers.join(', ')}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <p style={{ margin: '10px 0 0', fontSize: '0.75rem', color: colors.textMuted }}>
+                Esta é uma limitação de evidência histórica, não um erro de cálculo.
+              </p>
+            </Disclosure>
           )}
         </div>
       )}
@@ -205,6 +315,35 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
             </span>
           )}
         </div>
+
+        {hasPortfolioPoints && seriesConfidenceStatus !== 'COMPLETE' && (
+          <div
+            data-testid="series-confidence-banner"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              flexWrap: 'wrap',
+              padding: '10px 12px',
+              marginBottom: '12px',
+              borderRadius: `${borderRadius.md}px`,
+              border: `1px solid ${
+                seriesConfidenceStatus === 'UNAVAILABLE' ? colors.border : `${colors.warning}40`
+              }`,
+              backgroundColor:
+                seriesConfidenceStatus === 'UNAVAILABLE'
+                  ? colors.surfaceElevated
+                  : colors.warningSubtle,
+              color: seriesConfidenceStatus === 'UNAVAILABLE' ? colors.textMuted : colors.warning,
+              fontSize: '0.8125rem',
+            }}
+          >
+            <span style={{ fontWeight: 600 }}>
+              {seriesConfidenceStatus === 'UNAVAILABLE' ? 'Série indisponível' : 'Série parcial'}:
+            </span>
+            <span>{seriesConfidenceReason ?? 'cotações históricas parciais no período'}</span>
+          </div>
+        )}
 
         {isSeriesLoading && !portfolioSeries ? (
           <div style={{ padding: '1rem 0' }}>

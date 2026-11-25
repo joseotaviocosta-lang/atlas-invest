@@ -36,6 +36,8 @@ import {
   PerformanceCalculationContextBuilder,
   clampPeriodToInception,
 } from './performance-calculation-context';
+import { PerformanceConfidenceService } from './performance-confidence.service';
+import { toPerformanceConfidenceReadModel } from './performance-confidence.read-model';
 
 const MAX_SERIES_PERIOD_DAYS = 30 * 366;
 
@@ -65,6 +67,8 @@ export class GetPortfolioPerformanceSeriesUseCase {
     private readonly benchmarkProvider: BenchmarkDataProvider,
     @Inject(RATE_BENCHMARK_DATA_PROVIDER)
     private readonly rateBenchmarkProvider: RateBenchmarkDataProvider,
+    @Inject(PerformanceConfidenceService)
+    private readonly performanceConfidenceService: PerformanceConfidenceService,
   ) {}
 
   seedHistoricalPriceForTesting(seed: {
@@ -262,6 +266,35 @@ export class GetPortfolioPerformanceSeriesUseCase {
         availabilityByDate,
       });
 
+      const coverageDates = Object.keys(availabilityByDate);
+      const partialDates = coverageDates.filter((d) => availabilityByDate[d] === 'PARTIAL');
+      const unavailableDates = coverageDates.filter((d) => availabilityByDate[d] === 'UNAVAILABLE');
+      const toConfidenceStatus = (
+        value: string | undefined,
+      ): 'COMPLETE' | 'PARTIAL' | 'UNAVAILABLE' =>
+        value === 'AVAILABLE' ? 'COMPLETE' : value === 'PARTIAL' ? 'PARTIAL' : 'UNAVAILABLE';
+      const openingStatus = toConfidenceStatus(availabilityByDate[effectiveStart.toString()]);
+      const endingStatus = toConfidenceStatus(availabilityByDate[effectiveEnd.toString()]);
+      const isInception =
+        inceptionDate !== undefined && effectiveStart.toString() === inceptionDate.toString();
+      const lastPoint = series.points[series.points.length - 1];
+      const confidence = await this.performanceConfidenceService.derive({
+        portfolioId: params.portfolioId,
+        transactions,
+        start: effectiveStart,
+        end: effectiveEnd,
+        currency: cur,
+        isInception,
+        coverage: {
+          totalDates: coverageDates.length,
+          partialDates,
+          unavailableDates,
+          openingStatus,
+          endingStatus,
+        },
+        twrValue: lastPoint?.cumulativeReturn?.value ?? null,
+      });
+
       const benchmarkApplies = benchmarkId !== null && cur === 'BRL';
       const points = [];
       for (const point of series.points) {
@@ -352,6 +385,8 @@ export class GetPortfolioPerformanceSeriesUseCase {
         status: series.status,
         dataAvailability: series.dataAvailability,
         benchmark: benchmarkMeta,
+        seriesConfidence: toPerformanceConfidenceReadModel(confidence.series),
+        openingConfidence: toPerformanceConfidenceReadModel(confidence.opening),
         points,
       };
     }

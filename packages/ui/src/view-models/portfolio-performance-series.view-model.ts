@@ -1,6 +1,11 @@
 import { formatPercentage } from '../formatters';
 import { colors } from '../tokens/colors';
-import { formatLocalDateDisplay } from './portfolio-performance.view-model';
+import {
+  formatLocalDateDisplay,
+  mapPerformanceConfidence,
+  PerformanceConfidenceVM,
+  RawPerformanceConfidence,
+} from './portfolio-performance.view-model';
 
 /**
  * Portfolio Performance Series view-model (3H, ADR-126).
@@ -37,6 +42,7 @@ export interface PerformanceSeriesCurrencyVM {
   hasGaps: boolean;
   isPartial: boolean;
   isUnavailable: boolean;
+  seriesConfidence?: PerformanceConfidenceVM | null;
 }
 
 export interface PortfolioPerformanceSeriesViewModel {
@@ -71,6 +77,8 @@ export interface RawPerformanceSeriesData {
         status: string;
         dataAvailability: string;
       } | null;
+      seriesConfidence?: RawPerformanceConfidence;
+      openingConfidence?: RawPerformanceConfidence;
       points: Array<{
         date: string;
         portfolioReturn: string | null;
@@ -138,6 +146,7 @@ export function mapToPortfolioPerformanceSeriesViewModel(
       hasGaps,
       isPartial,
       isUnavailable,
+      seriesConfidence: mapPerformanceConfidence(c.seriesConfidence),
     };
   });
 

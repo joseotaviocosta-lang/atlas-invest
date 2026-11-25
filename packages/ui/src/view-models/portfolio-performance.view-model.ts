@@ -3,6 +3,200 @@ import { colors } from '../tokens/colors';
 
 export type PerformancePeriodPreset = '1M' | '3M' | '6M' | 'YTD' | '1Y' | 'INCEPTION' | 'CUSTOM';
 
+// ---------------------------------------------------------------------------
+// APP-23D-R3 — Domestic performance confidence (read-model presentation)
+// ---------------------------------------------------------------------------
+
+export type PerformanceConfidenceStatus = 'COMPLETE' | 'PARTIAL' | 'UNAVAILABLE';
+export type PerformanceGapSeverity = 'INFO' | 'WARNING' | 'BLOCKING';
+
+export interface RawPerformanceGap {
+  code: string;
+  severity: PerformanceGapSeverity;
+  fromDate: string;
+  toDate: string | null;
+  ongoing: boolean;
+  affectedAssetIds: string[];
+  affectedTickers: string[];
+  impacts: string[];
+  detail?: string;
+}
+
+export interface RawPerformanceConfidence {
+  status: PerformanceConfidenceStatus;
+  gaps: RawPerformanceGap[];
+}
+
+export interface PerformanceGapVM {
+  code: string;
+  severity: PerformanceGapSeverity;
+  fromDate: string;
+  toDate: string | null;
+  ongoing: boolean;
+  affectedTickers: string[];
+  description: string;
+  shortDescription: string;
+  periodLabel: string;
+}
+
+export interface PerformanceConfidenceVM {
+  status: PerformanceConfidenceStatus;
+  statusLabel: string;
+  statusColor: string;
+  badgeVariant: 'positive' | 'warning' | 'neutral';
+  gaps: PerformanceGapVM[];
+  hasGaps: boolean;
+  primaryReason: string | null;
+}
+
+const PERFORMANCE_GAP_COPY: Record<string, { full: string; short: string }> = {
+  MISSING_EXTERNAL_CASH_FLOWS: {
+    full: 'O histórico de aportes e retiradas externas não está registrado.',
+    short: 'Aportes e retiradas externas não registrados',
+  },
+  UNKNOWN_OPENING_CAPITAL: {
+    full: 'O capital inicial não representa todo o capital aportado no período.',
+    short: 'Capital inicial incompleto',
+  },
+  TRANSFER_IN_COST_INCOMPLETE: {
+    full: 'Há transferências de entrada com custo histórico incompleto.',
+    short: 'Transferências com custo incompleto',
+  },
+  INCOMPLETE_OPENING_POSITION_HISTORY: {
+    full: 'A posição inicial inclui ativos com histórico de custo incompleto.',
+    short: 'Posição inicial com custo incompleto',
+  },
+  CORPORATE_ACTION_GAP: {
+    full: 'Há possível lacuna de evento societário afetando a continuidade de preços.',
+    short: 'Lacuna de evento societário',
+  },
+  QUOTE_DISCONTINUITY: {
+    full: 'Há descontinuidade de cotação em parte do período.',
+    short: 'Descontinuidade de cotação',
+  },
+  PARTIAL_VALUATION_COVERAGE: {
+    full: 'Algumas datas do período usam avaliação parcial por falta de cotações.',
+    short: 'Cotações históricas parciais',
+  },
+  MISSING_QUOTE_HISTORY: {
+    full: 'Há ativos sem cotação em parte do período.',
+    short: 'Cotações ausentes',
+  },
+  OTHER: {
+    full: 'Há uma limitação metodológica no período.',
+    short: 'Limitação metodológica',
+  },
+};
+
+export function describePerformanceGap(
+  code: string,
+  mode: 'full' | 'short' = 'full',
+): string {
+  return (PERFORMANCE_GAP_COPY[code] ?? PERFORMANCE_GAP_COPY.OTHER!)[mode];
+}
+
+export function getPerformanceConfidenceLabel(status: PerformanceConfidenceStatus): string {
+  switch (status) {
+    case 'COMPLETE':
+      return 'Confiável';
+    case 'PARTIAL':
+      return 'Parcial';
+    case 'UNAVAILABLE':
+    default:
+      return 'Indisponível';
+  }
+}
+
+export function getPerformanceConfidenceColor(status: PerformanceConfidenceStatus): string {
+  switch (status) {
+    case 'COMPLETE':
+      return colors.positive;
+    case 'PARTIAL':
+      return colors.warning;
+    case 'UNAVAILABLE':
+    default:
+      return colors.textMuted;
+  }
+}
+
+export function getPerformanceConfidenceBadgeVariant(
+  status: PerformanceConfidenceStatus,
+): 'positive' | 'warning' | 'neutral' {
+  switch (status) {
+    case 'COMPLETE':
+      return 'positive';
+    case 'PARTIAL':
+      return 'warning';
+    case 'UNAVAILABLE':
+    default:
+      return 'neutral';
+  }
+}
+
+function formatGapPeriod(gap: RawPerformanceGap): string {
+  if (gap.ongoing) return 'Em andamento';
+  if (gap.toDate && gap.toDate !== gap.fromDate) {
+    return `De ${formatLocalDateDisplay(gap.fromDate)} a ${formatLocalDateDisplay(gap.toDate)}`;
+  }
+  return `Em ${formatLocalDateDisplay(gap.fromDate)}`;
+}
+
+const GAP_REASON_PRIORITY: Record<string, number> = {
+  MISSING_EXTERNAL_CASH_FLOWS: 1,
+  UNKNOWN_OPENING_CAPITAL: 2,
+  TRANSFER_IN_COST_INCOMPLETE: 3,
+  INCOMPLETE_OPENING_POSITION_HISTORY: 4,
+  CORPORATE_ACTION_GAP: 5,
+  QUOTE_DISCONTINUITY: 6,
+  MISSING_QUOTE_HISTORY: 7,
+  PARTIAL_VALUATION_COVERAGE: 8,
+  OTHER: 99,
+};
+const GAP_SEVERITY_PRIORITY: Record<PerformanceGapSeverity, number> = {
+  BLOCKING: 3,
+  WARNING: 2,
+  INFO: 1,
+};
+
+function sortGapsForPresentation(gaps: readonly RawPerformanceGap[]): RawPerformanceGap[] {
+  return [...gaps].sort((a, b) => {
+    const byReason = (GAP_REASON_PRIORITY[a.code] ?? 99) - (GAP_REASON_PRIORITY[b.code] ?? 99);
+    if (byReason !== 0) return byReason;
+    const bySeverity =
+      (GAP_SEVERITY_PRIORITY[b.severity] ?? 0) - (GAP_SEVERITY_PRIORITY[a.severity] ?? 0);
+    if (bySeverity !== 0) return bySeverity;
+    if (a.fromDate !== b.fromDate) return a.fromDate < b.fromDate ? -1 : 1;
+    return a.code < b.code ? -1 : a.code > b.code ? 1 : 0;
+  });
+}
+
+export function mapPerformanceConfidence(
+  raw: RawPerformanceConfidence | null | undefined,
+): PerformanceConfidenceVM | null {
+  if (!raw) return null;
+  const rawGaps = Array.isArray(raw.gaps) ? raw.gaps : [];
+  const gaps: PerformanceGapVM[] = sortGapsForPresentation(rawGaps).map((gap) => ({
+    code: gap.code,
+    severity: gap.severity,
+    fromDate: gap.fromDate,
+    toDate: gap.toDate,
+    ongoing: gap.ongoing,
+    affectedTickers: Array.isArray(gap.affectedTickers) ? gap.affectedTickers : [],
+    description: describePerformanceGap(gap.code, 'full'),
+    shortDescription: describePerformanceGap(gap.code, 'short'),
+    periodLabel: formatGapPeriod(gap),
+  }));
+  return {
+    status: raw.status,
+    statusLabel: getPerformanceConfidenceLabel(raw.status),
+    statusColor: getPerformanceConfidenceColor(raw.status),
+    badgeVariant: getPerformanceConfidenceBadgeVariant(raw.status),
+    gaps,
+    hasGaps: gaps.length > 0,
+    primaryReason: gaps[0]?.shortDescription ?? null,
+  };
+}
+
 export interface PerformancePeriodOption {
   value: PerformancePeriodPreset;
   label: string;
@@ -55,6 +249,9 @@ export interface PortfolioPerformanceCurrencyVM {
   isPositiveXirr: boolean | null;
   benchmark?: PortfolioPerformanceBenchmarkVM | null;
   differencePercentagePoints?: string | null;
+  twrConfidence?: PerformanceConfidenceVM | null;
+  openingConfidence?: PerformanceConfidenceVM | null;
+  xirrConfidence?: { status: PerformanceConfidenceStatus; reason: string | null } | null;
 }
 
 export interface PortfolioPerformanceViewModel {
@@ -94,6 +291,9 @@ export interface RawPerformanceData {
         observationCount?: number;
       } | null;
       differencePercentagePoints?: string | null;
+      twrConfidence?: RawPerformanceConfidence;
+      openingConfidence?: RawPerformanceConfidence;
+      xirrConfidence?: { status: PerformanceConfidenceStatus; reason: string | null };
     }
   >;
   status: string;
@@ -141,6 +341,9 @@ export function mapToPortfolioPerformanceViewModel(
           }
         : (c.benchmark ?? null),
       differencePercentagePoints: c.differencePercentagePoints ?? null,
+      twrConfidence: mapPerformanceConfidence(c.twrConfidence),
+      openingConfidence: mapPerformanceConfidence(c.openingConfidence),
+      xirrConfidence: c.xirrConfidence ?? null,
     };
   });
 

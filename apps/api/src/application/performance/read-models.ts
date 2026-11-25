@@ -3,6 +3,28 @@ export interface PerformancePeriodReadModel {
   endDate: string;
 }
 
+export interface PerformanceGapReadModel {
+  code: string;
+  severity: 'INFO' | 'WARNING' | 'BLOCKING';
+  fromDate: string;
+  toDate: string | null;
+  ongoing: boolean;
+  affectedAssetIds: string[];
+  affectedTickers: string[];
+  impacts: string[];
+  detail?: string;
+}
+
+export interface PerformanceConfidenceReadModel {
+  status: 'COMPLETE' | 'PARTIAL' | 'UNAVAILABLE';
+  gaps: PerformanceGapReadModel[];
+}
+
+export interface PerformanceXirrConfidenceReadModel {
+  status: 'COMPLETE' | 'PARTIAL' | 'UNAVAILABLE';
+  reason: 'MISSING_EXTERNAL_CASH_FLOWS' | 'INSUFFICIENT_DATA' | string | null;
+}
+
 export interface PerformanceCurrencyReadModel {
   currency: string;
   twr: string | null;
@@ -10,6 +32,9 @@ export interface PerformanceCurrencyReadModel {
   twrStatus: string;
   xirrStatus: string;
   xirrUnavailableReason?: 'MISSING_EXTERNAL_FLOWS' | 'INSUFFICIENT_DATA' | string | null;
+  twrConfidence?: PerformanceConfidenceReadModel;
+  openingConfidence?: PerformanceConfidenceReadModel;
+  xirrConfidence?: PerformanceXirrConfidenceReadModel;
   status: string;
   dataAvailability: string;
   benchmark?: {
