@@ -141,7 +141,7 @@
     "desktop:api": "tsx scripts/desktop-local-runtime.ts",
     "desktop:local": "powershell -ExecutionPolicy Bypass -File scripts/start-desktop-local.ps1 -LaunchApp",
     "desktop:package-runtime": "tsx scripts/package-desktop-runtime.ts",
-    "desktop:build": "pnpm desktop:package-runtime && pnpm --filter @atlas/app tauri:build",
+    "desktop:build": "pnpm build:pilot",
     "db:generate": "pnpm --filter @atlas/database generate",
     "db:migrate": "pnpm --filter @atlas/database migrate",
     "db:seed": "pnpm --filter @atlas/database seed",
@@ -149,7 +149,11 @@
     "db:restore:verify": "pnpm --filter @atlas/database restore:verify",
     "clean": "turbo run clean",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
-    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\""
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\"",
+    "build:packages": "pnpm --filter @atlas/database build",
+    "build:pilot": "tsx scripts/build-pilot.ts",
+    "verify:provenance": "tsx scripts/verify-build-provenance.ts",
+    "verify:provenance:all": "tsx scripts/verify-build-provenance.ts --scope=all"
   },
   "devDependencies": {
     "@eslint/js": "^9.21.0",

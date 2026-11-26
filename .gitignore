@@ -70,3 +70,6 @@ apps/atlas-app/runtime/
 private-samples/
 *.pdf
 
+
+# APP-23D-BUILD-01 provenance fixtures (isolated, disposable)
+.tmp-build-provenance/
