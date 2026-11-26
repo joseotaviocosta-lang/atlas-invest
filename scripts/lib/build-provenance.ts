@@ -305,12 +305,29 @@ export interface GitState {
   dirtyFiles: string[];
 }
 
-/** Files whose changes can alter the packaged artifact. */
+/**
+ * Files whose changes can alter the packaged artifact.
+ *
+ * Tracked modifications under apps/packages/scripts (and root build config)
+ * always count. Untracked files only count when they land inside a compiled
+ * input tree: a stray audit script in `scripts/` cannot change the bundle,
+ * but a new file inside a package or app source directory can.
+ */
 export function relevantDirtyFiles(rootDir: string): string[] {
   const output = execFileSync('git', ['status', '--porcelain'], { cwd: rootDir, encoding: 'utf8' });
   const lines = output.split('\n').filter((line) => line.trim().length > 0);
+  const untrackedInputPrefixes = [
+    'packages/',
+    'apps/api/src/',
+    'apps/atlas-app/src/',
+    'apps/atlas-app/src-tauri/',
+  ];
   const relevant = lines.filter((line) => {
+    const status = line.slice(0, 2);
     const file = line.slice(3).trim().replace(/^"|"$/g, '');
+    if (status === '??') {
+      return untrackedInputPrefixes.some((prefix) => file.startsWith(prefix));
+    }
     return (
       file.startsWith('apps/') ||
       file.startsWith('packages/') ||
