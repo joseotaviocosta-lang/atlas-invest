@@ -230,4 +230,27 @@ describe('APP-23D-R3B: transfer evidence view model', () => {
     expect(mapTransferEvidence(null)).toBeNull();
     expect(mapTransferEvidence(undefined)).toBeNull();
   });
+
+  it('maps an applied owner declaration while keeping the documentary gap', () => {
+    const raw = rawRecord();
+    raw.reconstruction = {
+      eventId: 'tcr_abc',
+      appliedCost: '9700.3632',
+      appliedUnitCost: '8.08',
+      acquisitionDate: '2018-10-10',
+      evidenceStrength: 'OWNER_DECLARATION_ONLY',
+      documentaryStatus: 'PRIMARY_DOCUMENT_ABSENT',
+      policyVersion: 'OWNER_DECLARATION_COST_POLICY_V1',
+      recordedAt: '2026-11-25T23:00:00.000Z',
+    };
+    const vm = mapTransferEvidenceRecord(raw)!;
+    expect(vm.reconstruction?.appliedLabel).toBe(
+      'Custo aplicado por declaração do titular',
+    );
+    expect(vm.reconstruction?.documentaryPendingLabel).toBe('Documento primário pendente');
+    expect(vm.reconstruction?.appliedCostFormatted).toBe('R$ 9.700,36');
+    expect(vm.reconstruction?.acquisitionDateDisplay).toBe('10/10/2018');
+    expect(vm.reconstruction?.policyVersion).toBe('OWNER_DECLARATION_COST_POLICY_V1');
+    expect(vm.evidence.strengthLabel).toBe('Declaração do titular');
+  });
 });

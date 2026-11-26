@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { colors, borderRadius } from '@atlas/ui';
 import type {
+  TransferCostConfirmRequest,
   TransferCostPreviewUiState,
   TransferCostPreviewVM,
 } from '@atlas/ui';
@@ -10,8 +11,11 @@ export interface TransferCostPreviewViewProps {
   preview: TransferCostPreviewVM | null;
   state: TransferCostPreviewUiState;
   isLoading: boolean;
+  isConfirming?: boolean;
+  confirmError?: string | null;
   errorMessage?: string | null;
   onGenerate: () => void;
+  onConfirm?: (request: TransferCostConfirmRequest) => void | Promise<void>;
 }
 
 const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -49,9 +53,36 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
   preview,
   state,
   isLoading,
+  isConfirming = false,
+  confirmError = null,
   errorMessage,
   onGenerate,
-}) => (
+  onConfirm,
+}) => {
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [showSecondStep, setShowSecondStep] = useState(false);
+  const canConfirm =
+    Boolean(preview) &&
+    state === 'READY' &&
+    Boolean(onConfirm) &&
+    preview?.confirmation.enabled === true &&
+    acknowledged &&
+    !isConfirming &&
+    !isLoading;
+
+  const submitConfirmation = (): void => {
+    if (!preview || !onConfirm || !canConfirm) return;
+    setShowSecondStep(false);
+    void onConfirm({
+      expectedLedgerFingerprint: preview.ledgerFingerprint,
+      expectedEvidenceFingerprint: preview.evidenceFingerprint,
+      acknowledgement: true,
+      acknowledgementKey: preview.acknowledgementKey,
+      policyVersion: preview.policyVersion,
+    });
+  };
+
+  return (
   <Card>
     <div data-testid="transfer-cost-preview">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
@@ -80,8 +111,13 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
                   : 'Prévia não gerada'}
           </Badge>
           {preview?.policy ? (
-            <Badge variant="neutral" data-testid="transfer-cost-policy-disabled-badge">
-              Gravação desabilitada nesta fase
+            <Badge
+              variant={preview.reconstruction ? 'positive' : 'warning'}
+              data-testid="transfer-cost-policy-gate-badge"
+            >
+              {preview.reconstruction
+                ? 'Custo aplicado por declaração do titular'
+                : 'Confirmação humana obrigatória'}
             </Badge>
           ) : null}
         </div>
@@ -164,6 +200,37 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
 
       {preview && (state === 'READY' || state === 'STALE') && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }}>
+          {preview.reconstruction && (
+            <section data-testid="transfer-cost-reconstruction-receipt">
+              <SectionTitle>Recibo da reconstrução de custo</SectionTitle>
+              <div
+                style={{
+                  padding: '12px',
+                  borderRadius: `${borderRadius.md}px`,
+                  border: `1px solid ${colors.positive}55`,
+                  backgroundColor: `${colors.positive}12`,
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                  gap: '10px',
+                }}
+              >
+                <KeyValue label="Evento" value={preview.reconstruction.eventId} />
+                <KeyValue label="Ativo" value={preview.ticker} />
+                <KeyValue label="Custo aplicado" value={preview.reconstruction.appliedCost} />
+                <KeyValue label="Custo unitário" value={preview.reconstruction.appliedUnitCost} />
+                <KeyValue label="Data de aquisição" value={preview.reconstruction.acquisitionDate} />
+                <KeyValue label="Força da evidência" value={preview.reconstruction.evidenceStrengthLabel} />
+                <KeyValue label="Documento" value={preview.reconstruction.documentaryStatusLabel} />
+                <KeyValue label="Política" value={preview.reconstruction.policyVersion} />
+                <KeyValue label="Registrado em" value={preview.reconstruction.recordedAt} />
+              </div>
+              <p style={{ margin: '8px 0 0', fontSize: '0.8125rem', color: colors.warning }}>
+                {preview.reconstruction.primaryDocumentWarning} A revisão fiscal permanece necessária e
+                nenhum imposto foi recalculado nesta operação.
+              </p>
+            </section>
+          )}
+
           <section>
             <SectionTitle>Estado atual e projetado</SectionTitle>
             <div style={{ overflowX: 'auto' }}>
@@ -439,13 +506,153 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
                     {preview.policy.fiscalReviewLabel}
                   </p>
                   <p style={{ margin: 0, fontSize: '0.8125rem', color: colors.textSecondary }}>
-                    <strong style={{ color: colors.textPrimary }}>{preview.policy.persistenceDisabledLabel}</strong>
+                    <strong style={{ color: colors.textPrimary }}>{preview.policy.humanGateLabel}</strong>
                   </p>
                   <p style={{ margin: 0, fontSize: '0.6875rem', color: colors.textMuted }}>
                     Referência de auditoria: {preview.policy.auditReference}
                   </p>
                 </div>
               </details>
+            </section>
+          )}
+
+          {!preview.reconstruction && (
+            <section data-testid="transfer-cost-confirmation">
+              <SectionTitle>Confirmação do titular</SectionTitle>
+              <label
+                style={{
+                  display: 'flex',
+                  gap: '10px',
+                  alignItems: 'flex-start',
+                  padding: '10px 12px',
+                  borderRadius: `${borderRadius.md}px`,
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: colors.surfaceElevated,
+                  cursor: preview.confirmation.enabled ? 'pointer' : 'not-allowed',
+                  opacity: preview.confirmation.enabled ? 1 : 0.7,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  data-testid="transfer-cost-acknowledgement"
+                  checked={acknowledged}
+                  disabled={!preview.confirmation.enabled || isConfirming}
+                  onChange={(event) => setAcknowledged(event.target.checked)}
+                  style={{ marginTop: '2px', width: '18px', height: '18px' }}
+                />
+                <span style={{ fontSize: '0.8125rem', color: colors.textSecondary, lineHeight: 1.5 }}>
+                  {preview.confirmation.acknowledgementText}
+                </span>
+              </label>
+
+              <button
+                type="button"
+                data-testid="transfer-cost-confirm"
+                disabled={!canConfirm}
+                onClick={() => setShowSecondStep(true)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  minHeight: '44px',
+                  marginTop: '12px',
+                  padding: '0 18px',
+                  borderRadius: `${borderRadius.md}px`,
+                  border: `1px solid ${canConfirm ? colors.accent : colors.border}`,
+                  backgroundColor: canConfirm ? colors.accent : colors.surfaceElevated,
+                  color: canConfirm ? colors.background : colors.textMuted,
+                  fontSize: '0.875rem',
+                  fontWeight: 600,
+                  cursor: canConfirm ? 'pointer' : 'not-allowed',
+                  opacity: canConfirm ? 1 : 0.7,
+                }}
+              >
+                {isConfirming ? 'Confirmando…' : preview.confirmation.confirmButtonLabel}
+              </button>
+
+              {!preview.confirmation.enabled && preview.confirmation.disabledReason && (
+                <p style={{ margin: '8px 0 0', fontSize: '0.75rem', color: colors.textMuted }}>
+                  {preview.confirmation.disabledReason}
+                </p>
+              )}
+
+              {confirmError && (
+                <p style={{ margin: '8px 0 0', fontSize: '0.8125rem', color: colors.negative }}>
+                  {confirmError}
+                </p>
+              )}
+
+              <p style={{ margin: '8px 0 0', fontSize: '0.75rem', color: colors.warning }}>
+                Um único evento append-only será criado para este ativo. JHSF3 e SAPR4 não são
+                alterados por esta ação.
+              </p>
+
+              {showSecondStep && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  data-testid="transfer-cost-confirm-modal"
+                  style={{
+                    marginTop: '12px',
+                    padding: '14px',
+                    borderRadius: `${borderRadius.md}px`,
+                    border: `1px solid ${colors.warning}55`,
+                    backgroundColor: `${colors.warning}10`,
+                  }}
+                >
+                  <h5 style={{ margin: '0 0 6px', fontSize: '0.9375rem', color: colors.textPrimary }}>
+                    {preview.confirmation.secondStepTitle}
+                  </h5>
+                  <p style={{ margin: '0 0 10px', fontSize: '0.8125rem', color: colors.textSecondary }}>
+                    {preview.confirmation.secondStepBody}
+                  </p>
+                  <ul style={{ margin: '0 0 10px', paddingLeft: '18px', fontSize: '0.8125rem', color: colors.textSecondary }}>
+                    <li>Ativo: {preview.ticker}</li>
+                    <li>Custo declarado: {preview.cost.declaredHistoricalCost}</li>
+                    <li>Data de aquisição: {preview.evidence.acquisitionDates}</li>
+                    <li>Documento primário: ausente</li>
+                    <li>Revisão fiscal necessária; nenhum imposto é recalculado.</li>
+                  </ul>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      data-testid="transfer-cost-confirm-final"
+                      onClick={submitConfirmation}
+                      disabled={!canConfirm}
+                      style={{
+                        minHeight: '44px',
+                        padding: '0 16px',
+                        borderRadius: `${borderRadius.md}px`,
+                        border: `1px solid ${colors.accent}`,
+                        backgroundColor: colors.accent,
+                        color: colors.background,
+                        fontSize: '0.875rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Confirmar custo declarado
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="transfer-cost-confirm-cancel"
+                      onClick={() => setShowSecondStep(false)}
+                      style={{
+                        minHeight: '44px',
+                        padding: '0 16px',
+                        borderRadius: `${borderRadius.md}px`,
+                        border: `1px solid ${colors.border}`,
+                        backgroundColor: colors.surfaceElevated,
+                        color: colors.textSecondary,
+                        fontSize: '0.875rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
           )}
 
@@ -481,4 +688,5 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
       )}
     </div>
   </Card>
-);
+  );
+};

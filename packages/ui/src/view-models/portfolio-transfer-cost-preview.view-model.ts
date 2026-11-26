@@ -161,6 +161,19 @@ export interface RawTransferCostPersistencePolicy {
   };
 }
 
+export interface RawTransferCostReconstructionState {
+  exists: boolean;
+  eventId: string;
+  appliedCost: string;
+  appliedUnitCost: string;
+  appliedAcquisitionDate: string;
+  evidenceStrength: string;
+  documentaryStatus: string;
+  policyVersion: string;
+  recordedAt: string;
+  status: string;
+}
+
 export interface RawTransferCostPreview {
   gapId: string;
   transactionId: string;
@@ -313,6 +326,7 @@ export interface RawTransferCostPreview {
   };
   warnings: Array<{ code: string; labelKey: string; severity: string }>;
   policy: RawTransferCostPersistencePolicy | null;
+  reconstruction: RawTransferCostReconstructionState | null;
   expectedLedgerFingerprint: string;
   expectedEvidenceFingerprint: string;
   fingerprintScope: string;
@@ -383,7 +397,7 @@ export interface TransferCostPolicyVM {
   acknowledgements: string[];
   confirmationDesignLabel: string;
   fiscalReviewLabel: string;
-  persistenceDisabledLabel: string;
+  humanGateLabel: string;
   gapCurrentLabel: string;
   gapOperationalLabel: string;
   gapDocumentaryLabel: string;
@@ -395,6 +409,37 @@ export interface TransferCostPolicyVM {
   priorInstitutionLabel: string;
   policyText: string;
   auditReference: string;
+}
+
+export interface TransferCostReconstructionVM {
+  appliedLabel: string;
+  eventId: string;
+  appliedCost: string;
+  appliedUnitCost: string;
+  acquisitionDate: string;
+  evidenceStrengthLabel: string;
+  documentaryStatusLabel: string;
+  policyVersion: string;
+  recordedAt: string;
+  primaryDocumentWarning: string;
+}
+
+export interface TransferCostConfirmRequest {
+  expectedLedgerFingerprint: string;
+  expectedEvidenceFingerprint: string;
+  acknowledgement: true;
+  acknowledgementKey: string;
+  policyVersion: string;
+}
+
+export interface TransferCostConfirmationGateVM {
+  acknowledgementText: string;
+  confirmButtonLabel: string;
+  secondStepTitle: string;
+  secondStepBody: string;
+  enabled: boolean;
+  disabledReason: string | null;
+  alreadyApplied: boolean;
 }
 
 export interface TransferCostPreviewVM {
@@ -476,6 +521,12 @@ export interface TransferCostPreviewVM {
     noReassessmentLabel: string;
   };
   policy: TransferCostPolicyVM | null;
+  reconstruction: TransferCostReconstructionVM | null;
+  confirmation: TransferCostConfirmationGateVM;
+  ledgerFingerprint: string;
+  evidenceFingerprint: string;
+  acknowledgementKey: string;
+  policyVersion: string;
   warnings: Array<{ label: string; severity: string }>;
   fingerprintShort: string;
   persistenceAllowed: boolean;
@@ -690,8 +741,10 @@ function mapTransferCostPolicy(
       'Confirmação em duas etapas: caixa de ciência (nunca pré-marcada) e modal de confirmação final.',
     fiscalReviewLabel:
       'Revisão fiscal necessária: vendas posteriores podem ter resultado recalculado e nenhum imposto é recalculado automaticamente.',
-    persistenceDisabledLabel:
-      'Gravação desabilitada nesta fase. Nenhum botão de aplicação é exibido.',
+    humanGateLabel:
+      raw.persistenceEnabled
+        ? 'Gravação disponível somente após confirmação humana em duas etapas; o documento primário continua ausente.'
+        : 'Gravação desabilitada nesta fase.',
     gapCurrentLabel:
       GAP_TRANSITION_LABELS[raw.gapTransition.current] ?? raw.gapTransition.current,
     gapOperationalLabel:
@@ -760,6 +813,55 @@ function remainingGapGroups(
         ? `Ativos: ${Array.from(group.tickers).sort().join(', ')}`
         : 'Pendência de carteira/período.',
   }));
+}
+
+function mapTransferCostReconstruction(
+  raw: RawTransferCostReconstructionState,
+  currency: string,
+): TransferCostReconstructionVM {
+  return {
+    appliedLabel: 'Custo aplicado por declaração do titular',
+    eventId: raw.eventId,
+    appliedCost: money(raw.appliedCost, currency),
+    appliedUnitCost: money(raw.appliedUnitCost, currency),
+    acquisitionDate: date(raw.appliedAcquisitionDate),
+    evidenceStrengthLabel:
+      STRENGTH_LABELS[raw.evidenceStrength] ?? 'Declaração do titular',
+    documentaryStatusLabel:
+      raw.documentaryStatus === 'PRIMARY_DOCUMENT_ABSENT'
+        ? 'Documento primário pendente'
+        : 'Documento primário: presente',
+    policyVersion: raw.policyVersion,
+    recordedAt: date(raw.recordedAt.slice(0, 10)),
+    primaryDocumentWarning: 'Documento primário não localizado.',
+  };
+}
+
+function buildConfirmationGate(raw: RawTransferCostPreview): TransferCostConfirmationGateVM {
+  const applied = Boolean(raw.reconstruction?.exists);
+  const policy = raw.policy;
+  const eligible =
+    Boolean(policy?.persistenceEnabled) &&
+    policy?.persistenceEligibility === 'ELIGIBLE_CONDITIONAL' &&
+    raw.persistenceAllowed === true &&
+    !applied;
+  const acknowledgement =
+    policy?.requiredAcknowledgements?.[0]?.text ??
+    'Confirmo que estes valores foram informados por mim e que o documento primário de comprovação não está disponível no momento.';
+  return {
+    acknowledgementText: acknowledgement,
+    confirmButtonLabel: 'Confirmar custo declarado',
+    secondStepTitle: 'Confirmar custo declarado do lote histórico',
+    secondStepBody:
+      'Esta ação cria um único evento append-only de reconstrução de custo. O documento primário continuará ausente e a revisão fiscal será necessária.',
+    enabled: eligible,
+    disabledReason: applied
+      ? 'Custo já aplicado por declaração do titular; uma segunda aplicação não é permitida.'
+      : eligible
+        ? null
+        : 'A prévia precisa estar atualizada e atender a todos os requisitos da política.',
+    alreadyApplied: applied,
+  };
 }
 
 export function mapTransferCostPreview(
@@ -976,12 +1078,23 @@ export function mapTransferCostPreview(
         'Nenhum imposto foi recalculado ou aplicado nesta prévia.',
     },
     policy: raw.policy ? mapTransferCostPolicy(raw.policy) : null,
+    reconstruction: raw.reconstruction
+      ? mapTransferCostReconstruction(raw.reconstruction, currency)
+      : null,
+    confirmation: buildConfirmationGate(raw),
+    ledgerFingerprint: raw.expectedLedgerFingerprint,
+    evidenceFingerprint: raw.expectedEvidenceFingerprint,
+    acknowledgementKey:
+      raw.policy?.requiredAcknowledgements?.[0]?.key ??
+      'OWNER_DECLARATION_AND_PRIMARY_DOCUMENT_ABSENT_V1',
+    policyVersion: raw.policy?.policyVersion ?? 'OWNER_DECLARATION_COST_POLICY_V1',
     warnings: raw.warnings.map((warning) => ({
       label: WARNING_LABELS[warning.code] ?? warning.labelKey,
       severity: warning.severity,
     })),
     fingerprintShort: raw.expectedLedgerFingerprint.slice(0, 12),
-    persistenceAllowed: false,
+    persistenceAllowed: raw.persistenceAllowed === true,
     generatedAtDisplay: date(raw.generatedAt.slice(0, 10)),
   };
 }
+

@@ -62,21 +62,24 @@ describe('APP-23D-R3B-R2: transfer cost policy UX', () => {
     expect(html).toContain('nunca pré-marcada');
   });
 
-  it('declares tax review and hard-disabled persistence', () => {
+  it('declares tax review and the explicit human gate', () => {
     const html = renderReady();
-    expect(html).toContain('Gravação desabilitada nesta fase');
+    expect(html).toContain('Confirmação humana obrigatória');
     expect(html).toContain('Revisão fiscal necessária');
     expect(html).toContain('nenhum imposto é recalculado automaticamente');
+    expect(html).toContain('data-testid="transfer-cost-confirmation"');
+    expect(html).toContain('data-testid="transfer-cost-acknowledgement"');
+    expect(html).toContain('Confirmar custo declarado');
   });
 
-  it('exposes no persistence action and no pre-checked acknowledgement', () => {
+  it('exposes no batch action and no pre-checked acknowledgement', () => {
     const html = renderReady();
-    expect(html).not.toMatch(
-      />\s*(Aplicar|Confirmar gravação|Confirmar custo|Salvar custo|Atualizar ledger|Gravar)\s*</i,
-    );
+    expect(html).not.toContain('Aplicar todos');
     expect(html).not.toContain('Aplicar reconstrução');
     expect(html).not.toContain('Confirmar gravação');
     expect(html).not.toContain('Salvar custo');
     expect(html).not.toContain('type="checkbox" checked');
+    expect(html).not.toContain('JHSF3 e SAPR4 serão alterados');
+    expect(html).toContain('JHSF3 e SAPR4 não são');
   });
 });

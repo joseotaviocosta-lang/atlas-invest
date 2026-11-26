@@ -226,4 +226,30 @@ describe('APP-23D-R3A: evidence workbench view model', () => {
     }
     expect(mapEvidenceGaps(null)).toBeNull();
   });
+
+  it('marks owner-declared cost as applied without resolving the documentary gap', () => {
+    const raw = fixture();
+    const transferGap = raw.gaps.find(
+      (gap) => gap.code === 'TRANSFER_IN_COST_INCOMPLETE',
+    )!;
+    transferGap.reconstruction = {
+      eventId: 'tcr_abc',
+      appliedCost: '9700.3632',
+      acquisitionDate: '2018-10-10',
+      evidenceStrength: 'OWNER_DECLARATION_ONLY',
+      documentaryStatus: 'PRIMARY_DOCUMENT_ABSENT',
+      policyVersion: 'OWNER_DECLARATION_COST_POLICY_V1',
+      recordedAt: '2026-11-25T23:00:00.000Z',
+    };
+    const vm = mapEvidenceGaps(raw)!;
+    const gap = vm.gaps.find((candidate) => candidate.id === transferGap.id)!;
+    expect(gap.status).toBe('EVIDENCE_PENDING');
+    expect(gap.ownerDeclarationApplied).toBe(true);
+    expect(gap.ownerDeclarationLabel).toBe('Custo aplicado por declaração do titular');
+    expect(gap.documentaryPendingLabel).toBe('Documento primário pendente');
+    expect(gap.title).toBe('Custo histórico aplicado por declaração do titular');
+    expect(gap.description).toContain('documento primário continua ausente');
+    expect(gap.recommendedAction).toContain('documento primário');
+    expect(gap.reconstructionEventId).toBe('tcr_abc');
+  });
 });

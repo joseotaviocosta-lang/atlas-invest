@@ -200,8 +200,8 @@ describe('APP-23D-R3B-R2: policy decision matrix', () => {
     expect(policy.confirmationIsTwoStep).toBe(true);
     expect(policy.preCheckedByDefault).toBe(false);
     expect(policy.fiscalReviewRequired).toBe(true);
-    expect(policy.persistenceEnabled).toBe(false);
-    expect(policy.disabledReason).toBe('OWNER_WRITE_DISABLED_PHASE_R3B_R2');
+    expect(policy.persistenceEnabled).toBe(true);
+    expect(policy.disabledReason).toBe('HUMAN_CONFIRMATION_REQUIRED');
     expect(policy.requiredAcknowledgements.length).toBeGreaterThanOrEqual(3);
   });
 
@@ -317,7 +317,7 @@ describe('APP-23D-R3B-R2: owner declaration never becomes documentary proof', ()
     expect(response.evidence.strength).toBe('OWNER_DECLARATION_ONLY');
     expect(response.evidence.internalStatus).toBe('VERIFIED');
     expect(response.evidence.documentaryStatus).toBe('PRIMARY_DOCUMENT_ABSENT');
-    expect(response.policy.persistenceEnabled).toBe(false);
+    expect(response.policy.persistenceEnabled).toBe(true);
     expect(response.policy.documentaryPromotionAllowed).toBe(false);
     expect(response.expectedEvidenceFingerprint).toMatch(/^[a-f0-9]{64}$/);
   });
@@ -736,10 +736,10 @@ describe('APP-23D-R3B-R2: confirmation write harness (in-memory only)', () => {
 });
 
 describe('APP-23D-R3B-R2: no persistence in this phase', () => {
-  it('never enables persistence and never promotes documentary status', () => {
+  it('requires the human gate and never promotes documentary status', () => {
     for (const spec of SPECS) {
       const policy = policyOf(spec);
-      expect(policy.persistenceEnabled).toBe(false);
+      expect(policy.persistenceEnabled).toBe(true);
       expect(policy.documentaryPromotionAllowed).toBe(false);
       expect(policy.evidenceStrength).toBe('OWNER_DECLARATION_ONLY');
       expect(policy.documentaryStatus).toBe('PRIMARY_DOCUMENT_ABSENT');

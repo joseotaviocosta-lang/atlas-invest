@@ -15,6 +15,34 @@ import type {
   RawTransferCostPreview,
 } from '@atlas/ui';
 
+export interface TransferCostReconstructionReceipt {
+  reconstructionEventId: string;
+  sourceTransferId: string;
+  assetId: string;
+  ticker: string;
+  appliedCost: string;
+  appliedUnitCost: string;
+  appliedAcquisitionDate: string;
+  currency: string;
+  evidenceStrength: string;
+  documentaryStatus: string;
+  policyVersion: string;
+  recordedAt: string;
+  actorPrincipalId: string;
+  duplicate: boolean;
+  affectedConfidence: {
+    costCalculation: string;
+    costBasisBasis: string;
+    documentary: string;
+    taxEvidence: string;
+    twr: string;
+    transferCostComponent: string;
+  };
+  fiscalReviewRequired: boolean;
+  automaticTaxRewrite: boolean;
+  primaryDocumentPending: boolean;
+}
+
 export const portfolioApi = {
   async listPortfolios(): Promise<PortfolioDto[]> {
     const res = await apiClient.get<{ data: PortfolioDto[] }>('/api/v1/portfolios');
@@ -132,6 +160,25 @@ export const portfolioApi = {
         gapId
       )}/preview`,
       {}
+    );
+  },
+
+  async confirmTransferCost(
+    portfolioId: string,
+    gapId: string,
+    body: {
+      expectedLedgerFingerprint: string;
+      expectedEvidenceFingerprint: string;
+      acknowledgement: true;
+      acknowledgementKey: string;
+      policyVersion: string;
+    }
+  ): Promise<{ data: TransferCostReconstructionReceipt }> {
+    return apiClient.post<{ data: TransferCostReconstructionReceipt }>(
+      `/api/v1/portfolios/${portfolioId}/performance/transfer-evidence/${encodeURIComponent(
+        gapId
+      )}/confirm`,
+      body
     );
   },
 

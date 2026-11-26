@@ -1,5 +1,6 @@
-import { Inject, Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+﻿import { Inject, Injectable, Optional, BadRequestException, NotFoundException } from '@nestjs/common';
 import { IPortfolioRepository, ITransactionRepository, IAssetRepository } from '@atlas/database';
+import { PortfolioLedgerService } from '../portfolios/portfolio-ledger.service';
 import { LocalDate, Currency } from '@atlas/domain';
 import { replayPortfolio } from '@atlas/portfolio-engine';
 import {
@@ -53,6 +54,9 @@ export class GetPortfolioPerformanceUseCase {
     private readonly rateBenchmarkProvider: RateBenchmarkDataProvider,
     @Inject(PerformanceConfidenceService)
     private readonly performanceConfidenceService: PerformanceConfidenceService,
+    @Optional()
+    @Inject(PortfolioLedgerService)
+    private readonly ledger?: PortfolioLedgerService,
   ) {}
 
   // For testing: allow injecting historical prices
@@ -155,7 +159,13 @@ export class GetPortfolioPerformanceUseCase {
       });
     }
 
-    const transactions = await this.transactionRepository.findByPortfolioId(params.portfolioId);
+    const ledger = this.ledger
+      ? await this.ledger.load({ portfolioId: params.portfolioId })
+      : {
+          transactions: await this.transactionRepository.findByPortfolioId(params.portfolioId),
+          syntheticTransactionIds: new Set<string>(),
+        };
+    const transactions = ledger.transactions;
     // Compute domestic inception as earliest tradeDate (real economic start)
     const domesticTx = transactions.filter((t) => t.currency === 'BRL');
     let inceptionDate: string | null = null;
@@ -376,6 +386,9 @@ export class GetPortfolioPerformanceUseCase {
         end: effectiveEnd,
         currency: cur as Currency,
         isInception,
+        reconstruction: {
+          syntheticTransactionIds: ledger.syntheticTransactionIds,
+        },
         coverage: {
           totalDates: coverageDates.length,
           partialDates,
@@ -537,3 +550,4 @@ export class GetPortfolioPerformanceUseCase {
     };
   }
 }
+

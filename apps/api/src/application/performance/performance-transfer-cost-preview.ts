@@ -4,7 +4,6 @@ import {
   Money,
   Quantity,
   Transaction,
-  TransactionFactory,
   TransferTransaction,
 } from '@atlas/domain';
 import type { PositionValuation } from '@atlas/valuation-engine';
@@ -21,6 +20,10 @@ import {
   evaluateTransferCostPersistencePolicy,
   TransferCostPersistencePolicy,
 } from './performance-transfer-cost-policy';
+import {
+  buildEffectiveLedger,
+  ReconstructionApplicationInput,
+} from '../portfolios/transfer-reconstruction-ledger';
 
 /**
  * APP-23D-R3B-R1 — zero-write transfer cost reconstruction preview.
@@ -30,7 +33,7 @@ import {
  * never mutates the original ledger, evidence, quotes or confidence state.
  */
 
-export const TRANSFER_COST_PREVIEW_MODEL_VERSION = '1';
+export const TRANSFER_COST_PREVIEW_MODEL_VERSION = '2';
 export const TRANSFER_COST_PREVIEW_PRESETS: PerformanceEvidencePreset[] = [
   '1M',
   '3M',
@@ -112,6 +115,19 @@ export interface ComputePreviewFingerprintInput {
   gaps: readonly PerformanceEvidenceGap[];
 }
 
+export interface PreviewReconstructionState {
+  exists: boolean;
+  eventId: string;
+  appliedCost: string;
+  appliedUnitCost: string;
+  appliedAcquisitionDate: string;
+  evidenceStrength: string;
+  documentaryStatus: string;
+  policyVersion: string;
+  recordedAt: string;
+  status: 'ACTIVE';
+}
+
 export interface BuildTransferCostPreviewInput {
   generatedAt: string;
   record: TransferEvidenceRecord;
@@ -123,6 +139,7 @@ export interface BuildTransferCostPreviewInput {
   quote: PreviewQuote | null;
   gaps: readonly PerformanceEvidenceGap[];
   expectedLedgerFingerprint: string;
+  reconstruction?: PreviewReconstructionState | null;
 }
 
 export interface PreviewMoney {
@@ -348,19 +365,12 @@ export interface TransferCostPreviewResponse {
   expectedLedgerFingerprint: string;
   /** Evidence-only fingerprint used by the future confirmation contract. */
   expectedEvidenceFingerprint: string;
+  reconstruction: PreviewReconstructionState | null;
   fingerprintScope: string;
   previewState: 'READY' | 'STALE';
-  persistenceAllowed: false;
+  persistenceAllowed: boolean;
   generatedAt: string;
   modelVersion: string;
-}
-
-function deterministicUuid(seed: string): string {
-  const hex = createHash('sha256').update(seed).digest('hex');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(
-    17,
-    20,
-  )}-${hex.slice(20, 32)}`;
 }
 
 function sumQuantity(values: readonly string[]): Quantity {
@@ -455,16 +465,11 @@ export function computePreviewLedgerFingerprint(input: ComputePreviewFingerprint
       confirmedAt: row.confirmedAt,
     }));
 
-  const gaps = [...input.gaps]
-    .sort((a, b) => a.id.localeCompare(b.id))
-    .map((gap) => ({
-      id: gap.id,
-      code: gap.code,
-      status: gap.status,
-      affectedAssetIds: [...gap.affectedAssetIds].sort(),
-      affectedPresets: [...gap.affectedPresets].sort(),
-      traceIds: [...gap.traceIds].sort(),
-    }));
+  // NOTE (R3B-R3): derived R3A gaps are intentionally excluded from the ledger
+  // fingerprint. Gap labels/status can legitimately change after the
+  // reconstruction is applied, while the underlying immutable facts (ledger,
+  // evidence, quote) do not. Including them would turn a safe retry into a
+  // false STALE_PREVIEW.
 
   const payload = stableStringify({
     version: TRANSFER_COST_PREVIEW_MODEL_VERSION,
@@ -474,14 +479,6 @@ export function computePreviewLedgerFingerprint(input: ComputePreviewFingerprint
     transferId: input.transferId,
     transactions,
     evidence,
-    before: {
-      quantity: input.before.quantity,
-      totalCost: input.before.totalCost,
-      averageCost: input.before.averageCost,
-      costBasisStatus: input.before.costBasisStatus,
-      appliedTransferStatus: input.before.appliedTransferStatus,
-      carriedCost: input.before.carriedCost,
-    },
     quote: input.quote
       ? {
           assetId: input.quote.assetId,
@@ -493,7 +490,6 @@ export function computePreviewLedgerFingerprint(input: ComputePreviewFingerprint
           freshness: input.quote.freshness,
         }
       : null,
-    gaps,
   });
   return createHash('sha256').update(payload).digest('hex');
 }
@@ -548,80 +544,80 @@ export function buildProjectedTransferLedger(
     );
   }
 
-  const groupId = `preview-cost-${String(transfer.id)}`;
-  const originAccountId = deterministicUuid(`preview-origin:${String(transfer.id)}`);
-  const tradeDate = transfer.tradeDate.toString();
-  const baseCreatedAt = new Date(`${tradeDate}T00:00:00.000Z`);
-
-  const syntheticBuys: Transaction[] = verified.map((row, index) => {
-    const total =
-      row.totalCost !== null
-        ? Money.from(row.totalCost, transfer.currency)
-        : Money.from(row.unitCost ?? '0', transfer.currency).multiply(
-            Quantity.from(row.quantityCovered),
-          );
-    const unitPrice = total.divide(Quantity.from(row.quantityCovered));
-    return TransactionFactory.createBuy({
-      id: deterministicUuid(`preview-buy:${String(transfer.id)}:${row.id}`),
-      portfolioId: input.portfolioId,
-      accountId: originAccountId,
-      assetId: String(transfer.assetId),
-      quantity: row.quantityCovered,
-      unitPrice,
-      currency: transfer.currency,
-      tradeDate,
-      source: 'SYSTEM',
-      provider: 'PREVIEW',
-      notes: `APP-23D-R3B-R1 preview-only source lot ${index + 1}/${verified.length}; never persisted`,
-      createdAt: new Date(baseCreatedAt.getTime() + index),
-    });
-  });
-
-  const syntheticOut = TransactionFactory.createTransfer({
-    id: deterministicUuid(`preview-out:${String(transfer.id)}`),
+  // Single canonical implementation shared with persisted reconstructions.
+  const reconstruction: ReconstructionApplicationInput = {
+    eventId: `preview-${String(transfer.id)}`,
     portfolioId: input.portfolioId,
-    accountId: originAccountId,
     assetId: String(transfer.assetId),
-    type: 'TRANSFER_OUT',
-    quantity: transfer.quantity.value,
-    currency: transfer.currency,
-    tradeDate,
-    transferGroupId: groupId,
-    source: 'SYSTEM',
-    provider: 'PREVIEW',
-    notes: 'APP-23D-R3B-R1 preview-only reconstructed source leg; never persisted',
-    createdAt: new Date(baseCreatedAt.getTime() + 500),
-  });
-
-  const projectedTransfer = TransactionFactory.createTransfer({
-    id: String(transfer.id),
-    portfolioId: String(transfer.portfolioId),
     accountId: String(transfer.accountId),
-    assetId: String(transfer.assetId),
-    type: 'TRANSFER_IN',
-    quantity: transfer.quantity.value,
+    sourceTransferTransactionId: String(transfer.id),
+    quantityCovered: transfer.quantity.value,
+    declaredTotalCost: sumMoney(
+      verified.map((row) => ({
+        amount:
+          row.totalCost ??
+          Money.from(row.unitCost ?? '0', transfer.currency)
+            .multiply(Quantity.from(row.quantityCovered))
+            .amount,
+        currency: row.currency,
+      })),
+      transfer.currency,
+    ).amount,
     currency: transfer.currency,
-    tradeDate,
-    transferGroupId: groupId,
-    source: transfer.source,
-    provider: transfer.provider,
-    externalId: transfer.externalId,
-    notes: transfer.notes,
-    createdAt: transfer.createdAt,
-  });
+    acquisitionDate: [...new Set(verified.map((row) => row.acquisitionDate))].sort()[0] ??
+      transfer.tradeDate.toString(),
+    lots: verified.map((row) => ({
+      evidenceRecordId: row.id,
+      quantityCovered: row.quantityCovered,
+      unitCost: row.unitCost,
+      totalCost:
+        row.totalCost ??
+        Money.from(row.unitCost ?? '0', transfer.currency)
+          .multiply(Quantity.from(row.quantityCovered))
+          .amount,
+      currency: row.currency,
+      acquisitionDate: row.acquisitionDate,
+    })),
+  };
+
+  let effective;
+  try {
+    effective = buildEffectiveLedger({
+      portfolioId: input.portfolioId,
+      transactions: input.transactions,
+      reconstructions: [reconstruction],
+      asOfDate: null,
+    });
+  } catch (error) {
+    throw new TransferCostPreviewFailure(
+      'PREVIEW.PROJECTION_FAILED',
+      error instanceof Error ? error.message : 'Failed to build the projected ledger.',
+    );
+  }
+  const applied = effective.applied[0];
+  if (!applied) {
+    throw new TransferCostPreviewFailure(
+      'PREVIEW.PROJECTION_FAILED',
+      'Projected reconstruction was not applied.',
+    );
+  }
+  const projectedTransfer = effective.transactions.find(
+    (tx) => String(tx.id) === String(transfer.id),
+  );
+  if (!projectedTransfer || projectedTransfer.type !== 'TRANSFER_IN') {
+    throw new TransferCostPreviewFailure(
+      'PREVIEW.PROJECTION_FAILED',
+      'Projected transfer is missing from the replay input.',
+    );
+  }
 
   return {
-    transactions: [
-      ...input.transactions.filter((tx) => String(tx.id) !== String(transfer.id)),
-      ...syntheticBuys,
-      syntheticOut,
-      projectedTransfer,
-    ],
-    originAccountId,
-    transferGroupId: groupId,
+    transactions: effective.transactions,
+    originAccountId: applied.originAccountId,
+    transferGroupId: applied.transferGroupId,
     projectedTransfer,
-    syntheticBuyIds: syntheticBuys.map((tx) => String(tx.id)),
-    syntheticOutId: String(syntheticOut.id),
+    syntheticBuyIds: applied.syntheticBuyIds,
+    syntheticOutId: applied.syntheticOutId,
   };
 }
 
@@ -1124,10 +1120,15 @@ export function buildTransferCostPreview(
     policy,
     expectedLedgerFingerprint: input.expectedLedgerFingerprint,
     expectedEvidenceFingerprint,
-    fingerprintScope: 'PORTFOLIO_ASSET_TRANSACTIONS_EVIDENCE_QUOTE_GAPS_V1',
+    reconstruction: input.reconstruction ?? null,
+    fingerprintScope: 'PORTFOLIO_ASSET_TRANSACTIONS_EVIDENCE_QUOTE_V2',
     previewState: 'READY',
-    persistenceAllowed: false,
+    persistenceAllowed:
+      !input.reconstruction?.exists &&
+      policy.persistenceEligibility === 'ELIGIBLE_CONDITIONAL',
     generatedAt: input.generatedAt,
     modelVersion: TRANSFER_COST_PREVIEW_MODEL_VERSION,
   };
 }
+
+

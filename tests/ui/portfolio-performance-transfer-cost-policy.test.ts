@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mapTransferCostPreview } from '@atlas/ui';
+import { mapTransferCostPreview, mapEvidenceGaps, mapTransferEvidence } from '@atlas/ui';
 import { costPreviewRawFixture } from '../fixtures/r3b-r1-cost-preview.fixture';
 
 describe('APP-23D-R3B-R2: transfer cost policy view model', () => {
@@ -21,14 +21,17 @@ describe('APP-23D-R3B-R2: transfer cost policy view model', () => {
     expect(vm.policy!.gapCurrentLabel).toBe('Evidência pendente');
     expect(vm.policy!.gapOperationalLabel).toBe('Custo aplicado por declaração do titular');
     expect(vm.policy!.gapDocumentaryLabel).toBe('Documento primário pendente');
-    expect(vm.policy!.persistenceDisabledLabel).toContain('Gravação desabilitada nesta fase');
+    expect(vm.policy!.humanGateLabel).toContain('confirmação humana');
+    expect(vm.confirmation.confirmButtonLabel).toBe('Confirmar custo declarado');
+    expect(vm.confirmation.enabled).toBe(true);
+    expect(vm.confirmation.alreadyApplied).toBe(false);
     expect(vm.policy!.acknowledgements).toHaveLength(3);
     expect(vm.policy!.acknowledgements[0]).toContain(
       'documento primário de comprovação não está disponível no momento',
     );
     expect(vm.policy!.auditReference).toBe('OWNER_DECLARATION_COST_POLICY_V1');
     expect(vm.policy!.priorInstitutionLabel).toContain('desconhecida');
-    expect(vm.persistenceAllowed).toBe(false);
+    expect(vm.persistenceAllowed).toBe(true);
   });
 
   it('degrades gracefully when the policy block is absent', () => {
@@ -38,6 +41,35 @@ describe('APP-23D-R3B-R2: transfer cost policy view model', () => {
     expect(vm.policy).toBeNull();
     expect(vm.ownerDeclarationLabel).toBe('Declaração do titular');
     expect(vm.documentaryStatusLabel).toBe('Documento primário: ausente');
+  });
+
+  it('disables confirmation when persistence is not allowed or already applied', () => {
+    const blockedRaw = costPreviewRawFixture();
+    blockedRaw.persistenceAllowed = false;
+    const blocked = mapTransferCostPreview(blockedRaw)!;
+    expect(blocked.confirmation.enabled).toBe(false);
+    expect(blocked.confirmation.disabledReason).toContain('atualizada');
+
+    const appliedRaw = costPreviewRawFixture();
+    appliedRaw.reconstruction = {
+      exists: true,
+      eventId: 'tcr_1',
+      appliedCost: '9700.3632',
+      appliedUnitCost: '8.08',
+      appliedAcquisitionDate: '2018-10-10',
+      evidenceStrength: 'OWNER_DECLARATION_ONLY',
+      documentaryStatus: 'PRIMARY_DOCUMENT_ABSENT',
+      policyVersion: 'OWNER_DECLARATION_COST_POLICY_V1',
+      recordedAt: '2026-11-25T23:00:00.000Z',
+      status: 'ACTIVE',
+    };
+    const applied = mapTransferCostPreview(appliedRaw)!;
+    expect(applied.confirmation.enabled).toBe(false);
+    expect(applied.confirmation.alreadyApplied).toBe(true);
+    expect(applied.reconstruction?.appliedLabel).toBe(
+      'Custo aplicado por declaração do titular',
+    );
+    expect(applied.reconstruction?.documentaryStatusLabel).toBe('Documento primário pendente');
   });
 
   it('never labels operational cost as documentary proof', () => {

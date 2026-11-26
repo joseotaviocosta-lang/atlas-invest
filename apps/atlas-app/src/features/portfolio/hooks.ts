@@ -176,6 +176,32 @@ export function useTransferCostPreview(
   });
 }
 
+export function useConfirmTransferCost(
+  portfolioId: string | null,
+  gapId: string | null
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      expectedLedgerFingerprint: string;
+      expectedEvidenceFingerprint: string;
+      acknowledgement: true;
+      acknowledgementKey: string;
+      policyVersion: string;
+    }) => {
+      if (!portfolioId || !gapId) throw new Error('No transfer confirmation target');
+      return portfolioApi.confirmTransferCost(portfolioId, gapId, body);
+    },
+    retry: false,
+    onSuccess: () => {
+      if (portfolioId) {
+        void queryClient.invalidateQueries({ queryKey: ['transfer-evidence', portfolioId] });
+        void queryClient.invalidateQueries({ queryKey: portfolioKeys.all });
+      }
+    },
+  });
+}
+
 export function usePortfolioHistory(portfolioId: string | null, limit = 50) {
   return useQuery<PortfolioHistoryResponse>({
     queryKey: portfolioId ? portfolioKeys.history(portfolioId, { limit }) : ['portfolio-history', 'none'],

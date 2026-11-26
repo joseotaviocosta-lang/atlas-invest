@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+﻿import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../database';
 import { HistoricalMarketDataModule } from '../market-data/market-data.module';
 import {
@@ -26,6 +26,7 @@ import {
   GetOpportunityRadarUseCase,
   OpportunityRadarCacheService,
   PortfolioNewsPipelineService,
+  PortfolioLedgerService,
 } from './portfolios';
 import {
   GetPortfolioValuationUseCase,
@@ -38,6 +39,7 @@ import { PerformanceConfidenceService } from './performance/performance-confiden
 import { GetPerformanceEvidenceGapsUseCase } from './performance/get-performance-evidence-gaps.use-case';
 import { GetTransferEvidenceUseCase } from './performance/get-transfer-evidence.use-case';
 import { GetTransferCostPreviewUseCase } from './performance/get-transfer-cost-preview.use-case';
+import { ConfirmTransferCostReconstructionUseCase } from './performance/confirm-transfer-cost-reconstruction.use-case';
 import { GetForeignPerformanceUseCase, GetForeignPerformanceHistoryUseCase } from './performance';
 import { GetPositionPerformanceUseCase } from './performance';
 import { GetPositionIncomeUseCase } from './performance/get-position-income.use-case';
@@ -167,6 +169,7 @@ import { INTEGRATION_SCHEDULING_POLICY } from './imports/integration-scheduling.
 
 const USE_CASES = [
   CreatePortfolioUseCase,
+  PortfolioLedgerService,
   GetPortfolioUseCase,
   ListPortfoliosUseCase,
   GetPortfolioStateUseCase,
@@ -200,6 +203,7 @@ const USE_CASES = [
   GetPerformanceEvidenceGapsUseCase,
   GetTransferEvidenceUseCase,
   GetTransferCostPreviewUseCase,
+  ConfirmTransferCostReconstructionUseCase,
   GetPositionPerformanceUseCase,
   GetPositionIncomeUseCase,
   GetPositionDataQualityUseCase,
@@ -334,3 +338,5 @@ const USE_CASES = [
   ],
 })
 export class ApplicationModule {}
+
+

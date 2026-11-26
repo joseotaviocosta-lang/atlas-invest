@@ -28,6 +28,7 @@ import { GetPortfolioPerformanceSeriesUseCase } from '../../application/performa
 import { GetPerformanceEvidenceGapsUseCase } from '../../application/performance/get-performance-evidence-gaps.use-case';
 import { GetTransferEvidenceUseCase } from '../../application/performance/get-transfer-evidence.use-case';
 import { GetTransferCostPreviewUseCase } from '../../application/performance/get-transfer-cost-preview.use-case';
+import { ConfirmTransferCostReconstructionUseCase } from '../../application/performance/confirm-transfer-cost-reconstruction.use-case';
 import { GetPortfolioRiskMetricsUseCase } from '../../application/performance/get-portfolio-risk-metrics.use-case';
 import { GetPortfolioRiskAdjustedMetricsUseCase } from '../../application/performance/get-portfolio-risk-adjusted-metrics.use-case';
 import { GetPortfolioBenchmarkRelativeRiskUseCase } from '../../application/performance/get-portfolio-benchmark-relative-risk.use-case';
@@ -38,6 +39,10 @@ import { RunPortfolioScenarioUseCase } from '../../application/performance/run-p
 import { GetPortfolioIntelligenceSummaryUseCase } from '../../application/performance/get-portfolio-intelligence-summary.use-case';
 import { ScenarioDefinition } from '@atlas/scenario-engine';
 import { RunScenarioBody, RunScenarioBodySchema } from './dto/run-scenario.dto';
+import {
+  ConfirmTransferCostBody,
+  ConfirmTransferCostBodySchema,
+} from './dto/confirm-transfer-cost.dto';
 import { UUIDParamPipe, ZodValidationPipe } from '../../common/pipes';
 import { CurrentPrincipal, AuthenticatedPrincipal } from '../../auth';
 
@@ -56,6 +61,8 @@ export class PerformanceController {
     private readonly getTransferEvidenceUseCase: GetTransferEvidenceUseCase,
     @Inject(GetTransferCostPreviewUseCase)
     private readonly getTransferCostPreviewUseCase: GetTransferCostPreviewUseCase,
+    @Inject(ConfirmTransferCostReconstructionUseCase)
+    private readonly confirmTransferCostReconstructionUseCase: ConfirmTransferCostReconstructionUseCase,
     @Inject(GetPortfolioRiskMetricsUseCase)
     private readonly getPortfolioRiskMetricsUseCase: GetPortfolioRiskMetricsUseCase,
     @Inject(GetPortfolioRiskAdjustedMetricsUseCase)
@@ -241,6 +248,41 @@ export class PerformanceController {
       portfolioId,
       userId: principal.userId,
       gapId,
+    });
+    return { data };
+  }
+
+
+  @Post(':portfolioId/performance/transfer-evidence/:gapId/confirm')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Confirm an owner-declared historical acquisition cost (single append-only reconstruction event)',
+  })
+  @ApiParam({ name: 'portfolioId', description: 'UUID of the portfolio' })
+  @ApiParam({ name: 'gapId', description: 'Deterministic transfer evidence gap id' })
+  @ApiBody({ schema: { type: 'object' } })
+  @ApiResponse({ status: 200, description: 'Reconstruction receipt (idempotent duplicate allowed)' })
+  @ApiResponse({ status: 400, description: 'Acknowledgement required or invalid payload' })
+  @ApiResponse({ status: 401, description: 'Authentication required' })
+  @ApiResponse({ status: 404, description: 'Portfolio or transfer gap not found' })
+  @ApiResponse({ status: 409, description: 'Stale preview, evidence changed, duplicate conflict' })
+  @ApiResponse({ status: 422, description: 'Policy/quantity guards rejected the confirmation' })
+  async confirmTransferCost(
+    @Param('portfolioId', UUIDParamPipe) portfolioId: string,
+    @Param('gapId') gapId: string,
+    @Body(new ZodValidationPipe(ConfirmTransferCostBodySchema)) body: ConfirmTransferCostBody,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    const data = await this.confirmTransferCostReconstructionUseCase.execute({
+      portfolioId,
+      userId: principal.userId,
+      gapId,
+      expectedLedgerFingerprint: body.expectedLedgerFingerprint,
+      expectedEvidenceFingerprint: body.expectedEvidenceFingerprint,
+      acknowledgement: body.acknowledgement,
+      acknowledgementKey: body.acknowledgementKey,
+      policyVersion: body.policyVersion,
     });
     return { data };
   }
@@ -507,3 +549,4 @@ export class PerformanceController {
     return { data };
   }
 }
+

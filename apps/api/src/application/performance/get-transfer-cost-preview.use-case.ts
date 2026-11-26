@@ -22,6 +22,7 @@ import {
 } from '../../database/tokens';
 import { GetTransferEvidenceUseCase } from './get-transfer-evidence.use-case';
 import { GetPerformanceEvidenceGapsUseCase } from './get-performance-evidence-gaps.use-case';
+import { PortfolioLedgerService } from '../portfolios/portfolio-ledger.service';
 import {
   buildProjectedTransferLedger,
   buildTransferCostPreview,
@@ -45,6 +46,8 @@ export class GetTransferCostPreviewUseCase {
     private readonly getTransferEvidenceUseCase: GetTransferEvidenceUseCase,
     @Inject(GetPerformanceEvidenceGapsUseCase)
     private readonly getPerformanceEvidenceGapsUseCase: GetPerformanceEvidenceGapsUseCase,
+    @Inject(PortfolioLedgerService)
+    private readonly ledger: PortfolioLedgerService,
   ) {}
 
   async execute(params: {
@@ -93,23 +96,39 @@ export class GetTransferCostPreviewUseCase {
       });
     }
 
+    const activeReconstruction = await this.ledger.findActiveByTransfer(
+      params.portfolioId,
+      record.transactionId,
+    );
+
     let before;
     let projected;
     try {
-      before = replayPortfolio({
-        portfolioId: params.portfolioId,
-        transactions,
-      });
-      const projectedLedger = buildProjectedTransferLedger({
-        portfolioId: params.portfolioId,
-        transfer,
-        evidence: record.evidence.verifiedRecords,
-        transactions,
-      });
-      projected = replayPortfolio({
-        portfolioId: params.portfolioId,
-        transactions: projectedLedger.transactions,
-      });
+      if (activeReconstruction) {
+        // Already applied: compare the effective state with itself, never
+        // double-apply the historical cost.
+        const effective = await this.ledger.load({ portfolioId: params.portfolioId });
+        before = replayPortfolio({
+          portfolioId: params.portfolioId,
+          transactions: effective.transactions,
+        });
+        projected = before;
+      } else {
+        before = replayPortfolio({
+          portfolioId: params.portfolioId,
+          transactions,
+        });
+        const projectedLedger = buildProjectedTransferLedger({
+          portfolioId: params.portfolioId,
+          transfer,
+          evidence: record.evidence.verifiedRecords,
+          transactions,
+        });
+        projected = replayPortfolio({
+          portfolioId: params.portfolioId,
+          transactions: projectedLedger.transactions,
+        });
+      }
     } catch (error: unknown) {
       if (error instanceof TransferCostPreviewFailure) {
         throw this.toPreviewException(error);
@@ -200,6 +219,20 @@ export class GetTransferCostPreviewUseCase {
         quote,
         gaps: evaluation.gaps,
         expectedLedgerFingerprint: fingerprint,
+        reconstruction: activeReconstruction
+          ? {
+              exists: true,
+              eventId: activeReconstruction.record.eventId,
+              appliedCost: activeReconstruction.record.declaredTotalCost,
+              appliedUnitCost: activeReconstruction.record.declaredUnitCost,
+              appliedAcquisitionDate: activeReconstruction.record.acquisitionDate,
+              evidenceStrength: activeReconstruction.record.evidenceStrength,
+              documentaryStatus: activeReconstruction.record.documentaryStatus,
+              policyVersion: activeReconstruction.record.policyVersion,
+              recordedAt: activeReconstruction.record.recordedAt.toISOString(),
+              status: 'ACTIVE',
+            }
+          : null,
       });
     } catch (error: unknown) {
       if (error instanceof TransferCostPreviewFailure) {

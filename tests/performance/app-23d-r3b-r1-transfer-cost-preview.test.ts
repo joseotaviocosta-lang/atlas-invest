@@ -515,7 +515,7 @@ describe('APP-23D-R3B-R1: transfer cost reconstruction preview', () => {
       );
       expect(preview.costProjection.quantityInvariant).toBe(true);
       expect(preview.costProjection.marketValueInvariant).toBe(true);
-      expect(preview.persistenceAllowed).toBe(false);
+      expect(preview.persistenceAllowed).toBe(true);
 
       expect(preview.realizedImpact.hasPriorSales).toBe(true);
       expect(preview.realizedImpact.sales).toHaveLength(1);

@@ -23,6 +23,7 @@ import {
   ASSET_REPOSITORY,
 } from '../../database/tokens';
 import { attachRectificationBadges } from '../transactions/transaction-rectification.view';
+import { PortfolioLedgerService } from './portfolio-ledger.service';
 import { PortfolioHistoryReadModel } from './read-models';
 import { PortfolioReadModelMapper } from './mappers/portfolio-read-model.mapper';
 
@@ -60,6 +61,9 @@ export class GetPortfolioHistoryUseCase {
     @Optional()
     @Inject(ASSET_REPOSITORY)
     private readonly assetRepository?: IAssetRepository,
+    @Optional()
+    @Inject(PortfolioLedgerService)
+    private readonly ledger?: PortfolioLedgerService,
   ) {}
 
   async execute(params: GetPortfolioHistoryParams): Promise<PortfolioHistoryReadModel> {
@@ -145,10 +149,20 @@ export class GetPortfolioHistoryUseCase {
       }
     }
 
-    // 6. Load transactions (optimizing with endDate if 'to' is specified)
-    const transactions = await this.transactionRepository.findByPortfolioId(params.portfolioId, {
-      endDate: toLocalDate,
-    });
+    // 6. Load the effective replay ledger (optimizing with endDate if 'to' is specified).
+    const effective = this.ledger
+      ? await this.ledger.load({
+          portfolioId: params.portfolioId,
+          asOfDate: toLocalDate ? toLocalDate.toString() : null,
+        })
+      : {
+          transactions: await this.transactionRepository.findByPortfolioId(params.portfolioId, {
+            endDate: toLocalDate,
+          }),
+          syntheticTransactionIds: new Set<string>(),
+          syntheticAccountIds: new Set<string>(),
+        };
+    const transactions = effective.transactions;
 
     // 6. Deterministic replay
     try {
@@ -159,15 +173,22 @@ export class GetPortfolioHistoryUseCase {
       });
 
       // 7. Map and filter to pure Application History Read Model
-      const history = PortfolioReadModelMapper.toHistoryReadModel(result, {
-        type: params.type,
-        from: fromLocalDate ? fromLocalDate.toString() : undefined,
-        to: toLocalDate ? toLocalDate.toString() : undefined,
-        accountId: params.accountId,
-        assetId: params.assetId,
-        cursor: params.cursor,
-        limit: params.limit,
-      });
+      const history = PortfolioReadModelMapper.toHistoryReadModel(
+        result,
+        {
+          type: params.type,
+          from: fromLocalDate ? fromLocalDate.toString() : undefined,
+          to: toLocalDate ? toLocalDate.toString() : undefined,
+          accountId: params.accountId,
+          assetId: params.assetId,
+          cursor: params.cursor,
+          limit: params.limit,
+        },
+        {
+          hiddenTransactionIds: effective.syntheticTransactionIds,
+          hiddenAccountIds: effective.syntheticAccountIds,
+        },
+      );
 
       // 8. Attach rectification badges (bounded batch over the page).
       const badges =
@@ -257,3 +278,4 @@ export class GetPortfolioHistoryUseCase {
     }
   }
 }
+

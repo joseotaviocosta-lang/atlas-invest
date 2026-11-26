@@ -22,8 +22,11 @@ export const TRANSFER_COST_RECONSTRUCTION_EVENT_TYPE =
   'HISTORICAL_ACQUISITION_RECONSTRUCTION_EVENT';
 export const TRANSFER_COST_RECONSTRUCTION_EVENT_VERSION = 1;
 
-/** Persistence is hard-disabled in R3B-R2: policy only, zero owner write. */
-export const OWNER_DECLARATION_PERSISTENCE_ENABLED = false;
+/**
+ * APP-23D-R3B-R3 � persistence is implemented, but exclusively through the
+ * explicit human confirmation gate (two-step acknowledgement + fingerprints).
+ */
+export const OWNER_DECLARATION_PERSISTENCE_ENABLED = true;
 
 export const TRANSFER_COST_POLICY_IDS = ['A', 'B', 'C', 'D'] as const;
 export type TransferCostPolicyId = (typeof TRANSFER_COST_POLICY_IDS)[number];
@@ -187,7 +190,7 @@ export interface TransferCostPersistencePolicy {
   preCheckedByDefault: false;
   fiscalReviewRequired: true;
   fiscalReviewReasonCodes: string[];
-  persistenceEnabled: false;
+  persistenceEnabled: boolean;
   disabledReason: string;
   primaryDocumentRequiredForDocumentedStatus: true;
   gapTransition: {
@@ -668,7 +671,7 @@ export function evaluateTransferCostPersistencePolicy(input: {
     fiscalReviewRequired: true,
     fiscalReviewReasonCodes: [...FISCAL_REVIEW_REASON_CODES],
     persistenceEnabled: OWNER_DECLARATION_PERSISTENCE_ENABLED,
-    disabledReason: 'OWNER_WRITE_DISABLED_PHASE_R3B_R2',
+    disabledReason: 'HUMAN_CONFIRMATION_REQUIRED',
     primaryDocumentRequiredForDocumentedStatus: true,
     gapTransition: {
       current: 'EVIDENCE_PENDING',
@@ -1012,3 +1015,5 @@ export function evaluateTransferCostReconstructionConfirmation(
     event,
   };
 }
+
+

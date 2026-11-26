@@ -1,10 +1,11 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+﻿import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { IPortfolioRepository, ITransactionRepository, IAssetRepository } from '@atlas/database';
 import { Currency, LocalDate } from '@atlas/domain';
 import { HistoricalMarketDataProvider } from '@atlas/market-data';
 import { PORTFOLIO_REPOSITORY, TRANSACTION_REPOSITORY, ASSET_REPOSITORY } from '../../database/tokens';
 import { HISTORICAL_MARKET_DATA_PROVIDER } from '../../market-data/tokens';
 import { PerformanceConfidenceService } from './performance-confidence.service';
+import { PortfolioLedgerService } from '../portfolios/portfolio-ledger.service';
 import { HistoricalValuationBuilder } from './historical-valuation.builder';
 import { clampPeriodToInception } from './performance-calculation-context';
 import {
@@ -94,6 +95,9 @@ export class GetPerformanceEvidenceGapsUseCase {
     private readonly historicalProvider: HistoricalMarketDataProvider,
     @Inject(PerformanceConfidenceService)
     private readonly performanceConfidenceService: PerformanceConfidenceService,
+    @Optional()
+    @Inject(PortfolioLedgerService)
+    private readonly ledger?: PortfolioLedgerService,
   ) {}
 
   async execute(params: {
@@ -110,12 +114,29 @@ export class GetPerformanceEvidenceGapsUseCase {
     }
 
     const today = todayCivil();
-    const cacheKey = `${params.portfolioId}|${today.toString()}`;
+    const ledger = this.ledger
+      ? await this.ledger.load({ portfolioId: params.portfolioId })
+      : {
+          transactions: await this.transactionRepository.findByPortfolioId(params.portfolioId),
+          syntheticTransactionIds: new Set<string>(),
+          applied: [] as Array<{
+            eventId: string;
+            assetId: string;
+            declaredTotalCost: string;
+            acquisitionDate: string;
+            evidenceStrength: string | null;
+            documentaryStatus: string | null;
+            policyVersion: string | null;
+            recordedAt: string | null;
+          }>,
+          reconstructionDigest: 'none',
+        };
+    const cacheKey = `${params.portfolioId}|${today.toString()}|${ledger.reconstructionDigest}`;
     const now = Date.now();
     const cached = this.cache.get(cacheKey);
     if (cached && cached.expiresAt > now) return cached.data;
 
-    const transactions = await this.transactionRepository.findByPortfolioId(params.portfolioId);
+    const transactions = ledger.transactions;
     const domestic = transactions.filter((tx) => tx.currency === 'BRL');
     if (domestic.length === 0) {
       return { portfolioId: params.portfolioId, summary: { ...EMPTY_SUMMARY }, gaps: [] };
@@ -174,6 +195,9 @@ export class GetPerformanceEvidenceGapsUseCase {
           end: period.end,
           currency: 'BRL' as Currency,
           isInception: startKey === inception.toString(),
+          reconstruction: {
+            syntheticTransactionIds: ledger.syntheticTransactionIds,
+          },
           coverage: {
             totalDates: periodDates.length,
             partialDates,
@@ -190,10 +214,31 @@ export class GetPerformanceEvidenceGapsUseCase {
     );
 
     const result = buildPerformanceEvidenceGaps(perPreset);
+    const byAsset = new Map(
+      ledger.applied.map((item) => [item.assetId, item] as const),
+    );
+    const gaps = result.gaps.map((gap) => {
+      const applied = gap.affectedAssetIds
+        .map((assetId) => byAsset.get(assetId) ?? null)
+        .find((item): item is NonNullable<typeof item> => item !== null);
+      if (!applied || gap.code !== 'TRANSFER_IN_COST_INCOMPLETE') return gap;
+      return {
+        ...gap,
+        reconstruction: {
+          eventId: applied.eventId,
+          appliedCost: applied.declaredTotalCost,
+          acquisitionDate: applied.acquisitionDate,
+          evidenceStrength: applied.evidenceStrength ?? 'OWNER_DECLARATION_ONLY',
+          documentaryStatus: applied.documentaryStatus ?? 'PRIMARY_DOCUMENT_ABSENT',
+          policyVersion: applied.policyVersion ?? 'OWNER_DECLARATION_COST_POLICY_V1',
+          recordedAt: applied.recordedAt ?? '',
+        },
+      };
+    });
     const data: PortfolioPerformanceEvidenceGapsReadModel = {
       portfolioId: params.portfolioId,
       summary: result.summary,
-      gaps: result.gaps,
+      gaps,
     };
 
     this.cache.set(cacheKey, { expiresAt: now + EVIDENCE_GAPS_CACHE_TTL_MS, data });
@@ -204,3 +249,4 @@ export class GetPerformanceEvidenceGapsUseCase {
     return data;
   }
 }
+

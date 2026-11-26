@@ -93,7 +93,7 @@ describe('APP-23D-R3B-R1: transfer cost preview view model', () => {
       ]),
     );
     expect(vm.fingerprintShort).toHaveLength(12);
-    expect(vm.persistenceAllowed).toBe(false);
+    expect(vm.persistenceAllowed).toBe(true);
   });
 
   it('never exposes raw enums or internal keys in the primary copy', () => {

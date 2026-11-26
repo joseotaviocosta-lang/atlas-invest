@@ -78,6 +78,20 @@ export interface PerformanceEvidenceGap {
   traceIds: string[];
   /** Same as `id`; explicit trace reference for the R3 read model. */
   sourceGapFingerprint: string;
+  /**
+   * APP-23D-R3B-R3 — when an owner-declared historical cost has been applied,
+   * the gap remains OPEN (documentary evidence is still missing) but the
+   * operational component is resolved. Never flips the gap to RESOLVED.
+   */
+  reconstruction?: {
+    eventId: string;
+    appliedCost: string;
+    acquisitionDate: string;
+    evidenceStrength: string;
+    documentaryStatus: string;
+    policyVersion: string;
+    recordedAt: string;
+  } | null;
 }
 
 export interface PerformanceEvidenceGapsSummary {

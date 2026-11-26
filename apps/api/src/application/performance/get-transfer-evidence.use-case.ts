@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   IAccountRepository,
   IAssetRepository,
@@ -7,7 +7,7 @@ import {
   IPortfolioRepository,
   ITransactionRepository,
 } from '@atlas/database';
-import { Currency, Quantity } from '@atlas/domain';
+import { Currency, Money, Quantity } from '@atlas/domain';
 import { replayPortfolio } from '@atlas/portfolio-engine';
 import {
   PORTFOLIO_REPOSITORY,
@@ -23,6 +23,7 @@ import {
   TransferCostEvidenceInput,
 } from './performance-transfer-evidence';
 import { PortfolioTransferEvidenceReadModel } from './transfer-evidence-read-models';
+import { PortfolioLedgerService } from '../portfolios/portfolio-ledger.service';
 
 const IMPACTED_METRICS = ['TWR', 'SERIES', 'INITIAL_POSITION', 'COST'];
 const AFFECTED_PRESETS = ['1M', '3M', '6M', 'YTD', '1Y', 'INCEPTION'];
@@ -49,6 +50,9 @@ export class GetTransferEvidenceUseCase {
     private readonly institutionRepository: IInstitutionRepository,
     @Inject(COST_EVIDENCE_REPOSITORY)
     private readonly costEvidenceRepository: ICostBasisEvidenceRepository,
+    @Optional()
+    @Inject(PortfolioLedgerService)
+    private readonly ledger?: PortfolioLedgerService,
   ) {}
 
   async execute(params: {
@@ -83,9 +87,15 @@ export class GetTransferEvidenceUseCase {
       };
     }
 
+    const effective = this.ledger
+      ? await this.ledger.load({ portfolioId: params.portfolioId })
+      : { transactions, applied: [] };
+    const reconstructionsByTransfer = new Map(
+      effective.applied.map((item) => [item.sourceTransferTransactionId, item] as const),
+    );
     const currentReplay = replayPortfolio({
       portfolioId: params.portfolioId,
-      transactions,
+      transactions: effective.transactions,
     });
     const today = todayIso();
 
@@ -193,6 +203,25 @@ export class GetTransferEvidenceUseCase {
           appliedTransferCarriedCost: applied?.carriedCost?.amount ?? null,
           appliedTransferCostBasisStatus: applied?.costBasisStatus ?? null,
           priorBrokerReference: null,
+          reconstruction: (() => {
+            const applied = reconstructionsByTransfer.get(String(tx.id));
+            if (!applied) return null;
+            return {
+              eventId: applied.eventId,
+              appliedCost: applied.declaredTotalCost,
+              appliedUnitCost: Money.from(
+                applied.declaredTotalCost,
+                applied.currency as Currency,
+              )
+                .divide(Quantity.from(applied.quantityCovered))
+                .amount,
+              acquisitionDate: applied.acquisitionDate,
+              evidenceStrength: applied.evidenceStrength ?? 'OWNER_DECLARATION_ONLY',
+              documentaryStatus: applied.documentaryStatus ?? 'PRIMARY_DOCUMENT_ABSENT',
+              policyVersion: applied.policyVersion ?? 'OWNER_DECLARATION_COST_POLICY_V1',
+              recordedAt: applied.recordedAt ?? '',
+            };
+          })(),
           evidence,
           impactedMetrics,
           affectedPresets,
@@ -211,3 +240,4 @@ export class GetTransferEvidenceUseCase {
     };
   }
 }
+

@@ -131,6 +131,7 @@ model Portfolio {
   reconciliationDecisions ReconciliationDecisionRecord[]
   transactionRectifications TransactionRectificationRecord[]
   costBasisEvidence      CostBasisEvidenceRecord[]
+  transferCostReconstructions TransferCostReconstructionRecord[]
   newsSyncState          PortfolioNewsSyncState?
   newsEventStates        PortfolioNewsEventStateRecord[]
   newsAlertHistories     PortfolioNewsAlertHistoryRecord[]
@@ -155,6 +156,7 @@ model Account {
   fxEvents               FxEvent[]
   annualOpeningPositions AnnualOpeningPositionInputRecord[]
   costBasisEvidence      CostBasisEvidenceRecord[]
+  transferCostReconstructions TransferCostReconstructionRecord[]
 
   @@unique([id, portfolioId])
   @@index([portfolioId])
@@ -180,6 +182,7 @@ model Asset {
   marketQuotes            MarketQuoteRecord[]
   watchlistItems          WatchlistItem[]
   fiscalProfiles          AssetFiscalProfileRecord[]
+  transferCostReconstructions TransferCostReconstructionRecord[]
 
   @@unique([ticker, exchange])
   @@index([ticker])
@@ -223,6 +226,7 @@ model Transaction {
   rectificationsAsOriginal      TransactionRectificationRecord[] @relation("RectificationOriginal")
   rectificationsAsCompensating  TransactionRectificationRecord[] @relation("RectificationCompensating")
   rectificationsAsReplacement   TransactionRectificationRecord[] @relation("RectificationReplacement")
+  transferCostReconstructionsAsSource TransferCostReconstructionRecord[] @relation("TransferCostReconstructionSource")
 
   @@unique([portfolioId, provider, externalId], name: "portfolio_provider_external_id_unique")
   @@index([portfolioId, tradeDate, createdAt, id])
@@ -1839,4 +1843,75 @@ model FxEvent {
   @@index([portfolioId, eventDate])
   @@index([accountId])
   @@map("fx_events")
+}
+/// APP-23D-R3B-R3 — append-only TRANSFER_IN owner-declared cost reconstruction.
+///
+/// Represents the later recognition of the historical acquisition cost of a lot
+/// that existed OUTSIDE the currently tracked custody and was transferred in on
+/// the custody date. It is NOT a new purchase, cash movement, quantity change or
+/// transfer leg. The original `transactions` row is never mutated; one ACTIVE
+/// event per (portfolio, source transfer), revisions supersede and never update.
+model TransferCostReconstructionRecord {
+  id                          String   @id @default(uuid()) @db.Uuid
+  eventId                     String   @unique @map("event_id") @db.VarChar(64)
+  portfolioId                 String   @map("portfolio_id") @db.Uuid
+  assetId                     String   @map("asset_id") @db.Uuid
+  accountId                   String   @map("account_id") @db.Uuid
+  sourceTransferTransactionId String   @map("source_transfer_transaction_id") @db.Uuid
+  gapId                       String   @map("gap_id") @db.VarChar(64)
+  quantityCovered             Decimal  @map("quantity_covered") @db.Decimal(38, 18)
+  declaredTotalCost           Decimal  @map("declared_total_cost") @db.Decimal(38, 18)
+  declaredUnitCost            Decimal  @map("declared_unit_cost") @db.Decimal(38, 18)
+  currency                    String   @db.VarChar(3)
+  acquisitionDate             DateTime @map("acquisition_date") @db.Date
+  evidenceStrength            String   @map("evidence_strength") @db.VarChar(40)
+  documentaryStatus           String   @map("documentary_status") @db.VarChar(40)
+  evidenceFingerprint         String   @map("evidence_fingerprint") @db.VarChar(64)
+  ledgerFingerprint           String   @map("ledger_fingerprint") @db.VarChar(64)
+  policyVersion               String   @map("policy_version") @db.VarChar(80)
+  policyId                    String   @map("policy_id") @db.VarChar(4)
+  sourceType                  String   @map("source_type") @db.VarChar(50)
+  sourceReference             String   @map("source_reference") @db.VarChar(255)
+  reason                      String   @db.VarChar(500)
+  priorInstitutionStatus      String   @map("prior_institution_status") @db.VarChar(40)
+  priorInstitutionName        String?  @map("prior_institution_name") @db.VarChar(255)
+  actorPrincipalId            String   @map("actor_principal_id") @db.VarChar(255)
+  acknowledgementKey          String   @map("acknowledgement_key") @db.VarChar(120)
+  fingerprint                 String   @db.VarChar(64)
+  status                      String   @default("ACTIVE") @db.VarChar(20)
+  supersedesId                String?  @map("supersedes_id") @db.Uuid
+  recordedAt                  DateTime @map("recorded_at") @db.Timestamptz(6)
+  createdAt                   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  portfolio      Portfolio                              @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  asset          Asset                                  @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  account        Account                                @relation(fields: [accountId, portfolioId], references: [id, portfolioId], onDelete: Restrict)
+  sourceTransfer Transaction                            @relation("TransferCostReconstructionSource", fields: [sourceTransferTransactionId], references: [id], onDelete: Restrict)
+  lots           TransferCostReconstructionLotRecord[]
+
+  @@index([portfolioId, status], map: "transfer_cost_reconstruction_portfolio_status_idx")
+  @@index([assetId], map: "transfer_cost_reconstruction_asset_idx")
+  @@map("transfer_cost_reconstructions")
+}
+
+/// APP-23D-R3B-R3 — preserved historical acquisition lots for one reconstruction.
+/// One row per source evidence record; never collapsed or averaged in storage.
+model TransferCostReconstructionLotRecord {
+  id               String   @id @default(uuid()) @db.Uuid
+  reconstructionId String   @map("reconstruction_id") @db.Uuid
+  evidenceRecordId String   @map("evidence_record_id") @db.Uuid
+  evidenceVersion  Int      @map("evidence_version")
+  quantityCovered  Decimal  @map("quantity_covered") @db.Decimal(38, 18)
+  unitCost         Decimal? @map("unit_cost") @db.Decimal(38, 18)
+  totalCost        Decimal  @map("total_cost") @db.Decimal(38, 18)
+  currency         String   @db.VarChar(3)
+  acquisitionDate  DateTime @map("acquisition_date") @db.Date
+  source           String   @db.VarChar(30)
+  sourceReference  String   @map("source_reference") @db.VarChar(255)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reconstruction TransferCostReconstructionRecord @relation(fields: [reconstructionId], references: [id], onDelete: Cascade)
+
+  @@index([reconstructionId], map: "transfer_cost_reconstruction_lot_reconstruction_idx")
+  @@map("transfer_cost_reconstruction_lots")
 }

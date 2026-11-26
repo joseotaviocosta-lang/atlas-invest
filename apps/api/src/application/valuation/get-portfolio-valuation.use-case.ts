@@ -1,4 +1,4 @@
-import {
+﻿import {
   Inject,
   Injectable,
   Optional,
@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 import {
   IPortfolioRepository,
-  ITransactionRepository,
   IAssetRepository,
   IMarketQuoteRepository,
 } from '@atlas/database';
@@ -31,12 +30,12 @@ import {
 } from '@atlas/valuation-engine';
 import {
   PORTFOLIO_REPOSITORY,
-  TRANSACTION_REPOSITORY,
   ASSET_REPOSITORY,
   MARKET_QUOTE_REPOSITORY,
   FX_OBSERVATION_REPOSITORY,
 } from '../../database/tokens';
 import { MARKET_DATA_PROVIDER } from '../../market-data/tokens';
+import { PortfolioLedgerService } from '../portfolios/portfolio-ledger.service';
 import { IFxObservationRepository } from '@atlas/database';
 import { ValuationFxRate } from '@atlas/valuation-engine';
 import { PortfolioValuationReadModel } from './read-models';
@@ -48,8 +47,8 @@ export class GetPortfolioValuationUseCase {
   constructor(
     @Inject(PORTFOLIO_REPOSITORY)
     private readonly portfolioRepository: IPortfolioRepository,
-    @Inject(TRANSACTION_REPOSITORY)
-    private readonly transactionRepository: ITransactionRepository,
+    @Inject(PortfolioLedgerService)
+    private readonly ledger: PortfolioLedgerService,
     @Inject(ASSET_REPOSITORY)
     private readonly assetRepository: IAssetRepository,
     @Inject(MARKET_QUOTE_REPOSITORY)
@@ -124,7 +123,8 @@ export class GetPortfolioValuationUseCase {
       });
     }
 
-    const transactions = await this.transactionRepository.findByPortfolioId(params.portfolioId);
+    const ledger = await this.ledger.load({ portfolioId: params.portfolioId });
+    const transactions = ledger.transactions;
 
     let replayResult;
     try {
@@ -415,3 +415,5 @@ export class GetPortfolioValuationUseCase {
     };
   }
 }
+
+

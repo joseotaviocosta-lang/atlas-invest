@@ -46,8 +46,23 @@ export class PerformanceConfidenceService {
     isInception: boolean;
     coverage: PerformanceValuationCoverageInput;
     twrValue: string | null;
+    /**
+     * APP-23D-R3B-R3 — persisted owner-declared cost reconstructions. Synthetic
+     * replay-only rows are excluded from gap counting, and a transfer whose
+     * historical cost was explicitly applied no longer raises the
+     * TRANSFER_IN_COST_INCOMPLETE gap. Documentary gaps are unaffected.
+     */
+    reconstruction?: {
+      syntheticTransactionIds: ReadonlySet<string>;
+      resolvedTransferTransactionIds?: ReadonlySet<string>;
+    };
   }): Promise<PerformanceConfidenceResult> {
-    const { portfolioId, transactions, start, end, currency, coverage } = input;
+    const { portfolioId, start, end, currency, coverage } = input;
+    const synthetic = input.reconstruction?.syntheticTransactionIds;
+    const resolvedTransfers = input.reconstruction?.resolvedTransferTransactionIds;
+    const transactions = input.transactions.filter(
+      (tx) => !synthetic?.has(String(tx.id)),
+    );
 
     const inPeriod = (tx: Transaction): boolean =>
       tx.tradeDate.compare(start) >= 0 && tx.tradeDate.compare(end) <= 0;
@@ -71,12 +86,17 @@ export class PerformanceConfidenceService {
 
     const openingPositions = await this.buildOpeningPositions({
       portfolioId,
-      transactions,
+      transactions: input.transactions,
       start,
       currency,
     });
 
-    const transfers = await this.buildTransfers({ transactions, end, currency });
+    const transfers = await this.buildTransfers({
+      transactions,
+      end,
+      currency,
+      ...(resolvedTransfers ? { resolvedTransferTransactionIds: resolvedTransfers } : {}),
+    });
 
     const anomalies = await this.detectAnomalies({
       portfolioId,
@@ -153,12 +173,14 @@ export class PerformanceConfidenceService {
     transactions: Transaction[];
     end: LocalDate;
     currency: Currency;
+    resolvedTransferTransactionIds?: ReadonlySet<string>;
   }): Promise<PerformanceTransferInput[]> {
     const transfers: PerformanceTransferInput[] = [];
     for (const tx of params.transactions) {
       if (tx.currency !== params.currency) continue;
       if (tx.type !== 'TRANSFER_IN') continue;
       if (tx.tradeDate.compare(params.end) > 0) continue;
+      if (params.resolvedTransferTransactionIds?.has(String(tx.id))) continue;
       const asset = await this.assetRepository.findById(String(tx.assetId));
       transfers.push({
         date: tx.tradeDate.toString(),

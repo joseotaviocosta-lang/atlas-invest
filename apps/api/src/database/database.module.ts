@@ -1,4 +1,4 @@
-import { Module, Global } from '@nestjs/common';
+﻿import { Module, Global } from '@nestjs/common';
 import {
   getPrismaClient,
   PortfolioRepository,
@@ -24,6 +24,7 @@ import {
   OfficialDarfGenerationRepository,
   TaxCompensationElectionRepository,
   CostBasisEvidenceRepository,
+  TransferCostReconstructionRepository,
   AnnualOpeningPositionRepository,
   TaxpayerConfirmationRepository,
   HighIncomeEvidenceRepository,
@@ -78,6 +79,7 @@ import {
   OFFICIAL_DARF_GENERATION_REPOSITORY,
   TAX_COMPENSATION_ELECTION_REPOSITORY,
   COST_EVIDENCE_REPOSITORY,
+  TRANSFER_COST_RECONSTRUCTION_REPOSITORY,
   ANNUAL_OPENING_POSITION_REPOSITORY,
   TAXPAYER_CONFIRMATION_REPOSITORY,
   HIGH_INCOME_EVIDENCE_REPOSITORY,
@@ -285,6 +287,11 @@ type AtlasPrismaClient = ReturnType<typeof getPrismaClient>;
       inject: [PRISMA_CLIENT],
     },
     {
+      provide: TRANSFER_COST_RECONSTRUCTION_REPOSITORY,
+      useFactory: (prisma: AtlasPrismaClient) => new TransferCostReconstructionRepository(prisma),
+      inject: [PRISMA_CLIENT],
+    },
+    {
       provide: ANNUAL_OPENING_POSITION_REPOSITORY,
       useFactory: (prisma: AtlasPrismaClient) => new AnnualOpeningPositionRepository(prisma),
       inject: [PRISMA_CLIENT],
@@ -415,6 +422,7 @@ type AtlasPrismaClient = ReturnType<typeof getPrismaClient>;
     OFFICIAL_DARF_GENERATION_REPOSITORY,
     TAX_COMPENSATION_ELECTION_REPOSITORY,
   COST_EVIDENCE_REPOSITORY,
+  TRANSFER_COST_RECONSTRUCTION_REPOSITORY,
     ANNUAL_OPENING_POSITION_REPOSITORY,
     TAXPAYER_CONFIRMATION_REPOSITORY,
     HIGH_INCOME_EVIDENCE_REPOSITORY,
@@ -437,3 +445,4 @@ type AtlasPrismaClient = ReturnType<typeof getPrismaClient>;
   ],
 })
 export class DatabaseModule {}
+

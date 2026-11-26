@@ -1,6 +1,7 @@
-import {
+﻿import {
   Inject,
   Injectable,
+  Optional,
   BadRequestException,
   NotFoundException,
   UnprocessableEntityException,
@@ -13,6 +14,7 @@ import {
   TRANSACTION_REPOSITORY,
   ACCOUNT_REPOSITORY,
 } from '../../database/tokens';
+import { PortfolioLedgerService } from './portfolio-ledger.service';
 import { PortfolioPositionsReadModel } from './read-models';
 import { PortfolioReadModelMapper } from './mappers/portfolio-read-model.mapper';
 
@@ -32,6 +34,9 @@ export class GetPortfolioPositionsUseCase {
     private readonly transactionRepository: ITransactionRepository,
     @Inject(ACCOUNT_REPOSITORY)
     private readonly accountRepository: IAccountRepository,
+    @Optional()
+    @Inject(PortfolioLedgerService)
+    private readonly ledger?: PortfolioLedgerService,
   ) {}
 
   async execute(params: GetPortfolioPositionsParams): Promise<PortfolioPositionsReadModel> {
@@ -74,10 +79,18 @@ export class GetPortfolioPositionsUseCase {
       }
     }
 
-    // 4. Load transactions up to asOf date
-    const transactions = await this.transactionRepository.findByPortfolioId(params.portfolioId, {
-      endDate: asOfLocalDate,
-    });
+    // 4. Load the effective replay ledger up to asOf date.
+    const effective = this.ledger
+      ? await this.ledger.load({
+          portfolioId: params.portfolioId,
+          asOfDate: asOfLocalDate ? asOfLocalDate.toString() : null,
+        })
+      : {
+          transactions: await this.transactionRepository.findByPortfolioId(params.portfolioId, {
+            endDate: asOfLocalDate,
+          }),
+        };
+    const transactions = effective.transactions;
 
     // 5. Deterministic replay
     try {
@@ -105,3 +118,4 @@ export class GetPortfolioPositionsUseCase {
     }
   }
 }
+

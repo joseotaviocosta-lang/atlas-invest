@@ -1,5 +1,5 @@
-/**
- * APP-23D-R3B — domestic TRANSFER_IN evidence & cost reconstruction discovery.
+﻿/**
+ * APP-23D-R3B â€” domestic TRANSFER_IN evidence & cost reconstruction discovery.
  *
  * Pure, deterministic derivation. It never creates, infers or persists a cost or
  * acquisition date. It only classifies the evidence that already exists and the
@@ -85,9 +85,22 @@ export interface TransferEvidenceInput {
   appliedTransferCostBasisStatus: string | null;
   /** Optional future field: proven prior-broker reference from a document. */
   priorBrokerReference?: { name: string; sourceReference: string } | null;
+  /** APP-23D-R3B-R3 — persisted owner-declared cost reconstruction, if any. */
+  reconstruction?: TransferReconstructionSummary | null;
   evidence: readonly TransferCostEvidenceInput[];
   impactedMetrics: readonly string[];
   affectedPresets: readonly string[];
+}
+
+export interface TransferReconstructionSummary {
+  eventId: string;
+  appliedCost: string;
+  appliedUnitCost: string;
+  acquisitionDate: string;
+  evidenceStrength: string;
+  documentaryStatus: string;
+  policyVersion: string;
+  recordedAt: string;
 }
 
 export interface TransferEvidenceItem {
@@ -169,6 +182,7 @@ export interface TransferEvidenceRecord {
     status: 'UNKNOWN' | 'POTENTIALLY_MATERIAL' | 'NOT_APPLICABLE';
     detailKey: string;
   };
+  reconstruction: TransferReconstructionSummary | null;
   previewDesign: {
     contract: 'TRANSFER_IN_COST_PREVIEW_V1';
     writeReady: false;
@@ -297,21 +311,21 @@ export function deriveTransferEvidence(input: TransferEvidenceInput): TransferEv
     {
       type: 'TRANSFER_RECORD',
       labelKey: 'EVIDENCE.TRANSFER_RECORD',
-      detail: `${input.quantity} cotas em ${input.tradeDate} · ${input.institutionName}`,
+      detail: `${input.quantity} cotas em ${input.tradeDate} Â· ${input.institutionName}`,
     },
   ];
   if (input.notes?.toLowerCase().includes('relatorio-consolidado')) {
     evidencePresent.push({
       type: 'POSITION_REPORT',
       labelKey: 'EVIDENCE.POSITION_REPORT',
-      detail: 'Relatório consolidado anual importado (posição; sem custo de aquisição).',
+      detail: 'RelatÃ³rio consolidado anual importado (posiÃ§Ã£o; sem custo de aquisiÃ§Ã£o).',
     });
   }
   if (verified.length > 0) {
     evidencePresent.push({
       type: 'COST_BASIS_EVIDENCE',
       labelKey: 'EVIDENCE.COST_BASIS_EVIDENCE',
-      detail: `${verified.length} registro(s) VERIFIED · ${coveredQuantity.value} cotas · custo ${
+      detail: `${verified.length} registro(s) VERIFIED Â· ${coveredQuantity.value} cotas Â· custo ${
         totalHistoricalCost ?? 'indefinido'
       } ${input.currency}`,
     });
@@ -322,28 +336,28 @@ export function deriveTransferEvidence(input: TransferEvidenceInput): TransferEv
     evidenceMissing.push({
       type: 'PRIMARY_BROKER_DOCUMENT',
       labelKey: 'EVIDENCE.PRIMARY_BROKER_DOCUMENT',
-      detail: 'Nota de corretagem / confirmação de negociação original.',
+      detail: 'Nota de corretagem / confirmaÃ§Ã£o de negociaÃ§Ã£o original.',
     });
   }
   if (!hasPriorBroker) {
     evidenceMissing.push({
       type: 'PRIOR_BROKER_STATEMENT',
       labelKey: 'EVIDENCE.PRIOR_BROKER_STATEMENT',
-      detail: 'Extrato de custódia ou posição da corretora anterior.',
+      detail: 'Extrato de custÃ³dia ou posiÃ§Ã£o da corretora anterior.',
     });
   }
   if (!input.appliedTransferStatus || input.appliedTransferStatus === 'UNMATCHED_IN') {
     evidenceMissing.push({
       type: 'CUSTODY_TRANSFER_STATEMENT',
       labelKey: 'EVIDENCE.CUSTODY_TRANSFER_STATEMENT',
-      detail: 'Comprovante da transferência com instituição de origem.',
+      detail: 'Comprovante da transferÃªncia com instituiÃ§Ã£o de origem.',
     });
   }
   if (strength === 'OWNER_DECLARATION_ONLY') {
     evidenceMissing.push({
       type: 'PRIMARY_COST_DOCUMENT',
       labelKey: 'EVIDENCE.PRIMARY_COST_DOCUMENT',
-      detail: 'Documento primário que comprove o custo e a data original.',
+      detail: 'Documento primÃ¡rio que comprove o custo e a data original.',
     });
   }
 
@@ -352,7 +366,7 @@ export function deriveTransferEvidence(input: TransferEvidenceInput): TransferEv
       key: 'originalQuantity',
       labelKey: 'TRANSFER_CHECKLIST.ORIGINAL_QUANTITY',
       status: transferQuantity.isZero() ? 'MISSING' : fullCoverage ? 'PRESENT' : 'PARTIAL',
-      detail: `Transferência ${input.quantity}; evidência cobre ${coveredQuantity.value}.`,
+      detail: `TransferÃªncia ${input.quantity}; evidÃªncia cobre ${coveredQuantity.value}.`,
     },
     {
       key: 'originalAcquisitionDate',
@@ -366,7 +380,7 @@ export function deriveTransferEvidence(input: TransferEvidenceInput): TransferEv
       status: !hasCost ? 'MISSING' : fullCoverage ? 'PRESENT' : 'PARTIAL',
       detail:
         totalHistoricalCost !== null
-          ? `${totalHistoricalCost} ${input.currency} (${unitCosts.join(', ') || 'custo unitário'})`
+          ? `${totalHistoricalCost} ${input.currency} (${unitCosts.join(', ') || 'custo unitÃ¡rio'})`
           : undefined,
     },
     {
@@ -381,7 +395,7 @@ export function deriveTransferEvidence(input: TransferEvidenceInput): TransferEv
       status: hasPrimaryDocument ? 'PRESENT' : hasSupportingDocument ? 'PARTIAL' : 'MISSING',
       detail: hasPrimaryDocument
         ? input.priorBrokerReference?.sourceReference
-        : 'Evidência confirmada manualmente; documento primário não localizado.',
+        : 'EvidÃªncia confirmada manualmente; documento primÃ¡rio nÃ£o localizado.',
     },
   ];
 
@@ -465,6 +479,7 @@ export function deriveTransferEvidence(input: TransferEvidenceInput): TransferEv
             : 'POTENTIALLY_MATERIAL',
       detailKey: 'TAX_IMPACT.TRANSFER_COST_AFFECTS_FUTURE_CAPITAL_GAIN',
     },
+    reconstruction: input.reconstruction ?? null,
     previewDesign: {
       contract: 'TRANSFER_IN_COST_PREVIEW_V1',
       writeReady: false,
@@ -490,3 +505,4 @@ export function summarizeTransferEvidence(
     ).length,
   };
 }
+

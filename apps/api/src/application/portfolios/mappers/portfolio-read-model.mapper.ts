@@ -42,6 +42,16 @@ export interface HistoryFilterOptions {
   limit?: number;
 }
 
+/**
+ * APP-23D-R3B-R3 — hides replay-only artifacts created by persisted transfer
+ * cost reconstructions (synthetic source lots / source account). They are real
+ * inputs for the canonical engine but never user-visible ledger events.
+ */
+export interface ReconstructionHidingOptions {
+  hiddenTransactionIds?: ReadonlySet<string>;
+  hiddenAccountIds?: ReadonlySet<string>;
+}
+
 export class PortfolioReadModelMapper {
   /**
    * APP-23G — derived cash balance from cash-flow events only.
@@ -107,6 +117,7 @@ export class PortfolioReadModelMapper {
     portfolioId: string,
     asOfDate?: string | null,
     fxEvents: readonly FxEventCashImpact[] = [],
+    hiding: ReconstructionHidingOptions = {},
   ): PortfolioStateReadModel {
     // 1. Consolidated positions sorted by assetId ASC
     const positions = Array.from<AssetState>(result.state.assets.values())
@@ -115,6 +126,7 @@ export class PortfolioReadModelMapper {
 
     // 2. Account states sorted by accountId ASC
     const accounts = Array.from<AccountState>(result.state.accounts.values())
+      .filter((acc) => !hiding.hiddenAccountIds?.has(String(acc.accountId)))
       .sort((a, b) => String(a.accountId).localeCompare(String(b.accountId)))
       .map((acc: AccountState): AccountStateReadModel => {
         const accPositions = Array.from<AssetState>(acc.assets.values())
@@ -139,7 +151,9 @@ export class PortfolioReadModelMapper {
       result.state.cashFlowSummary,
     );
     const cashBalanceData = PortfolioReadModelMapper.deriveCashBalances(
-      [...result.state.accounts.values()].flatMap((account) => [...account.cashFlowEvents]),
+      [...result.state.accounts.values()]
+        .filter((account) => !hiding.hiddenAccountIds?.has(String(account.accountId)))
+        .flatMap((account) => [...account.cashFlowEvents]),
       fxEvents,
     );
 
@@ -147,6 +161,11 @@ export class PortfolioReadModelMapper {
     const hasIncompleteCostBasis = Array.from<AssetState>(result.state.assets.values()).some(
       (pos: AssetState) => pos.costBasisStatus === 'INCOMPLETE',
     );
+
+    const hiddenCount = hiding.hiddenTransactionIds?.size ?? 0;
+    const hiddenApplied = result.appliedTransactions.filter((tx) =>
+      hiding.hiddenTransactionIds?.has(String(tx.id)),
+    ).length;
 
     return {
       portfolioId,
@@ -165,8 +184,8 @@ export class PortfolioReadModelMapper {
       replayMetadata: {
         engineVersion: result.engineVersion,
         asOfDate: asOfDate ?? null,
-        processedTransactionCount: result.totalProcessedCount,
-        appliedTransactionCount: result.appliedTransactions.length,
+        processedTransactionCount: result.totalProcessedCount - hiddenCount,
+        appliedTransactionCount: result.appliedTransactions.length - hiddenApplied,
         deferredTransactionCount: result.deferredEvents.length,
         hasIncompleteCostBasis,
       },
@@ -205,6 +224,7 @@ export class PortfolioReadModelMapper {
   static toHistoryReadModel(
     result: ReplayResult,
     options: HistoryFilterOptions = {},
+    hiding: ReconstructionHidingOptions = {},
   ): PortfolioHistoryReadModel {
     const allItems: PortfolioHistoryItemReadModel[] = [];
 
@@ -349,7 +369,9 @@ export class PortfolioReadModelMapper {
     }
 
     // Filter by criteria
-    let filtered = allItems;
+    let filtered = allItems.filter(
+      (item) => !hiding.hiddenTransactionIds?.has(item.transactionId),
+    );
     if (options.accountId) {
       filtered = filtered.filter((item) => item.accountId === options.accountId);
     }

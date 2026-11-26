@@ -3018,3 +3018,116 @@ export interface IPortfolioNewsStateRepository {
 
   listAlertHistory(input: ListNewsAlertHistoryInput): Promise<ListNewsAlertHistoryOutput>;
 }
+
+// ---------------------------------------------------------------------------
+// APP-23D-R3B-R3 — append-only TRANSFER_IN owner-declared cost reconstruction.
+// ---------------------------------------------------------------------------
+
+export type TransferCostReconstructionStatus = 'ACTIVE' | 'SUPERSEDED' | 'REJECTED';
+
+export interface TransferCostReconstructionLotRow {
+  id: string;
+  reconstructionId: string;
+  evidenceRecordId: string;
+  evidenceVersion: number;
+  quantityCovered: string;
+  unitCost: string | null;
+  totalCost: string;
+  currency: string;
+  acquisitionDate: string;
+  source: string;
+  sourceReference: string;
+}
+
+export interface TransferCostReconstructionRow {
+  id: string;
+  eventId: string;
+  portfolioId: string;
+  assetId: string;
+  accountId: string;
+  sourceTransferTransactionId: string;
+  gapId: string;
+  quantityCovered: string;
+  declaredTotalCost: string;
+  declaredUnitCost: string;
+  currency: string;
+  acquisitionDate: string;
+  evidenceStrength: string;
+  documentaryStatus: string;
+  evidenceFingerprint: string;
+  ledgerFingerprint: string;
+  policyVersion: string;
+  policyId: string;
+  sourceType: string;
+  sourceReference: string;
+  reason: string;
+  priorInstitutionStatus: string;
+  priorInstitutionName: string | null;
+  actorPrincipalId: string;
+  acknowledgementKey: string;
+  fingerprint: string;
+  status: TransferCostReconstructionStatus;
+  supersedesId: string | null;
+  recordedAt: Date;
+  createdAt: Date;
+}
+
+export interface TransferCostReconstructionAggregate {
+  record: TransferCostReconstructionRow;
+  lots: TransferCostReconstructionLotRow[];
+}
+
+export interface TransferCostReconstructionLotInput {
+  evidenceRecordId: string;
+  evidenceVersion: number;
+  quantityCovered: string;
+  unitCost: string | null;
+  totalCost: string;
+  currency: string;
+  acquisitionDate: string;
+  source: string;
+  sourceReference: string;
+}
+
+export interface CreateTransferCostReconstructionInput {
+  eventId: string;
+  portfolioId: string;
+  assetId: string;
+  accountId: string;
+  sourceTransferTransactionId: string;
+  gapId: string;
+  quantityCovered: string;
+  declaredTotalCost: string;
+  declaredUnitCost: string;
+  currency: string;
+  acquisitionDate: string;
+  evidenceStrength: string;
+  documentaryStatus: string;
+  evidenceFingerprint: string;
+  ledgerFingerprint: string;
+  policyVersion: string;
+  policyId: string;
+  sourceType: string;
+  sourceReference: string;
+  reason: string;
+  priorInstitutionStatus: string;
+  priorInstitutionName: string | null;
+  actorPrincipalId: string;
+  acknowledgementKey: string;
+  fingerprint: string;
+  recordedAt: Date;
+  lots: TransferCostReconstructionLotInput[];
+}
+
+export interface ITransferCostReconstructionRepository {
+  createWithLots(input: CreateTransferCostReconstructionInput): Promise<TransferCostReconstructionAggregate>;
+  findActiveBySourceTransfer(
+    portfolioId: string,
+    sourceTransferTransactionId: string,
+  ): Promise<TransferCostReconstructionAggregate | null>;
+  listActiveByPortfolio(portfolioId: string): Promise<TransferCostReconstructionAggregate[]>;
+  findActiveByEventId(
+    portfolioId: string,
+    eventId: string,
+  ): Promise<TransferCostReconstructionAggregate | null>;
+}

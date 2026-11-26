@@ -120,6 +120,16 @@ export interface RawTransferEvidenceRecord {
     blockers: string[];
     noteKey: string;
   };
+  reconstruction?: {
+    eventId: string;
+    appliedCost: string;
+    appliedUnitCost: string;
+    acquisitionDate: string;
+    evidenceStrength: string;
+    documentaryStatus: string;
+    policyVersion: string;
+    recordedAt: string;
+  } | null;
 }
 
 export interface RawTransferEvidenceResponse {
@@ -204,6 +214,17 @@ export interface TransferEvidenceRecordVM {
   taxImpactDetail: string;
   previewBlockers: string[];
   prefersNoWrite: boolean;
+  reconstruction: {
+    appliedLabel: string;
+    documentaryPendingLabel: string;
+    eventId: string;
+    appliedCostFormatted: string;
+    appliedUnitCostFormatted: string;
+    acquisitionDateDisplay: string;
+    evidenceStrengthLabel: string;
+    policyVersion: string;
+    recordedAtDisplay: string;
+  } | null;
 }
 
 export interface TransferEvidenceSummaryVM {
@@ -435,6 +456,31 @@ export function mapTransferEvidenceRecord(
       (blocker) => BLOCKER_LABELS[blocker] ?? blocker,
     ),
     prefersNoWrite: true,
+    reconstruction: raw.reconstruction
+      ? {
+          appliedLabel: 'Custo aplicado por declaração do titular',
+          documentaryPendingLabel: 'Documento primário pendente',
+          eventId: raw.reconstruction.eventId,
+          appliedCostFormatted: formatCurrency(
+            raw.reconstruction.appliedCost,
+            raw.currency,
+          ),
+          appliedUnitCostFormatted: formatCurrency(
+            raw.reconstruction.appliedUnitCost,
+            raw.currency,
+          ),
+          acquisitionDateDisplay: formatLocalDateDisplay(
+            raw.reconstruction.acquisitionDate,
+          ),
+          evidenceStrengthLabel:
+            STRENGTH_LABELS[raw.reconstruction.evidenceStrength as TransferStrength] ??
+            'Declaração do titular',
+          policyVersion: raw.reconstruction.policyVersion,
+          recordedAtDisplay: formatLocalDateDisplay(
+            raw.reconstruction.recordedAt.slice(0, 10),
+          ),
+        }
+      : null,
   };
 }
 

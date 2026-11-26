@@ -117,6 +117,16 @@ const GapCard: React.FC<{ gap: EvidenceGapVM; focused: boolean }> = ({ gap, focu
         <Badge variant={EVIDENCE_GAP_STATUS_VARIANTS[gap.status]} data-testid="evidence-gap-status">
           {gap.statusLabel}
         </Badge>
+        {gap.ownerDeclarationApplied && (
+          <>
+            <Badge variant="positive" data-testid="evidence-gap-owner-declaration">
+              {gap.ownerDeclarationLabel}
+            </Badge>
+            <Badge variant="warning" data-testid="evidence-gap-documentary-pending">
+              {gap.documentaryPendingLabel}
+            </Badge>
+          </>
+        )}
         <Badge
           variant={EVIDENCE_GAP_SEVERITY_VARIANTS[gap.severity]}
           data-testid="evidence-gap-severity"

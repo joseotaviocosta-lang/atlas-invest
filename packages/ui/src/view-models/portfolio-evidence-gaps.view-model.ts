@@ -41,6 +41,15 @@ export interface RawEvidenceGap {
   affectedPresets: string[];
   evidencePresent: RawEvidenceItem[];
   evidenceMissing: RawEvidenceItem[];
+  reconstruction?: {
+    eventId: string;
+    appliedCost: string;
+    acquisitionDate: string;
+    evidenceStrength: string;
+    documentaryStatus: string;
+    policyVersion: string;
+    recordedAt: string;
+  } | null;
 }
 
 export interface RawEvidenceGapsResponse {
@@ -89,6 +98,10 @@ export interface EvidenceGapVM {
   evidenceMissing: EvidenceItemVM[];
   categoryGroup: EvidenceFilter;
   categoryLabel: string;
+  ownerDeclarationApplied: boolean;
+  ownerDeclarationLabel: string | null;
+  documentaryPendingLabel: string | null;
+  reconstructionEventId: string | null;
 }
 
 export interface EvidenceGapsSummaryVM {
@@ -280,9 +293,15 @@ export function mapEvidenceGaps(raw: RawEvidenceGapsResponse | null | undefined)
       severityRank: SEVERITY_RANK[severity] ?? 1,
       status,
       statusLabel: STATUS_LABELS[status] ?? 'Aberto',
-      title: TITLES[gap.code] ?? TITLES.OTHER!,
-      description: DESCRIPTIONS[gap.code] ?? DESCRIPTIONS.OTHER!,
-      recommendedAction: ACTIONS[gap.code] ?? ACTIONS.OTHER!,
+      title: gap.reconstruction
+        ? 'Custo histórico aplicado por declaração do titular'
+        : TITLES[gap.code] ?? TITLES.OTHER!,
+      description: gap.reconstruction
+        ? 'O custo operacional desta transferência foi reconhecido a partir da declaração do titular. O documento primário continua ausente e a pendência documental permanece aberta.'
+        : DESCRIPTIONS[gap.code] ?? DESCRIPTIONS.OTHER!,
+      recommendedAction: gap.reconstruction
+        ? 'Localize o documento primário (nota/posição da corretora de origem) que comprove o custo e a data original. A declaração não substitui a prova documental.'
+        : ACTIONS[gap.code] ?? ACTIONS.OTHER!,
       fromDate: gap.fromDate,
       toDate: gap.toDate,
       ongoing: gap.ongoing,
@@ -304,6 +323,14 @@ export function mapEvidenceGaps(raw: RawEvidenceGapsResponse | null | undefined)
       ),
       categoryGroup: group,
       categoryLabel: CATEGORY_GROUP_LABELS[group],
+      ownerDeclarationApplied: Boolean(gap.reconstruction),
+      ownerDeclarationLabel: gap.reconstruction
+        ? 'Custo aplicado por declaração do titular'
+        : null,
+      documentaryPendingLabel: gap.reconstruction
+        ? 'Documento primário pendente'
+        : null,
+      reconstructionEventId: gap.reconstruction?.eventId ?? null,
     };
   });
 

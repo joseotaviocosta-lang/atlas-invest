@@ -20,6 +20,7 @@ import {
   ASSET_REPOSITORY,
   FX_EVENT_REPOSITORY,
 } from '../../database/tokens';
+import { PortfolioLedgerService } from './portfolio-ledger.service';
 import { PortfolioStateReadModel } from './read-models';
 import { PortfolioReadModelMapper } from './mappers/portfolio-read-model.mapper';
 
@@ -41,6 +42,9 @@ export class GetPortfolioStateUseCase {
     private readonly assetRepository?: IAssetRepository,
     @Inject(FX_EVENT_REPOSITORY)
     private readonly fxEventRepository?: IFxEventRepository,
+    @Optional()
+    @Inject(PortfolioLedgerService)
+    private readonly ledger?: PortfolioLedgerService,
   ) {}
 
   async execute(params: GetPortfolioStateParams): Promise<PortfolioStateReadModel> {
@@ -72,10 +76,21 @@ export class GetPortfolioStateUseCase {
       }
     }
 
-    // 3. Load transactions up to asOf date
-    const transactions = await this.transactionRepository.findByPortfolioId(params.portfolioId, {
-      endDate: asOfLocalDate,
-    });
+    // 3. Load the effective replay ledger up to asOf date (includes applied
+    // owner-declared cost reconstructions).
+    const effective = this.ledger
+      ? await this.ledger.load({
+          portfolioId: params.portfolioId,
+          asOfDate: asOfLocalDate ? asOfLocalDate.toString() : null,
+        })
+      : {
+          transactions: await this.transactionRepository.findByPortfolioId(params.portfolioId, {
+            endDate: asOfLocalDate,
+          }),
+          syntheticTransactionIds: new Set<string>(),
+          syntheticAccountIds: new Set<string>(),
+        };
+    const transactions = effective.transactions;
 
     // 3b. APP-23G-R1 — FX events affect cash balances (never positions).
     const fxEvents = this.fxEventRepository
@@ -107,6 +122,10 @@ export class GetPortfolioStateUseCase {
           feeAmount: fx.feeAmount,
           feeCurrency: fx.feeCurrency,
         })),
+        {
+          hiddenTransactionIds: effective.syntheticTransactionIds,
+          hiddenAccountIds: effective.syntheticAccountIds,
+        },
       );
     } catch (err: unknown) {
       if (err instanceof NegativePositionError) {
@@ -152,3 +171,4 @@ export class GetPortfolioStateUseCase {
     }
   }
 }
+

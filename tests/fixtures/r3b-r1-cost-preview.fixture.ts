@@ -404,8 +404,8 @@ export function costPreviewRawFixture(): RawTransferCostPreview {
         'PRIOR_SALES_MAY_AFFECT_TAX_BASIS',
         'AUTOMATIC_TAX_REWRITE_FORBIDDEN',
       ],
-      persistenceEnabled: false,
-      disabledReason: 'OWNER_WRITE_DISABLED_PHASE_R3B_R2',
+      persistenceEnabled: true,
+      disabledReason: 'HUMAN_CONFIRMATION_REQUIRED',
       primaryDocumentRequiredForDocumentedStatus: true,
       gapTransition: {
         current: 'EVIDENCE_PENDING',
@@ -462,11 +462,12 @@ export function costPreviewRawFixture(): RawTransferCostPreview {
       },
     },
     expectedLedgerFingerprint: fingerprint,
+    reconstruction: null,
     expectedEvidenceFingerprint:
       'b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1',
     fingerprintScope: 'PORTFOLIO_ASSET_TRANSACTIONS_EVIDENCE_QUOTE_GAPS_V1',
     previewState: 'READY',
-    persistenceAllowed: false,
+    persistenceAllowed: true,
     generatedAt: '2026-11-25T17:00:00.000Z',
     modelVersion: '1',
   };

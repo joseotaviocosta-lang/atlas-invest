@@ -84,6 +84,16 @@ export const TransferEvidenceDetail: React.FC<TransferEvidenceDetailProps> = ({ 
           <Badge variant={record.strengthVariant} data-testid="transfer-strength">
             {record.strengthLabel}
           </Badge>
+          {record.reconstruction && (
+            <>
+              <Badge variant="positive" data-testid="transfer-cost-applied">
+                {record.reconstruction.appliedLabel}
+              </Badge>
+              <Badge variant="warning" data-testid="transfer-documentary-pending">
+                {record.reconstruction.documentaryPendingLabel}
+              </Badge>
+            </>
+          )}
         </div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginTop: '16px' }}>
