@@ -3,6 +3,11 @@ import { usePortfolio } from '../../../providers/PortfolioProvider';
 import { usePortfolioPerformance, usePortfolioPerformanceSeries } from '../hooks';
 import { PerformanceSeriesChart } from './PerformanceSeriesChart';
 import { ForeignPerformanceHistorySection } from './ForeignPerformanceHistorySection';
+import {
+  HistoricalEvidenceEntrypoint,
+  evidenceGapsHref,
+} from './HistoricalEvidenceEntrypoint';
+import { ConfidenceGapsDetail } from './ConfidenceGapsDetail';
 import { Card, StatCard, Skeleton, EmptyState, Badge, Disclosure } from '../../../components/ui';
 import {
   colors,
@@ -79,9 +84,7 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
   const twrConfidenceGaps = twrConfidence?.gaps ?? [];
   const primaryEvidenceGapId =
     twrConfidenceGaps[0]?.traceIds?.[0] ?? twrConfidenceGaps[0]?.id ?? null;
-  const evidenceGapHref = primaryEvidenceGapId
-    ? `#/portfolio/evidence-gaps?gap=${encodeURIComponent(primaryEvidenceGapId)}`
-    : '#/portfolio/evidence-gaps';
+  const evidenceGapHref = evidenceGapsHref(primaryEvidenceGapId);
 
   // The portfolio curve is authoritative and benchmark-independent. The
   // benchmark is an optional overlay that only exists when the API returned
@@ -260,63 +263,22 @@ export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfoli
             )}
           </div>
 
+          {/*
+            HOTFIX-02 — primary, always-visible entrypoint to the historical
+            evidence workbench. Derived from the real confidence gaps; it is a
+            navigation link only and performs no financial action.
+          */}
+          {twrConfidenceGaps.length > 0 && (
+            <HistoricalEvidenceEntrypoint href={evidenceGapHref} />
+          )}
+
           {twrConfidenceStatus !== 'COMPLETE' && twrConfidenceGaps.length > 0 && (
             <Disclosure
               title={`Por que esta rentabilidade é ${twrConfidenceStatus === 'PARTIAL' ? 'parcial' : 'indisponível'}?`}
               badge={twrConfidenceLabel}
               testId="twr-confidence-details"
             >
-              <ul
-                data-testid="twr-confidence-reasons"
-                style={{
-                  margin: 0,
-                  paddingLeft: '18px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px',
-                }}
-              >
-                {twrConfidenceGaps.map((gap) => (
-                  <li
-                    key={`${gap.code}-${gap.fromDate}`}
-                    data-testid="twr-confidence-reason"
-                    style={{ fontSize: '0.8125rem', color: colors.textSecondary, lineHeight: 1.5 }}
-                  >
-                    <span>{gap.description}</span>{' '}
-                    <span style={{ color: colors.textMuted }}>({gap.periodLabel})</span>
-                    {gap.affectedTickers.length > 0 && (
-                      <span style={{ color: colors.textMuted }}>
-                        {' '}
-                        · {gap.affectedTickers.join(', ')}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <p style={{ margin: '10px 0 0', fontSize: '0.75rem', color: colors.textMuted }}>
-                Esta é uma limitação de evidência histórica, não um erro de cálculo.
-              </p>
-              <a
-                href={evidenceGapHref}
-                data-testid="view-evidence-gaps"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  minHeight: '44px',
-                  marginTop: '12px',
-                  padding: '0 14px',
-                  borderRadius: `${borderRadius.md}px`,
-                  border: `1px solid ${colors.accent}`,
-                  color: colors.accent,
-                  backgroundColor: colors.accentSubtle,
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  textDecoration: 'none',
-                }}
-              >
-                Ver pendências históricas
-              </a>
+              <ConfidenceGapsDetail gaps={twrConfidenceGaps} evidenceGapHref={evidenceGapHref} />
             </Disclosure>
           )}
         </div>
