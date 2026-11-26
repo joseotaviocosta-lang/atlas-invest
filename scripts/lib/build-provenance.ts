@@ -344,6 +344,41 @@ export function gitState(rootDir: string): GitState {
   return { commit, dirty: dirtyFiles.length > 0, dirtyFiles };
 }
 
+/**
+ * True when `ancestor` is contained in `descendant`'s history.
+ *
+ * A financial artifact is built at commit X and then documented at commit X+1.
+ * Requiring equality with HEAD would invalidate a perfectly traceable artifact
+ * on every documentation commit. Ancestry plus the content fingerprints of the
+ * build inputs is the correct invariant; `requireCommit` keeps the strict
+ * equality check for the build itself.
+ */
+export function isAncestorCommit(rootDir: string, ancestor: string, descendant: string): boolean {
+  if (!ancestor || !descendant) return false;
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', ancestor, descendant], {
+      cwd: rootDir,
+      stdio: 'ignore',
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type CommitRelation = 'exact' | 'ancestor' | 'divergent';
+
+export function commitRelation(
+  rootDir: string,
+  builtCommit: string,
+  options: { requireExact?: boolean } = {},
+): CommitRelation {
+  const head = gitState(rootDir).commit;
+  if (builtCommit === head) return 'exact';
+  if (!options.requireExact && isAncestorCommit(rootDir, builtCommit, head)) return 'ancestor';
+  return 'divergent';
+}
+
 export function expectedBuildId(rootDir: string): string {
   const tauriConf = JSON.parse(
     fs.readFileSync(path.join(rootDir, 'apps/atlas-app/src-tauri/tauri.conf.json'), 'utf8'),

@@ -17,7 +17,7 @@ import {
   appSourceRecipes,
   BuildFailure,
   CRITICAL_GENERATED_PACKAGES,
-  expectedBuildId,
+  commitRelation,
   fingerprintOutputTree,
   fingerprintPackageSource,
   fingerprintRecipes,
@@ -111,6 +111,13 @@ function fail(result: ProvenanceResult, failure: BuildFailure): void {
 function short(value: string | null | undefined): string {
   if (!value) return '—';
   return value.length > 16 ? `${value.slice(0, 16)}…` : value;
+}
+
+function tauriVersion(rootDir: string): string {
+  const conf = readJson<{ version: string }>(
+    path.join(rootDir, 'apps/atlas-app/src-tauri/tauri.conf.json'),
+  );
+  return conf?.version ?? 'unknown';
 }
 
 export function readJson<T>(filePath: string): T | null {
@@ -270,6 +277,8 @@ export interface PackagedVerifyOptions {
   rootDir: string;
   runtimeDir: string;
   requireClean?: boolean;
+  /** Strict commit equality (used by the build itself). */
+  requireExactCommit?: boolean;
 }
 
 export function readRuntimeManifest(runtimeDir: string): RuntimeManifestV2 | null {
@@ -295,14 +304,27 @@ export function verifyPackaged(options: PackagedVerifyOptions): ProvenanceResult
     return result;
   }
 
-  check(result, 'manifest.commit', short(git.commit), short(manifest.gitCommit), manifest.gitCommit === git.commit);
-  if (manifest.gitCommit !== git.commit) {
+  const relation = commitRelation(rootDir, manifest.gitCommit, {
+    requireExact: options.requireExactCommit,
+  });
+  check(
+    result,
+    'manifest.commit',
+    options.requireExactCommit ? short(git.commit) : 'HEAD or ancestor',
+    `${short(manifest.gitCommit)} (${relation})`,
+    relation !== 'divergent',
+    relation === 'ancestor'
+      ? 'built at an ancestor commit; build inputs are verified by content fingerprint'
+      : undefined,
+  );
+  if (relation === 'divergent') {
     fail(result, {
       code: 'COMMIT_MISMATCH',
       layer: 'manifest.commit',
       expected: git.commit,
       actual: manifest.gitCommit,
-      message: 'Packaged runtime was produced from a different commit than HEAD.',
+      message:
+        'Packaged runtime was produced from a commit that is not in the current history.',
       fix: 'pnpm build:pilot',
     });
   }
@@ -439,20 +461,21 @@ export function verifyPackaged(options: PackagedVerifyOptions): ProvenanceResult
     });
   }
 
+  const expectedBuildIdForManifest = `${tauriVersion(rootDir)}+${manifest.gitCommit.slice(0, 12)}`;
   check(
     result,
     'manifest.buildId',
-    expectedBuildId(rootDir),
+    expectedBuildIdForManifest,
     manifest.buildId,
-    manifest.buildId === expectedBuildId(rootDir),
+    manifest.buildId === expectedBuildIdForManifest,
   );
-  if (manifest.buildId !== expectedBuildId(rootDir)) {
+  if (manifest.buildId !== expectedBuildIdForManifest) {
     fail(result, {
       code: 'COMMIT_MISMATCH',
       layer: 'manifest.buildId',
-      expected: expectedBuildId(rootDir),
+      expected: expectedBuildIdForManifest,
       actual: manifest.buildId,
-      message: 'Runtime buildId does not derive from the current HEAD commit.',
+      message: 'Runtime buildId does not derive from the commit recorded in the manifest.',
       fix: 'pnpm build:pilot',
     });
   }
@@ -487,6 +510,7 @@ export interface InstallerVerifyOptions {
   runtimeDir: string;
   installerPath: string;
   companionPath: string;
+  requireExactCommit?: boolean;
 }
 
 export function verifyInstaller(options: InstallerVerifyOptions): ProvenanceResult {
@@ -578,20 +602,42 @@ export function verifyInstaller(options: InstallerVerifyOptions): ProvenanceResu
     });
   }
 
+  const installerBuildId = `${tauriVersion(rootDir)}+${companion.gitCommit.slice(0, 12)}`;
   check(
     result,
     'installer.buildId',
-    expectedBuildId(rootDir),
+    installerBuildId,
     companion.buildId,
-    companion.buildId === expectedBuildId(rootDir),
+    companion.buildId === installerBuildId,
   );
-  if (companion.buildId !== expectedBuildId(rootDir)) {
+  if (companion.buildId !== installerBuildId) {
     fail(result, {
       code: 'COMMIT_MISMATCH',
       layer: 'installer.buildId',
-      expected: expectedBuildId(rootDir),
+      expected: installerBuildId,
       actual: companion.buildId,
-      message: 'Installer buildId does not match HEAD.',
+      message: 'Installer buildId does not derive from the commit recorded in the companion.',
+      fix: 'pnpm build:pilot',
+    });
+  }
+
+  const installerRelation = commitRelation(rootDir, companion.gitCommit, {
+    requireExact: options.requireExactCommit,
+  });
+  check(
+    result,
+    'installer.commit',
+    options.requireExactCommit ? short(gitState(rootDir).commit) : 'HEAD or ancestor',
+    `${short(companion.gitCommit)} (${installerRelation})`,
+    installerRelation !== 'divergent',
+  );
+  if (installerRelation === 'divergent') {
+    fail(result, {
+      code: 'COMMIT_MISMATCH',
+      layer: 'installer.commit',
+      expected: gitState(rootDir).commit,
+      actual: companion.gitCommit,
+      message: 'Installer was produced from a commit that is not in the current history.',
       fix: 'pnpm build:pilot',
     });
   }
@@ -609,6 +655,7 @@ export interface InstalledVerifyOptions {
   installedRuntimeDir: string;
   companionPath?: string;
   installedExecutablePath?: string;
+  requireExactCommit?: boolean;
 }
 
 export function verifyInstalled(options: InstalledVerifyOptions): ProvenanceResult {
@@ -682,20 +729,42 @@ export function verifyInstalled(options: InstalledVerifyOptions): ProvenanceResu
     });
   }
 
+  const installedBuildId = `${tauriVersion(rootDir)}+${installed.gitCommit.slice(0, 12)}`;
   check(
     result,
     'installed.buildId',
-    expectedBuildId(rootDir),
+    installedBuildId,
     installed.buildId,
-    installed.buildId === expectedBuildId(rootDir),
+    installed.buildId === installedBuildId,
   );
-  if (installed.buildId !== expectedBuildId(rootDir)) {
+  if (installed.buildId !== installedBuildId) {
     fail(result, {
       code: 'INSTALLED_RUNTIME_MISMATCH',
       layer: 'installed.buildId',
-      expected: expectedBuildId(rootDir),
+      expected: installedBuildId,
       actual: installed.buildId,
       message: 'Installed runtime buildId does not match HEAD.',
+      fix: 'Reinstall the pilot from the freshly built installer.',
+    });
+  }
+
+  const installedRelation = commitRelation(rootDir, installed.gitCommit, {
+    requireExact: options.requireExactCommit,
+  });
+  check(
+    result,
+    'installed.commit',
+    options.requireExactCommit ? short(gitState(rootDir).commit) : 'HEAD or ancestor',
+    `${short(installed.gitCommit)} (${installedRelation})`,
+    installedRelation !== 'divergent',
+  );
+  if (installedRelation === 'divergent') {
+    fail(result, {
+      code: 'INSTALLED_RUNTIME_MISMATCH',
+      layer: 'installed.commit',
+      expected: gitState(rootDir).commit,
+      actual: installed.gitCommit,
+      message: 'Installed runtime was produced from a commit that is not in the current history.',
       fix: 'Reinstall the pilot from the freshly built installer.',
     });
   }

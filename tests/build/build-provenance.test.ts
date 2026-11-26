@@ -345,6 +345,36 @@ describe('APP-23D-BUILD-01 — packaged runtime', () => {
   });
 });
 
+describe('APP-23D-BUILD-01 — commit relation', () => {
+  it('accepts an artifact built at an ancestor commit (documentation commits do not invalidate it)', () => {
+    const { dir } = makeFixture('ancestor-commit');
+    const { runtimeDir } = writePackagedManifest(dir);
+    write(dir, 'docs/report.md', 'phase report\n');
+    git(dir, 'add -A');
+    git(dir, 'commit -q -m "docs after build"');
+
+    const relaxed = verifyPackaged({ rootDir: dir, runtimeDir });
+    expect(relaxed.failures).toEqual([]);
+    expect(relaxed.ok).toBe(true);
+
+    const strict = verifyPackaged({ rootDir: dir, runtimeDir, requireExactCommit: true });
+    expect(strict.ok).toBe(false);
+    expect(strict.failures.some((f) => f.code === 'COMMIT_MISMATCH')).toBe(true);
+  });
+
+  it('rejects an artifact whose commit is not in the current history', () => {
+    const { dir } = makeFixture('divergent-commit');
+    const { runtimeDir } = writePackagedManifest(dir);
+    git(dir, 'checkout --orphan divergent -q');
+    git(dir, 'add -A');
+    git(dir, 'commit -q -m "divergent history"');
+
+    const result = verifyPackaged({ rootDir: dir, runtimeDir });
+    expect(result.ok).toBe(false);
+    expect(result.failures.some((f) => f.code === 'COMMIT_MISMATCH')).toBe(true);
+  });
+});
+
 describe('APP-23D-BUILD-01 — installer & installed runtime', () => {
   it('passes installer verification against a matching companion', () => {
     const { dir } = makeFixture('installer-clean');
