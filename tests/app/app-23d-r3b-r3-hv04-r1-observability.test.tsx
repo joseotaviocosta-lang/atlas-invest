@@ -123,8 +123,14 @@ describe('HV04-R1 — navigation classifier', () => {
     line('CLIENT_INITIAL_ROUTE_RESOLVED', 'route=/portfolio'),
   ];
 
-  it('reports workbench not opened', () => {
+  it('reports performance not opened when Rentabilidade was never mounted', () => {
     const result = classifyNavigationTrace(base);
+    expect(result.exitCode).toBe(2);
+    expect(result.verdict).toBe('APP_23D_R3B_R3_HV05_PERFORMANCE_NOT_OPENED');
+  });
+
+  it('reports workbench not opened when Rentabilidade mounted but the workbench did not', () => {
+    const result = classifyNavigationTrace([...base, line('PERFORMANCE_ROUTE_MOUNTED')]);
     expect(result.exitCode).toBe(2);
     expect(result.verdict).toBe('APP_23D_R3B_R3_HV04_R1_WORKBENCH_NOT_OPENED');
   });
@@ -136,11 +142,13 @@ describe('HV04-R1 — navigation classifier', () => {
       line('EVIDENCE_WORKBENCH_ROUTE_MOUNTED'),
     ]);
     expect(result.exitCode).toBe(3);
+    expect(result.verdict).toBe('APP_23D_R3B_R3_HV05_TRANSFER_FILTER_NOT_SELECTED');
   });
 
   it('reports transfer detail not opened', () => {
     const result = classifyNavigationTrace([
       ...base,
+      line('PERFORMANCE_ROUTE_MOUNTED'),
       line('EVIDENCE_WORKBENCH_ROUTE_MOUNTED'),
       line('EVIDENCE_WORKBENCH_FILTER_SELECTED', 'category=TRANSFERS'),
     ]);
@@ -151,6 +159,7 @@ describe('HV04-R1 — navigation classifier', () => {
   it('reports route mount failure when no render branch exists', () => {
     const result = classifyNavigationTrace([
       ...base,
+      line('PERFORMANCE_ROUTE_MOUNTED'),
       line('EVIDENCE_WORKBENCH_ROUTE_MOUNTED'),
       line('EVIDENCE_WORKBENCH_FILTER_SELECTED', 'category=TRANSFERS'),
       line('TRANSFER_EVIDENCE_ROUTE_MOUNTED', 'gap=evg_x ticker=ITSA4'),
@@ -161,6 +170,7 @@ describe('HV04-R1 — navigation classifier', () => {
   it('reports detail load failure when the branch never becomes READY', () => {
     const result = classifyNavigationTrace([
       ...base,
+      line('PERFORMANCE_ROUTE_MOUNTED'),
       line('EVIDENCE_WORKBENCH_ROUTE_MOUNTED'),
       line('EVIDENCE_WORKBENCH_FILTER_SELECTED', 'category=TRANSFERS'),
       line('TRANSFER_EVIDENCE_ROUTE_MOUNTED'),
@@ -173,6 +183,7 @@ describe('HV04-R1 — navigation classifier', () => {
   it('reports preview view mount failure', () => {
     const result = classifyNavigationTrace([
       ...base,
+      line('PERFORMANCE_ROUTE_MOUNTED'),
       line('EVIDENCE_WORKBENCH_ROUTE_MOUNTED'),
       line('EVIDENCE_WORKBENCH_FILTER_SELECTED', 'category=TRANSFERS'),
       line('TRANSFER_EVIDENCE_ROUTE_MOUNTED'),

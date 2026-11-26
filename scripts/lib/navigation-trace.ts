@@ -24,6 +24,19 @@ export const NAVIGATION_STAGES: NavigationStage[] = [
   { id: 'preview-ui', label: 'Preview UI renderizada', events: ['PREVIEW_UI_RENDERED'] },
 ];
 
+const VERDICTS = {
+  ok: 'APP_23D_R3B_R3_HV04_R1_FRONTEND_NAVIGATION_TRACE_VALIDATED',
+  performance: 'APP_23D_R3B_R3_HV05_PERFORMANCE_NOT_OPENED',
+  workbench: 'APP_23D_R3B_R3_HV04_R1_WORKBENCH_NOT_OPENED',
+  filter: 'APP_23D_R3B_R3_HV05_TRANSFER_FILTER_NOT_SELECTED',
+  detail: 'APP_23D_R3B_R3_HV04_R1_TRANSFER_DETAIL_NOT_OPENED',
+  mount: 'APP_23D_R3B_R3_HV04_R1_TRANSFER_ROUTE_MOUNT_FAILURE',
+  data: 'APP_23D_R3B_R3_HV04_R1_TRANSFER_DETAIL_LOAD_FAILURE',
+  preview: 'APP_23D_R3B_R3_HV04_R1_PREVIEW_VIEW_MOUNT_FAILURE',
+  bridge: 'APP_23D_R3B_R3_HV04_R1_TRACE_BRIDGE_FAILURE',
+  mismatch: 'APP_23D_R3B_R3_HV04_R1_FRONTEND_BUILD_MISMATCH',
+} as const;
+
 export interface NavigationTraceClassification {
   verdict: string;
   exitCode: number;
@@ -78,8 +91,8 @@ export function classifyNavigationTrace(lines: string[]): NavigationTraceClassif
     parsed.filter((entry) => entry.event === 'TRANSFER_EVIDENCE_RENDER_BRANCH').at(-1)?.line ?? null;
 
   const has = (id: string): boolean => stages.find((stage) => stage.id === id)?.observed === true;
-  const verdictFor = (code: number, suffix: string): NavigationTraceClassification => ({
-    verdict: `APP_23D_R3B_R3_HV04_R1_${suffix}`,
+  const verdictFor = (code: number, verdict: string): NavigationTraceClassification => ({
+    verdict,
     exitCode: code,
     stages,
     lastObserved: [...stages].reverse().find((stage) => stage.observed)?.label ?? null,
@@ -92,15 +105,16 @@ export function classifyNavigationTrace(lines: string[]): NavigationTraceClassif
     detailBranch,
   });
 
-  if (bridgeUnavailable) return verdictFor(8, 'TRACE_BRIDGE_FAILURE');
-  if (buildMismatch) return verdictFor(9, 'FRONTEND_BUILD_MISMATCH');
+  if (bridgeUnavailable) return verdictFor(8, VERDICTS.bridge);
+  if (buildMismatch) return verdictFor(9, VERDICTS.mismatch);
 
-  if (!has('workbench')) return verdictFor(2, 'WORKBENCH_NOT_OPENED');
-  if (!has('filter')) return verdictFor(3, 'TRANSFER_FILTER_NOT_SELECTED');
-  if (!has('detail-route')) return verdictFor(4, 'TRANSFER_DETAIL_NOT_OPENED');
-  if (!detailBranch) return verdictFor(5, 'TRANSFER_ROUTE_MOUNT_FAILURE');
-  if (!has('detail-data')) return verdictFor(6, 'TRANSFER_DETAIL_LOAD_FAILURE');
-  if (!has('preview-view') || !has('preview-ui')) return verdictFor(7, 'PREVIEW_VIEW_MOUNT_FAILURE');
+  if (!has('performance')) return verdictFor(2, VERDICTS.performance);
+  if (!has('workbench')) return verdictFor(2, VERDICTS.workbench);
+  if (!has('filter')) return verdictFor(3, VERDICTS.filter);
+  if (!has('detail-route')) return verdictFor(4, VERDICTS.detail);
+  if (!detailBranch) return verdictFor(5, VERDICTS.mount);
+  if (!has('detail-data')) return verdictFor(6, VERDICTS.data);
+  if (!has('preview-view') || !has('preview-ui')) return verdictFor(7, VERDICTS.preview);
 
-  return verdictFor(0, 'FRONTEND_NAVIGATION_TRACE_VALIDATED');
+  return verdictFor(0, VERDICTS.ok);
 }
