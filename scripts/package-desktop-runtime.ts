@@ -148,7 +148,7 @@ const manifest = {
   gitDirty: git.dirty,
   gitDirtyFiles: git.dirtyFiles.slice(0, 50),
   builtAt: new Date().toISOString(),
-  toolchain: toolchainInfo(),
+  toolchain: toolchainInfo(rootDir),
   packages: {
     'packages/database': {
       sourceFingerprint: databaseSidecar?.sourceFingerprint ?? '',

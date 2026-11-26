@@ -189,7 +189,7 @@ step('write installer provenance', () => {
     apiBundleSha256: runtimeManifest.artifacts.apiBundleSha256,
     frontend: { distFingerprint: frontend.fingerprint, fileCount: frontend.count },
     frontendFiles,
-    toolchain: toolchainInfo(),
+    toolchain: toolchainInfo(rootDir),
   };
   writeJsonAtomic(companionPath, companion);
   console.log(`installer: ${companion.installer.sha256} (${companion.installer.bytes} B)`);

@@ -373,16 +373,33 @@ function tryVersion(command: string, args: string[]): string | null {
   }
 }
 
+function readTauriCliVersion(rootDir: string): string | null {
+  const pnpmDir = path.join(rootDir, 'node_modules/.pnpm');
+  if (!fs.existsSync(pnpmDir)) return null;
+  const match = fs
+    .readdirSync(pnpmDir)
+    .find((entry) => entry.startsWith('@tauri-apps+cli@'));
+  if (!match) return null;
+  const version = match.slice('@tauri-apps+cli@'.length).split('_')[0];
+  return version ? `@tauri-apps/cli ${version}` : null;
+}
+
 let cachedToolchain: ToolchainInfo | null = null;
 
-export function toolchainInfo(): ToolchainInfo {
+export function toolchainInfo(rootDir: string = process.cwd()): ToolchainInfo {
   if (cachedToolchain) return cachedToolchain;
+  const userAgent = process.env.npm_config_user_agent ?? '';
+  const pnpmFromAgent = /pnpm\/([^\s;]+)/.exec(userAgent)?.[1] ?? null;
   cachedToolchain = {
     node: process.version,
-    pnpm: tryVersion('pnpm', ['--version']) ?? 'unknown',
+    pnpm:
+      pnpmFromAgent ??
+      tryVersion('pnpm', ['--version']) ??
+      (process.platform === 'win32' ? tryVersion('cmd', ['/c', 'pnpm', '--version']) : null) ??
+      'unknown',
     rustc: tryVersion('rustc', ['--version']),
     cargo: tryVersion('cargo', ['--version']),
-    tauriCli: tryVersion('npx', ['--no-install', 'tauri', '--version']),
+    tauriCli: readTauriCliVersion(rootDir),
     platform: process.platform,
     arch: process.arch,
   };
@@ -478,7 +495,7 @@ export function writePackageProvenance(options: {
     buildId: options.buildId ?? null,
     gitCommit: git.commit,
     gitDirty: git.dirty,
-    toolchain: toolchainInfo(),
+    toolchain: toolchainInfo(options.rootDir),
   };
   writeJsonAtomic(provenancePath(options.rootDir, options.packageDir), value);
   return value;
