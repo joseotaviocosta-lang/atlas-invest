@@ -55,7 +55,7 @@ source fingerprint → package output fingerprint → API bundle fingerprint
   `dist/.atlas-build-provenance.json`.
 - Runtime manifest expanded with commit, dirty state, toolchain, per-package fingerprints and artifact hashes;
   installer companion manifest produced after packaging.
-- `vitest.build.config.ts` + `tests/build/build-provenance.test.ts` — **16 tests** incl. isolated fixtures that
+- `vitest.build.config.ts` + `tests/build/build-provenance.test.ts` — **18 tests** incl. isolated fixtures that
   reproduce every required failure mode.
 
 **Evidence**
@@ -66,7 +66,7 @@ source fingerprint → package output fingerprint → API bundle fingerprint
 | Installer | 44,289,097 B · SHA-256 `370de528bea1e1498268a9adb83700b284d6fc65bb91eb1fc88b0d6d34730921` |
 | API bundle | 9,950,771 B · SHA-256 `4ed2850a2b1f0891ef1e66feaaf7799e34ac6fb63563b915753c04fcea8953cf` |
 | DB package source / output | `22bbcb61…063e` (135 files) / `dba3c299…e8b4` (154 files) |
-| Verification | `--scope=all` → **exit 0**, 4 scopes, 20/20 checks PASS |
+| Verification | `--scope=all --require-clean` → **exit 0**, 4 scopes, 24/24 checks PASS |
 | Prepack refusal | stale probe → **exit 2 in 888 ms**, before any bundling |
 | Owner | gate **exit 2**, 0 reconstructions, 172 transactions, 14 evidence rows |
 | Stable installer | 44,117,123 B · `5F65368A…4CCF9898` — **untouched** |
@@ -332,7 +332,12 @@ comparison (§60, §93).
 
 - Derived by `expectedBuildId(rootDir)` = `<tauri.conf version> + "+" + git short sha (12)`.
 - Consumed by `build-api-bundle.ts`, `package-desktop-runtime.ts`, the runtime manifest and the installer companion.
-- Verified: `manifest.buildId` == `expectedBuildId(HEAD)` in both `packaged` and `installer` scopes.
+- Verified self-consistently: `buildId === "<tauri version>+<short(manifest.gitCommit)>"`, so the manifest cannot
+  claim a build id that its own recorded commit does not produce.
+- **Commit relation, not commit equality:** the artifact is accepted when the recorded commit is HEAD **or an
+  ancestor** of HEAD (a documentation/report commit must not invalidate a traceable artifact — the build inputs are
+  already proven by content fingerprint). Diverged/rewritten history fails with `COMMIT_MISMATCH`. The build itself
+  runs with `requireExactCommit`, so equality is still mandatory at build time.
 - A stale value from a previous bundle fails with `COMMIT_MISMATCH` (fixture test).
 
 ## Q. Migration Metadata Provenance
@@ -490,8 +495,16 @@ A modified `dist` that no longer matches its recorded output fingerprint → `ST
 
 ## AE. Wrong Commit Test (§78)
 
-Sidecar written at commit A, HEAD advanced to commit B, `--require-commit` → `COMMIT_MISMATCH`, exit **3**.
-**PASS**
+Two distinct behaviours, both covered:
+
+| Scenario | Setting | Result |
+|---|---|---|
+| sidecar written at commit A, HEAD advanced by a docs-only commit B | `--require-commit` (strict) | `COMMIT_MISMATCH`, exit **3** |
+| same scenario, verification after the build | default (ancestry) | **PASS**, recorded as `(ancestor)` |
+| artifact commit **not** in HEAD history (orphan/rewritten) | default | `COMMIT_MISMATCH`, exit **3** |
+
+**PASS** — the strict check remains mandatory inside `build:pilot`; the relaxed check prevents a report commit
+from invalidating a valid artifact.
 
 ## AF. Migration Count Test (§43)
 
@@ -580,8 +593,9 @@ Silent NSIS (`/S`, `currentUser`) → **exit 0**. Installed manifest:
 
 ## AP. Installed Provenance PASS
 
-`npx tsx scripts/verify-build-provenance.ts --scope=all` → **exit 0**, 20/20 checks across
-workspace, packaged, installer and installed.
+`npx tsx scripts/verify-build-provenance.ts --scope=all --require-clean` → **exit 0** (24/24 checks across
+workspace, packaged, installer and installed). The artifact commit `267ed4919d1b` is reported as `(ancestor)` after
+the documentation commits — expected and correct.
 
 Runtime health after install: `/health` **200**, `/ready` **200**
 `{"database":"connected","migrations":{"applied":53,"expected":53,"status":"up_to_date"}}`.
@@ -613,7 +627,7 @@ No `/confirm`, no reconstruction, no evidence row, no migration. **PASS**
 | API confirm (real PG test DB) | **3/3** |
 | DB reconstruction persistence | **5/5** |
 | Tax engine (targeted) | **79 files / 829 tests** |
-| Build provenance | **16/16** |
+| Build provenance | **18/18** |
 
 No product code changed in this phase; all suites pass unchanged.
 
@@ -643,6 +657,7 @@ Untouched.
 | `5670626` | `feat(APP-23D-BUILD-01)` — provenance lib, verifier CLI, canonical build, packager guards, manifest, 16 tests (11 files, +2316/−25) |
 | `8ae9393` | `fix(APP-23D-BUILD-01)` — dirty-tree scope restricted to compiled inputs; comment glob fix |
 | `267ed49` | `chore(APP-23D-BUILD-01)` — reliable pnpm/tauri CLI version capture |
+| `b79b95a` | `fix(APP-23D-BUILD-01)` — commit verification by ancestry (strict during builds) + 2 tests |
 
 No migration, schema, engine, policy, UI or financial file touched.
 
@@ -651,6 +666,7 @@ No migration, schema, engine, policy, UI or financial file touched.
 `5670626addec9e93a46e4a6ad5a14b9e5a386e14`
 `8ae9393ecfe056fffa818248e717c2e9e2d5cf57`
 `267ed4919d1b25628bb53d70a9503a364acb90a9`
+`b79b95a` (ancestry verification)
 
 This report is committed separately.
 
@@ -727,6 +743,6 @@ validation.
 | Canonical build | `pnpm build:pilot` (330.5 s) |
 | Installer | `Atlas_0.4.0_x64-setup.exe /S` → exit 0 |
 | Installed runtime | `npx tsx scripts/verify-build-provenance.ts --scope=installed` → exit 0 |
-| Build tests | `npx vitest run --config vitest.build.config.ts` (16) |
+| Build tests | `npx vitest run --config vitest.build.config.ts` (18) |
 | Product regressions | app (46+12+10), ui (11), api (3), db (5), tax (829), architecture (15) |
 | Typecheck | `pnpm typecheck` (29/29) |
