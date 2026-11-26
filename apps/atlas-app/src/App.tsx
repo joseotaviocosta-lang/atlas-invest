@@ -14,7 +14,15 @@ import { TaxRoute } from './routes/TaxRoute';
 import { SettingsRoute } from './routes/SettingsRoute';
 import { PlaceholderRoute } from './routes/PlaceholderRoute';
 import { getRuntimeConfig } from './config/runtime';
-import { traceClientEvent } from './lib/client-trace';
+import { applyDomIdentityMarkers, frontendIdentity, shortIdentity } from './lib/frontend-identity';
+import {
+  CLIENT_SESSION_ID,
+  CLIENT_WINDOW_LABEL,
+  currentRoute,
+  initialiseTraceBridge,
+  traceClientEvent,
+} from './lib/client-trace';
+import { RouteObservability } from './lib/route-trace';
 
 const RouterComponent = typeof window !== 'undefined' ? HashRouter : MemoryRouter;
 
@@ -23,17 +31,32 @@ export const App: React.FC = () => {
   const isLocalOwner = config.runtimeMode === 'DESKTOP_LOCAL_OWNER';
 
   useEffect(() => {
+    // HV04-R1 — identify the window/session and the loaded frontend build.
+    traceClientEvent('CLIENT_WINDOW_SESSION_STARTED', {
+      fields: {
+        buildId: shortIdentity(frontendIdentity.buildId),
+        route: currentRoute(),
+        stage: CLIENT_WINDOW_LABEL,
+      },
+    });
     traceClientEvent('CLIENT_TRACE_APP_READY', {
       fields: {
         routeHash: typeof window !== 'undefined' ? window.location.hash.slice(0, 80) : '-',
+        route: currentRoute(),
         stage: config.runtimeMode,
       },
     });
+    void initialiseTraceBridge();
+
+    if (typeof document !== 'undefined') {
+      applyDomIdentityMarkers(document.documentElement, CLIENT_SESSION_ID, CLIENT_WINDOW_LABEL);
+    }
   }, [config.runtimeMode]);
 
   return (
     <AppProviders>
       <RouterComponent>
+        <RouteObservability />
         <Routes>
           {/* Public login route only active in REMOTE_AUTHENTICATED mode */}
           <Route

@@ -1,25 +1,46 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getRuntimeConfig } from '../config/runtime';
+import { frontendIdentity, shortIdentity } from './frontend-identity';
 
 /**
- * APP-23D-R3B-R3-HV02 — client-side preview trace.
+ * APP-23D-R3B-R3-HV02/HV04-R1 — client-side trace.
  *
- * Purpose: prove, from inside the Tauri WebView, exactly where a
- * "Pré-visualizar reconstrução" attempt stops — without touching the financial
- * gate and without logging anything sensitive.
+ * HV02 added the preview chain. HV04-R1 adds window/session identity, build
+ * identity on every line, a bridge health probe, and a bounded startup queue so
+ * the initial route is never lost while the Tauri bridge initialises.
  *
  * Guarantees:
  *  - one line per event, appended to `%LOCALAPPDATA%\Atlas\client-trace.log`
- *    through the `append_client_trace` Tauri command (rotated, bounded);
+ *    through `append_client_trace` (rotated, bounded);
+ *  - every line carries session + frontend build + window + route context;
  *  - only whitelisted, non-sensitive fields reach the log;
  *  - keys matching token/authorization/cookie/password/fingerprint/secret are
- *    dropped defensively even if a caller passes them;
- *  - the last N entries stay in a ring buffer for the in-app diagnostics panel;
- *  - outside Tauri (browser harness / tests) the sink is a no-op + console.
+ *    dropped, and the build fingerprint is only ever emitted in short form;
+ *  - bridge failures never break the user flow and never lose more than the
+ *    bounded startup queue.
  */
 
 export type ClientTraceEvent =
+  | 'CLIENT_TRACE_SESSION_STARTED'
+  | 'CLIENT_WINDOW_SESSION_STARTED'
   | 'CLIENT_TRACE_APP_READY'
+  | 'CLIENT_TRACE_BRIDGE_PING'
+  | 'CLIENT_TRACE_BRIDGE_PONG'
+  | 'CLIENT_TRACE_BRIDGE_UNAVAILABLE'
+  | 'CLIENT_BUILD_MISMATCH'
+  | 'CLIENT_INITIAL_ROUTE_RESOLVED'
+  | 'CLIENT_ROUTE_CHANGED'
+  | 'PERFORMANCE_ROUTE_MOUNTED'
+  | 'PERFORMANCE_ROUTE_UNMOUNTED'
+  | 'EVIDENCE_WORKBENCH_ROUTE_MOUNTED'
+  | 'EVIDENCE_WORKBENCH_ROUTE_UNMOUNTED'
+  | 'EVIDENCE_WORKBENCH_FILTER_SELECTED'
+  | 'TRANSFER_EVIDENCE_ROUTE_MOUNTED'
+  | 'TRANSFER_EVIDENCE_ROUTE_UNMOUNTED'
+  | 'TRANSFER_EVIDENCE_RENDER_BRANCH'
+  | 'TRANSFER_EVIDENCE_DETAIL_LOADED'
+  | 'TRANSFER_COST_PREVIEW_VIEW_MOUNTED'
+  | 'TRANSFER_COST_PREVIEW_VIEW_UNMOUNTED'
   | 'PREVIEW_UI_RENDERED'
   | 'PREVIEW_BUTTON_CLICKED'
   | 'PREVIEW_HANDLER_ENTERED'
@@ -56,42 +77,85 @@ export interface ClientTraceEntry {
   line: string;
 }
 
-/** Whitelisted context keys (§8). Anything else is dropped. */
+/** Whitelisted context keys (§8 / §30). Anything else is dropped. */
 const ALLOWED_FIELDS = new Set([
   'ticker',
   'gap',
   'portfolio',
   'route',
+  'from',
+  'to',
   'status',
   'durationMs',
   'category',
   'reason',
+  'branch',
   'authenticated',
   'method',
   'stage',
   'action',
   'buildId',
   'routeHash',
+  'routePattern',
 ]);
 
-/** Defensive denylist even for allow-listed callers (§8, §17). */
+/** Defensive denylist even for allow-listed callers. */
 const FORBIDDEN_KEY = /(token|authorization|cookie|password|secret|fingerprint|cpf|email)/i;
 
 const MAX_BUFFER = 200;
+const MAX_PENDING = 50;
 const MAX_FIELD_LENGTH = 120;
 
+export const CLIENT_WINDOW_LABEL = 'main';
+
+export function newClientSessionId(): string {
+  const cryptoObj = typeof globalThis !== 'undefined' ? (globalThis.crypto as Crypto | undefined) : undefined;
+  if (cryptoObj && typeof cryptoObj.randomUUID === 'function') return `cs-${cryptoObj.randomUUID()}`;
+  return `cs-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** One id per window/process; never persisted, never reused across restarts. */
+export const CLIENT_SESSION_ID = newClientSessionId();
+
+export type TraceBridgeState = 'unknown' | 'active' | 'unavailable';
+
 let sink: ((line: string) => void) | null = null;
+let bridgeState: TraceBridgeState = 'unknown';
+let bridgeReady = false;
+let pendingLines: string[] = [];
 let sequence = 0;
 let traceCounter = 0;
 let buffer: ClientTraceEntry[] = [];
 const listeners = new Set<() => void>();
 
-/** Tests and non-Tauri harnesses inject their own sink. */
 export function setClientTraceSink(next: ((line: string) => void) | null): void {
   sink = next;
+  if (next) {
+    bridgeReady = true;
+    bridgeState = 'active';
+  }
 }
 
-function defaultSink(line: string): void {
+export function getTraceBridgeState(): TraceBridgeState {
+  return bridgeState;
+}
+
+export function getClientSessionId(): string {
+  return CLIENT_SESSION_ID;
+}
+
+export function currentRoute(): string {
+  if (typeof window === 'undefined') return '-';
+  const { pathname, search, hash } = window.location;
+  // HashRouter keeps the app route inside the hash.
+  return hash && hash.length > 1 ? `#${hash.replace(/^#/, '')}` : `${pathname}${search}` || '/';
+}
+
+function dispatch(line: string): void {
+  if (sink) {
+    sink(line);
+    return;
+  }
   const runtime = getRuntimeConfig();
   if (!runtime.isTauri) {
     if (typeof console !== 'undefined' && typeof console.debug === 'function') {
@@ -100,8 +164,51 @@ function defaultSink(line: string): void {
     return;
   }
   void invoke('append_client_trace', { line }).catch(() => {
-    // Observability must never break the user flow.
+    bridgeState = 'unavailable';
   });
+}
+
+function writeLine(line: string): void {
+  if (sink || bridgeReady || !getRuntimeConfig().isTauri) {
+    dispatch(line);
+    return;
+  }
+  pendingLines.push(line);
+  if (pendingLines.length > MAX_PENDING) pendingLines.shift();
+}
+
+function flushPending(): void {
+  const queued = pendingLines;
+  pendingLines = [];
+  for (const line of queued) dispatch(line);
+}
+
+/**
+ * Verifies the bridge end-to-end (write → persisted) and flushes anything
+ * queued before it was ready. Called once per window.
+ */
+export async function initialiseTraceBridge(): Promise<TraceBridgeState> {
+  if (sink || !getRuntimeConfig().isTauri) {
+    bridgeReady = true;
+    bridgeState = sink ? 'active' : 'unknown';
+    return bridgeState;
+  }
+  const pingLine = `ts=${new Date().toISOString()} event=CLIENT_TRACE_BRIDGE_PING session=${CLIENT_SESSION_ID} build=${shortIdentity(frontendIdentity.buildId)}`;
+  try {
+    await invoke('append_client_trace', { line: pingLine });
+    bridgeReady = true;
+    bridgeState = 'active';
+    flushPending();
+    dispatch(
+      `ts=${new Date().toISOString()} event=CLIENT_TRACE_BRIDGE_PONG session=${CLIENT_SESSION_ID} build=${shortIdentity(frontendIdentity.buildId)}`,
+    );
+  } catch {
+    bridgeState = 'unavailable';
+    if (typeof console !== 'undefined') {
+      console.warn('[client-trace] bridge unavailable — events will stay in memory only');
+    }
+  }
+  return bridgeState;
 }
 
 function sanitizeValue(value: unknown): string | number | boolean | null {
@@ -141,6 +248,11 @@ export function traceClientEvent(
   const line = [
     `ts=${timestamp}`,
     `event=${event}`,
+    `session=${CLIENT_SESSION_ID}`,
+    `build=${shortIdentity(frontendIdentity.buildId)}`,
+    `fnv=${shortIdentity(frontendIdentity.fingerprint)}`,
+    `win=${CLIENT_WINDOW_LABEL}`,
+    `route=${currentRoute()}`,
     `trace=${traceId ?? '-'}`,
     pairs,
   ]
@@ -160,7 +272,7 @@ export function traceClientEvent(
   buffer = [...buffer, entry].slice(-MAX_BUFFER);
 
   try {
-    (sink ?? defaultSink)(line);
+    writeLine(line);
   } catch {
     // never propagate observability failures
   }
@@ -200,10 +312,13 @@ export function getLatestPreviewTraceId(): string | null {
 
 export function resetClientTraceForTests(): void {
   buffer = [];
+  pendingLines = [];
   sequence = 0;
   traceCounter = 0;
   listeners.clear();
   sink = null;
+  bridgeState = 'unknown';
+  bridgeReady = false;
 }
 
 export type PreviewErrorCategory =
@@ -239,9 +354,9 @@ export function classifyPreviewError(error: unknown): PreviewErrorCategory {
   return 'unknown';
 }
 
-/** Short, non-reversible context prefixes (§8 allows prefixes, never hashes of PII). */
-export function shortId(value: string | null | undefined): string {
+/** Short, non-reversible identifier prefix (§30). */
+export function shortId(value: string | null | undefined, keep = 12): string {
   if (!value) return '-';
   const trimmed = value.trim();
-  return trimmed.length > 12 ? `${trimmed.slice(0, 12)}…` : trimmed;
+  return trimmed.length > keep ? `${trimmed.slice(0, keep)}…` : trimmed;
 }

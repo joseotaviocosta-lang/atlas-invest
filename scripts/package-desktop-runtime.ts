@@ -137,6 +137,21 @@ const prismaClientFingerprint = prismaClientDir
 const apiBundleSha256 = sha256File(bundleTarget);
 const newsMonitorSha256 = sha256File(monitorBundleTarget);
 
+// HV04-R1: the frontend embeddable identity, written before the Vite build so
+// the loaded bundle can prove which source state it came from.
+const frontendIdentity = {
+  buildId: atlasBuildId,
+  gitCommit: git.commit,
+  gitDirty: git.dirty,
+  frontendSourceFingerprint: appSource.fingerprint,
+  frontendSourceFileCount: appSource.count,
+  schemaExpectedMigrations,
+  generatedAt: new Date().toISOString(),
+};
+const frontendIdentityPath = path.join(runtimeDir, 'frontend-identity.json');
+fs.writeFileSync(frontendIdentityPath, `${JSON.stringify(frontendIdentity, null, 2)}\n`, 'utf-8');
+console.log(`Generated frontend identity: ${frontendIdentityPath}`);
+
 const manifest = {
   schemaVersion: PROVENANCE_SCHEMA_VERSION,
   atlasVersion: tauriVersion,
@@ -149,6 +164,7 @@ const manifest = {
   gitDirtyFiles: git.dirtyFiles.slice(0, 50),
   builtAt: new Date().toISOString(),
   toolchain: toolchainInfo(rootDir),
+  frontend: frontendIdentity,
   packages: {
     'packages/database': {
       sourceFingerprint: databaseSidecar?.sourceFingerprint ?? '',

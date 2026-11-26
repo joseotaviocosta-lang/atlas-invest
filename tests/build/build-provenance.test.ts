@@ -3,8 +3,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execSync } from 'child_process';
 import {
+  appSourceRecipes,
   fingerprintOutputTree,
   fingerprintPackageSource,
+  fingerprintRecipes,
   normalisedSchemaHash,
   sha256,
   sha256File,
@@ -134,6 +136,17 @@ function writePackagedManifest(
     .readdirSync(path.join(dir, 'packages/database/prisma/migrations'), { withFileTypes: true })
     .filter((e) => e.isDirectory()).length;
 
+  const appSource = fingerprintRecipes(dir, appSourceRecipes(dir));
+  const frontendIdentity = {
+    buildId: buildIdOf(dir),
+    gitCommit: git(dir, 'rev-parse HEAD').trim(),
+    gitDirty: false,
+    frontendSourceFingerprint: appSource.fingerprint,
+    frontendSourceFileCount: appSource.count,
+    schemaExpectedMigrations: migrationCount,
+    generatedAt: '2026-01-01T00:00:00.000Z',
+  };
+
   const manifest = {
     schemaVersion: 1,
     atlasVersion: '0.4.0',
@@ -160,8 +173,8 @@ function writePackagedManifest(
         outputFileCount: Buffer.byteLength(bundle),
       },
       '@atlas/app': {
-        sourceFingerprint: 'a'.repeat(64),
-        sourceFileCount: 1,
+        sourceFingerprint: appSource.fingerprint,
+        sourceFileCount: appSource.count,
         outputFingerprint: null,
         outputFileCount: null,
       },
@@ -180,9 +193,15 @@ function writePackagedManifest(
       newsMonitorBundleSha256: sha256('// monitor\n'),
       nodeExeSha256: sha256('node-binary\n'),
     },
+    frontend: (overrides.frontend as Record<string, unknown> | undefined) ?? frontendIdentity,
     ...overrides,
   };
   const manifestPath = path.join(runtimeDir, 'runtime-manifest.json');
+  write(
+    runtimeDir,
+    'frontend-identity.json',
+    `${JSON.stringify((overrides.frontend as Record<string, unknown> | undefined) ?? frontendIdentity, null, 2)}\n`,
+  );
   write(runtimeDir, 'runtime-manifest.json', `${JSON.stringify(manifest, null, 2)}\n`);
   return { runtimeDir, manifestPath };
 }
@@ -314,6 +333,27 @@ describe('APP-23D-BUILD-01 — packaged runtime', () => {
     const result = verifyPackaged({ rootDir: dir, runtimeDir });
     expect(result.ok).toBe(false);
     expect(result.failures.some((f) => f.code === 'BUNDLE_MISMATCH')).toBe(true);
+    expect(exitCodeFor(result.failures)).toBe(5);
+  });
+
+  it('detects a frontend identity built from a different build (§42)', () => {
+    const { dir } = makeFixture('frontend-mismatch');
+    const appSource = fingerprintRecipes(dir, appSourceRecipes(dir));
+    const { runtimeDir } = writePackagedManifest(dir, {
+      frontend: {
+        buildId: '0.4.0+deadbeef',
+        gitCommit: git(dir, 'rev-parse HEAD').trim(),
+        gitDirty: false,
+        frontendSourceFingerprint: appSource.fingerprint,
+        frontendSourceFileCount: appSource.count,
+        schemaExpectedMigrations: 2,
+        generatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+
+    const result = verifyPackaged({ rootDir: dir, runtimeDir });
+    expect(result.ok).toBe(false);
+    expect(result.failures.some((f) => f.code === 'FRONTEND_BUILD_MISMATCH')).toBe(true);
     expect(exitCodeFor(result.failures)).toBe(5);
   });
 

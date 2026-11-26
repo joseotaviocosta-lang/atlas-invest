@@ -40,6 +40,16 @@ export interface ManifestPackageEntry {
   outputFileCount: number | null;
 }
 
+export interface ManifestFrontendIdentity {
+  buildId: string;
+  gitCommit: string;
+  gitDirty: boolean;
+  frontendSourceFingerprint: string;
+  frontendSourceFileCount: number;
+  schemaExpectedMigrations: number;
+  generatedAt: string;
+}
+
 export interface RuntimeManifestV2 {
   schemaVersion: number;
   atlasVersion: string;
@@ -52,6 +62,7 @@ export interface RuntimeManifestV2 {
   gitDirtyFiles: string[];
   builtAt: string;
   toolchain: ToolchainInfo;
+  frontend?: ManifestFrontendIdentity;
   packages: Record<string, ManifestPackageEntry>;
   artifacts: {
     apiBundleSha256: string;
@@ -480,6 +491,95 @@ export function verifyPackaged(options: PackagedVerifyOptions): ProvenanceResult
     });
   }
 
+  // HV04-R1 — the frontend must prove its own identity, not inherit the API's.
+  const frontendIdentityPath = path.join(runtimeDir, 'frontend-identity.json');
+  const frontendIdentity = readJson<ManifestFrontendIdentity>(frontendIdentityPath);
+  if (!frontendIdentity) {
+    check(result, 'runtime.frontendIdentity', 'present', 'missing', false);
+    fail(result, {
+      code: 'MISSING_ARTIFACT',
+      layer: 'runtime.frontendIdentity',
+      expected: frontendIdentityPath,
+      actual: 'missing',
+      message: 'Packaged runtime has no frontend-identity.json. Run the canonical build: pnpm build:pilot',
+      fix: 'pnpm build:pilot',
+    });
+  } else {
+    check(
+      result,
+      'runtime.frontendIdentity.buildId',
+      manifest.buildId,
+      frontendIdentity.buildId,
+      frontendIdentity.buildId === manifest.buildId,
+    );
+    if (frontendIdentity.buildId !== manifest.buildId) {
+      fail(result, {
+        code: 'FRONTEND_BUILD_MISMATCH',
+        layer: 'runtime.frontendIdentity.buildId',
+        expected: manifest.buildId,
+        actual: frontendIdentity.buildId,
+        message: 'Frontend identity was built from a different build than the runtime manifest.',
+        fix: 'pnpm build:pilot',
+      });
+    }
+
+    check(
+      result,
+      'runtime.frontendIdentity.commit',
+      short(manifest.gitCommit),
+      short(frontendIdentity.gitCommit),
+      frontendIdentity.gitCommit === manifest.gitCommit,
+    );
+    if (frontendIdentity.gitCommit !== manifest.gitCommit) {
+      fail(result, {
+        code: 'FRONTEND_BUILD_MISMATCH',
+        layer: 'runtime.frontendIdentity.commit',
+        expected: manifest.gitCommit,
+        actual: frontendIdentity.gitCommit,
+        message: 'Frontend identity commit differs from the runtime manifest commit.',
+        fix: 'pnpm build:pilot',
+      });
+    }
+
+    const appSource = fingerprintRecipes(rootDir, appSourceRecipes(rootDir));
+    check(
+      result,
+      'runtime.frontendIdentity.source',
+      short(frontendIdentity.frontendSourceFingerprint),
+      short(appSource.fingerprint),
+      frontendIdentity.frontendSourceFingerprint === appSource.fingerprint,
+    );
+    if (frontendIdentity.frontendSourceFingerprint !== appSource.fingerprint) {
+      fail(result, {
+        code: 'FRONTEND_BUILD_MISMATCH',
+        layer: 'runtime.frontendIdentity.source',
+        expected: frontendIdentity.frontendSourceFingerprint,
+        actual: appSource.fingerprint,
+        message: 'Frontend source changed after the identity was packaged.',
+        fix: 'pnpm build:pilot',
+      });
+    }
+
+    const manifestAppSource = manifest.packages?.['@atlas/app']?.sourceFingerprint;
+    check(
+      result,
+      'manifest.frontend.source',
+      short(manifestAppSource ?? ''),
+      short(frontendIdentity.frontendSourceFingerprint),
+      Boolean(manifestAppSource) && manifestAppSource === frontendIdentity.frontendSourceFingerprint,
+    );
+    if (!manifestAppSource || manifestAppSource !== frontendIdentity.frontendSourceFingerprint) {
+      fail(result, {
+        code: 'FRONTEND_BUILD_MISMATCH',
+        layer: 'manifest.frontend.source',
+        expected: manifestAppSource ?? 'missing',
+        actual: frontendIdentity.frontendSourceFingerprint,
+        message: 'Frontend identity fingerprint does not match the manifest package entry.',
+        fix: 'pnpm build:pilot',
+      });
+    }
+  }
+
   if (options.requireClean) {
     check(result, 'git.clean', 'clean', git.dirty ? 'dirty' : 'clean', !git.dirty);
     if (git.dirty) {
@@ -786,6 +886,40 @@ export function verifyInstalled(options: InstalledVerifyOptions): ProvenanceResu
       message: 'Installed runtime expects a different migration count than the repository.',
       fix: 'pnpm build:pilot && reinstall',
     });
+  }
+
+  const installedFrontend = readJson<ManifestFrontendIdentity>(
+    path.join(installedRuntimeDir, 'frontend-identity.json'),
+  );
+  if (!installedFrontend) {
+    check(result, 'installed.frontendIdentity', 'present', 'missing', false);
+    fail(result, {
+      code: 'INSTALLED_RUNTIME_MISMATCH',
+      layer: 'installed.frontendIdentity',
+      expected: 'frontend-identity.json',
+      actual: 'missing',
+      message: 'Installed runtime has no frontend identity file.',
+      fix: 'Reinstall the pilot from the freshly built installer.',
+    });
+  } else {
+    check(
+      result,
+      'installed.frontendIdentity',
+      short(packaged.frontend?.frontendSourceFingerprint ?? ''),
+      short(installedFrontend.frontendSourceFingerprint),
+      Boolean(packaged.frontend) &&
+        installedFrontend.frontendSourceFingerprint === packaged.frontend?.frontendSourceFingerprint,
+    );
+    if (!packaged.frontend || installedFrontend.frontendSourceFingerprint !== packaged.frontend.frontendSourceFingerprint) {
+      fail(result, {
+        code: 'FRONTEND_BUILD_MISMATCH',
+        layer: 'installed.frontendIdentity',
+        expected: packaged.frontend?.frontendSourceFingerprint ?? 'missing',
+        actual: installedFrontend.frontendSourceFingerprint,
+        message: 'Installed frontend identity differs from the packaged manifest.',
+        fix: 'Reinstall the pilot from the freshly built installer.',
+      });
+    }
   }
 
   if (options.companionPath) {

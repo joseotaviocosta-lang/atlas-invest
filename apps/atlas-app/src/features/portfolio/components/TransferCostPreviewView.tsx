@@ -6,7 +6,8 @@ import type {
   TransferCostPreviewVM,
 } from '@atlas/ui';
 import { Badge, Card } from '../../../components/ui';
-import { beginPreviewAttempt, traceClientEvent } from '../../../lib/client-trace';
+import { beginPreviewAttempt, shortId, traceClientEvent } from '../../../lib/client-trace';
+import { useMountTrace } from '../../../lib/route-trace';
 import { PreviewDiagnosticsPanel } from './PreviewDiagnosticsPanel';
 import {
   buildTransferCostModalSnapshot,
@@ -73,6 +74,12 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
   const [flow, dispatchFlow] = useReducer(
     transferCostConfirmationFlowReducer,
     initialTransferCostConfirmationFlowState,
+  );
+
+  useMountTrace(
+    'TRANSFER_COST_PREVIEW_VIEW_MOUNTED',
+    'TRANSFER_COST_PREVIEW_VIEW_UNMOUNTED',
+    () => ({ ticker: preview?.ticker ?? 'ITSA4', gap: shortId(preview?.gapId) }),
   );
 
   const gate = deriveTransferCostConfirmationGate({

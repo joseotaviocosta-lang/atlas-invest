@@ -9,6 +9,8 @@ import {
 } from './HistoricalEvidenceEntrypoint';
 import { ConfidenceGapsDetail } from './ConfidenceGapsDetail';
 import { Card, StatCard, Skeleton, EmptyState, Badge, Disclosure } from '../../../components/ui';
+import { useMountTrace } from '../../../lib/route-trace';
+import { currentRoute } from '../../../lib/client-trace';
 import {
   colors,
   borderRadius,
@@ -35,6 +37,9 @@ export interface PerformanceSectionProps {
 }
 
 export const PerformanceSection: React.FC<PerformanceSectionProps> = ({ portfolioId }) => {
+  useMountTrace('PERFORMANCE_ROUTE_MOUNTED', 'PERFORMANCE_ROUTE_UNMOUNTED', () => ({
+    route: currentRoute(),
+  }));
   const { selectedPortfolio, selectedPortfolioId: contextPortfolioId } = usePortfolio();
   const effectivePortfolioId = portfolioId ?? contextPortfolioId ?? selectedPortfolio?.id ?? null;
   const [selectedPeriod, setSelectedPeriod] = useState<PerformancePeriodPreset>('1Y');

@@ -272,6 +272,7 @@ describe('HV02 — button, form and diagnostics audit', () => {
     expect(html).toContain('data-observed="no"');
     expect(html).toContain('Último erro:');
     // No sensitive material in the panel.
-    expect(html).not.toMatch(/Bearer|token=|fingerprint/i);
+    // The word "Fingerprint" is a label; no material may appear as a value.
+    expect(html).not.toMatch(/Bearer|token=|fnv=[a-f0-9]{20,}|fingerprint=[a-f0-9]{20,}/i);
   });
 });

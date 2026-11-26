@@ -3,12 +3,19 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { colors } from '@atlas/ui';
 import { usePortfolio } from '../providers/PortfolioProvider';
 import { HistoricalEvidenceWorkbench } from '../features/portfolio/components/HistoricalEvidenceWorkbench';
+import { useMountTrace } from '../lib/route-trace';
+import { shortId } from '../lib/client-trace';
 
 export const PortfolioEvidenceGapsRoute: React.FC = () => {
   const { selectedPortfolio, selectedPortfolioId } = usePortfolio();
   const [searchParams] = useSearchParams();
   const portfolioId = selectedPortfolio?.id ?? selectedPortfolioId ?? null;
   const focusedGapId = searchParams.get('gap');
+
+  useMountTrace('EVIDENCE_WORKBENCH_ROUTE_MOUNTED', 'EVIDENCE_WORKBENCH_ROUTE_UNMOUNTED', () => ({
+    gap: shortId(focusedGapId),
+    portfolio: shortId(portfolioId),
+  }));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>

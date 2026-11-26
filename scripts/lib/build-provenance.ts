@@ -99,6 +99,7 @@ export interface BuildFailure {
     | 'BUNDLE_MISMATCH'
     | 'INSTALLED_RUNTIME_MISMATCH'
     | 'MIGRATION_METADATA_MISMATCH'
+    | 'FRONTEND_BUILD_MISMATCH'
     | 'DIRTY_WORKTREE';
   layer: string;
   expected: string;
@@ -128,6 +129,7 @@ const EXIT_CODES: Record<BuildFailure['code'], number> = {
   COMMIT_MISMATCH: 3,
   MISSING_ARTIFACT: 4,
   BUNDLE_MISMATCH: 5,
+  FRONTEND_BUILD_MISMATCH: 5,
   INSTALLED_RUNTIME_MISMATCH: 6,
   MIGRATION_METADATA_MISMATCH: 7,
 };
@@ -141,6 +143,7 @@ export function exitCodeFor(failures: BuildFailure[]): number {
     'MISSING_ARTIFACT',
     'STALE_GENERATED_ARTIFACT',
     'BUNDLE_MISMATCH',
+    'FRONTEND_BUILD_MISMATCH',
     'INSTALLED_RUNTIME_MISMATCH',
     'MIGRATION_METADATA_MISMATCH',
   ];

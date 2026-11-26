@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { colors, mapTransferEvidence } from '@atlas/ui';
 import { Card, EmptyState, ErrorState, Skeleton } from '../components/ui';
@@ -6,6 +6,8 @@ import { usePortfolio } from '../providers/PortfolioProvider';
 import { useTransferEvidence } from '../features/portfolio/hooks';
 import { TransferEvidenceDetail } from '../features/portfolio/components/TransferEvidenceDetail';
 import { TransferCostPreviewSection } from '../features/portfolio/components/TransferCostPreviewSection';
+import { useMountTrace } from '../lib/route-trace';
+import { shortId, traceClientEvent } from '../lib/client-trace';
 
 export const TransferEvidenceRoute: React.FC = () => {
   const { gapId } = useParams<{ gapId: string }>();
@@ -20,6 +22,38 @@ export const TransferEvidenceRoute: React.FC = () => {
         candidate.gapId === gapId ||
         (gapId ? candidate.traceIds.includes(gapId) : false),
     ) ?? null;
+
+  const branch = isLoading ? 'LOADING' : isError ? 'ERROR' : !record ? 'NOT_FOUND' : 'READY';
+
+  useMountTrace('TRANSFER_EVIDENCE_ROUTE_MOUNTED', 'TRANSFER_EVIDENCE_ROUTE_UNMOUNTED', () => ({
+    gap: shortId(gapId),
+    ticker: record?.ticker,
+    portfolio: shortId(portfolioId),
+  }));
+
+  const lastBranch = useRef<string | null>(null);
+  useEffect(() => {
+    if (lastBranch.current === branch) return;
+    lastBranch.current = branch;
+    traceClientEvent('TRANSFER_EVIDENCE_RENDER_BRANCH', {
+      fields: { branch, gap: shortId(gapId), ticker: record?.ticker },
+    });
+  }, [branch, gapId, record?.ticker]);
+
+  const loadedGap = useRef<string | null>(null);
+  useEffect(() => {
+    if (branch !== 'READY' || !record) return;
+    if (loadedGap.current === record.gapId) return;
+    loadedGap.current = record.gapId;
+    traceClientEvent('TRANSFER_EVIDENCE_DETAIL_LOADED', {
+      fields: {
+        gap: shortId(record.gapId),
+        ticker: record.ticker,
+        portfolio: shortId(portfolioId),
+        status: '200',
+      },
+    });
+  }, [branch, record, portfolioId]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>

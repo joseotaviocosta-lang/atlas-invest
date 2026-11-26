@@ -12,6 +12,7 @@ import {
   EVIDENCE_GAP_STATUS_VARIANTS,
 } from '@atlas/ui';
 import { usePerformanceEvidenceGaps } from '../hooks';
+import { traceClientEvent } from '../../../lib/client-trace';
 import {
   Badge,
   Card,
@@ -295,7 +296,14 @@ export const HistoricalEvidenceWorkbench: React.FC<HistoricalEvidenceWorkbenchPr
             <SegmentedControl
               options={FILTER_OPTIONS}
               activeId={filter}
-              onChange={(id) => setFilter(id as EvidenceFilter)}
+              onChange={(id) => {
+                setFilter(id as EvidenceFilter);
+                if (id === 'TRANSFER') {
+                  traceClientEvent('EVIDENCE_WORKBENCH_FILTER_SELECTED', {
+                    fields: { category: 'TRANSFERS' },
+                  });
+                }
+              }}
               testId="evidence-filters"
               ariaLabel="Filtrar pendências históricas"
             />
