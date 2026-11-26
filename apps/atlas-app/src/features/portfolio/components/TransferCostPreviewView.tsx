@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useReducer } from 'react';
 import { colors, borderRadius } from '@atlas/ui';
 import type {
   TransferCostConfirmRequest,
@@ -6,6 +6,12 @@ import type {
   TransferCostPreviewVM,
 } from '@atlas/ui';
 import { Badge, Card } from '../../../components/ui';
+import {
+  buildTransferCostModalSnapshot,
+  deriveTransferCostConfirmationGate,
+  initialTransferCostConfirmationFlowState,
+  transferCostConfirmationFlowReducer,
+} from '../transfer-cost-confirmation-gate';
 
 export interface TransferCostPreviewViewProps {
   preview: TransferCostPreviewVM | null;
@@ -59,27 +65,62 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
   onGenerate,
   onConfirm,
 }) => {
-  const [acknowledged, setAcknowledged] = useState(false);
-  const [showSecondStep, setShowSecondStep] = useState(false);
-  const canConfirm =
-    Boolean(preview) &&
-    state === 'READY' &&
-    Boolean(onConfirm) &&
-    preview?.confirmation.enabled === true &&
-    acknowledged &&
-    !isConfirming &&
-    !isLoading;
+  // Single source of truth for the confirmation flow. Acknowledgement, modal,
+  // snapshot and in-flight guard all live in one reducer so no two controls can
+  // disagree about whether a write is allowed.
+  const [flow, dispatchFlow] = useReducer(
+    transferCostConfirmationFlowReducer,
+    initialTransferCostConfirmationFlowState,
+  );
+
+  const gate = deriveTransferCostConfirmationGate({
+    preview,
+    state,
+    acknowledged: flow.acknowledged,
+    isSubmitting: isConfirming || flow.submitInFlight,
+    isLoading,
+  });
+
+  // Every new preview object (fresh generation or server refresh) invalidates
+  // the previous acknowledgement, the open modal and any pending error.
+  useEffect(() => {
+    dispatchFlow({ type: 'PREVIEW_RECEIVED' });
+  }, [preview]);
+
+  const openSecondStep = (): void => {
+    dispatchFlow({
+      type: 'MODAL_OPENED',
+      canConfirm: gate.canConfirm,
+      snapshot: buildTransferCostModalSnapshot(preview),
+    });
+  };
+
+  const cancelSecondStep = (): void => {
+    dispatchFlow({ type: 'MODAL_CANCELLED' });
+  };
 
   const submitConfirmation = (): void => {
-    if (!preview || !onConfirm || !canConfirm) return;
-    setShowSecondStep(false);
-    void onConfirm({
-      expectedLedgerFingerprint: preview.ledgerFingerprint,
-      expectedEvidenceFingerprint: preview.evidenceFingerprint,
-      acknowledgement: true,
-      acknowledgementKey: preview.acknowledgementKey,
-      policyVersion: preview.policyVersion,
-    });
+    const snapshot = flow.modalSnapshot;
+    if (!snapshot || !gate.canConfirm || !onConfirm) return;
+    dispatchFlow({ type: 'SUBMIT_STARTED', canConfirm: gate.canConfirm });
+    Promise.resolve(
+      onConfirm({
+        expectedLedgerFingerprint: snapshot.ledgerFingerprint,
+        expectedEvidenceFingerprint: snapshot.evidenceFingerprint,
+        acknowledgement: true,
+        acknowledgementKey: snapshot.acknowledgementKey,
+        policyVersion: snapshot.policyVersion,
+      }),
+    )
+      .then(() => {
+        dispatchFlow({ type: 'SUBMIT_SUCCEEDED' });
+      })
+      .catch(() => {
+        // The parent owns the canonical, human-readable message (mapped from the
+        // API error code). Here we only release the in-flight guard so a retry
+        // after regenerating the preview is possible.
+        dispatchFlow({ type: 'SUBMIT_FAILED' });
+      });
   };
 
   return (
@@ -517,7 +558,15 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
           )}
 
           {!preview.reconstruction && (
-            <section data-testid="transfer-cost-confirmation">
+            <section
+              data-testid="transfer-cost-confirmation"
+              data-gate-preview-ready={gate.previewReady ? 'yes' : 'no'}
+              data-gate-persistence-eligible={gate.persistenceEligible ? 'yes' : 'no'}
+              data-gate-ledger-fingerprint={gate.ledgerFingerprintPresent ? 'present' : 'missing'}
+              data-gate-evidence-fingerprint={gate.evidenceFingerprintPresent ? 'present' : 'missing'}
+              data-gate-acknowledgement={gate.acknowledgementChecked ? 'checked' : 'unchecked'}
+              data-gate-can-confirm={gate.canConfirm ? 'yes' : 'no'}
+            >
               <SectionTitle>Confirmação do titular</SectionTitle>
               <label
                 style={{
@@ -535,9 +584,14 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
                 <input
                   type="checkbox"
                   data-testid="transfer-cost-acknowledgement"
-                  checked={acknowledged}
-                  disabled={!preview.confirmation.enabled || isConfirming}
-                  onChange={(event) => setAcknowledged(event.target.checked)}
+                  checked={flow.acknowledged}
+                  disabled={!preview.confirmation.enabled || isConfirming || flow.submitInFlight}
+                  onChange={(event) =>
+                    dispatchFlow({
+                      type: 'ACKNOWLEDGEMENT_CHANGED',
+                      checked: event.target.checked,
+                    })
+                  }
                   style={{ marginTop: '2px', width: '18px', height: '18px' }}
                 />
                 <span style={{ fontSize: '0.8125rem', color: colors.textSecondary, lineHeight: 1.5 }}>
@@ -548,8 +602,9 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
               <button
                 type="button"
                 data-testid="transfer-cost-confirm"
-                disabled={!canConfirm}
-                onClick={() => setShowSecondStep(true)}
+                disabled={!gate.canConfirm}
+                aria-describedby={!gate.canConfirm ? 'transfer-cost-confirm-gate-reason' : undefined}
+                onClick={openSecondStep}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -558,26 +613,41 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
                   marginTop: '12px',
                   padding: '0 18px',
                   borderRadius: `${borderRadius.md}px`,
-                  border: `1px solid ${canConfirm ? colors.accent : colors.border}`,
-                  backgroundColor: canConfirm ? colors.accent : colors.surfaceElevated,
-                  color: canConfirm ? colors.background : colors.textMuted,
+                  border: `1px solid ${gate.canConfirm ? colors.accent : colors.border}`,
+                  backgroundColor: gate.canConfirm ? colors.accent : colors.surfaceElevated,
+                  color: gate.canConfirm ? colors.background : colors.textMuted,
                   fontSize: '0.875rem',
                   fontWeight: 600,
-                  cursor: canConfirm ? 'pointer' : 'not-allowed',
-                  opacity: canConfirm ? 1 : 0.7,
+                  cursor: gate.canConfirm ? 'pointer' : 'not-allowed',
+                  opacity: gate.canConfirm ? 1 : 0.7,
                 }}
               >
-                {isConfirming ? 'Confirmando…' : preview.confirmation.confirmButtonLabel}
+                {isConfirming || flow.submitInFlight
+                  ? 'Confirmando…'
+                  : preview.confirmation.confirmButtonLabel}
               </button>
 
-              {!preview.confirmation.enabled && preview.confirmation.disabledReason && (
-                <p style={{ margin: '8px 0 0', fontSize: '0.75rem', color: colors.textMuted }}>
-                  {preview.confirmation.disabledReason}
+              {!gate.canConfirm && gate.unmetReasons.length > 0 && (
+                <p
+                  id="transfer-cost-confirm-gate-reason"
+                  data-testid="transfer-cost-confirm-gate-reason"
+                  style={{ margin: '8px 0 0', fontSize: '0.75rem', color: colors.textMuted }}
+                >
+                  {gate.unmetReasons[0]}
                 </p>
               )}
 
+              <p style={{ margin: '8px 0 0', fontSize: '0.8125rem', color: colors.textSecondary }}>
+                Esta confirmação registra custo declarado pelo titular. O documento primário continua
+                ausente.
+              </p>
+
               {confirmError && (
-                <p style={{ margin: '8px 0 0', fontSize: '0.8125rem', color: colors.negative }}>
+                <p
+                  role="alert"
+                  data-testid="transfer-cost-confirm-error"
+                  style={{ margin: '8px 0 0', fontSize: '0.8125rem', color: colors.negative }}
+                >
                   {confirmError}
                 </p>
               )}
@@ -587,10 +657,11 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
                 alterados por esta ação.
               </p>
 
-              {showSecondStep && (
+              {flow.modalOpen && flow.modalSnapshot && (
                 <div
                   role="dialog"
                   aria-modal="true"
+                  aria-labelledby="transfer-cost-confirm-modal-title"
                   data-testid="transfer-cost-confirm-modal"
                   style={{
                     marginTop: '12px',
@@ -600,25 +671,34 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
                     backgroundColor: `${colors.warning}10`,
                   }}
                 >
-                  <h5 style={{ margin: '0 0 6px', fontSize: '0.9375rem', color: colors.textPrimary }}>
+                  <h5
+                    id="transfer-cost-confirm-modal-title"
+                    style={{ margin: '0 0 6px', fontSize: '0.9375rem', color: colors.textPrimary }}
+                  >
                     {preview.confirmation.secondStepTitle}
                   </h5>
                   <p style={{ margin: '0 0 10px', fontSize: '0.8125rem', color: colors.textSecondary }}>
                     {preview.confirmation.secondStepBody}
                   </p>
                   <ul style={{ margin: '0 0 10px', paddingLeft: '18px', fontSize: '0.8125rem', color: colors.textSecondary }}>
-                    <li>Ativo: {preview.ticker}</li>
-                    <li>Custo declarado: {preview.cost.declaredHistoricalCost}</li>
-                    <li>Data de aquisição: {preview.evidence.acquisitionDates}</li>
+                    <li>Ativo: {flow.modalSnapshot.ticker}</li>
+                    <li>Custo declarado: {flow.modalSnapshot.declaredCost}</li>
+                    <li>Data de aquisição: {flow.modalSnapshot.acquisitionDate}</li>
+                    <li>Força da evidência: {flow.modalSnapshot.evidenceStrengthLabel}</li>
                     <li>Documento primário: ausente</li>
+                    <li>Política: {flow.modalSnapshot.policyVersion}</li>
                     <li>Revisão fiscal necessária; nenhum imposto é recalculado.</li>
+                    <li>
+                      Ação irreversível por edição: o registro é append-only; correções exigem um novo
+                      evento compensatório.
+                    </li>
                   </ul>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       data-testid="transfer-cost-confirm-final"
                       onClick={submitConfirmation}
-                      disabled={!canConfirm}
+                      disabled={!gate.canConfirm}
                       style={{
                         minHeight: '44px',
                         padding: '0 16px',
@@ -628,7 +708,8 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
                         color: colors.background,
                         fontSize: '0.875rem',
                         fontWeight: 700,
-                        cursor: 'pointer',
+                        cursor: gate.canConfirm ? 'pointer' : 'not-allowed',
+                        opacity: gate.canConfirm ? 1 : 0.7,
                       }}
                     >
                       Confirmar custo declarado
@@ -636,7 +717,8 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
                     <button
                       type="button"
                       data-testid="transfer-cost-confirm-cancel"
-                      onClick={() => setShowSecondStep(false)}
+                      onClick={cancelSecondStep}
+                      disabled={flow.submitInFlight}
                       style={{
                         minHeight: '44px',
                         padding: '0 16px',
@@ -645,7 +727,7 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
                         backgroundColor: colors.surfaceElevated,
                         color: colors.textSecondary,
                         fontSize: '0.875rem',
-                        cursor: 'pointer',
+                        cursor: flow.submitInFlight ? 'not-allowed' : 'pointer',
                       }}
                     >
                       Cancelar

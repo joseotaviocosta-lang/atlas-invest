@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { mapTransferCostPreview } from '@atlas/ui';
 import type { TransferCostPreviewUiState } from '@atlas/ui';
 import { useTransferCostPreview, useConfirmTransferCost } from '../hooks';
+import { toTransferCostConfirmationErrorMessage } from '../transfer-cost-confirmation-error';
 import { TransferCostPreviewView } from './TransferCostPreviewView';
 
 export interface TransferCostPreviewSectionProps {
@@ -13,7 +14,7 @@ export const TransferCostPreviewSection: React.FC<TransferCostPreviewSectionProp
   portfolioId,
   gapId,
 }) => {
-  const { mutateAsync, data, isPending, isError, error } = useTransferCostPreview(
+  const { mutateAsync, data, isPending, isError, error, reset } = useTransferCostPreview(
     portfolioId,
     gapId,
   );
@@ -32,6 +33,13 @@ export const TransferCostPreviewSection: React.FC<TransferCostPreviewSectionProp
         : 'READY'
       : 'NOT_GENERATED';
 
+  // A different asset/gap must never inherit the previous preview, its
+  // fingerprints or its error: the mutation result survives prop changes.
+  useEffect(() => {
+    reset();
+    setConfirmError(null);
+  }, [portfolioId, gapId, reset]);
+
   const handleConfirm = async (request: {
     expectedLedgerFingerprint: string;
     expectedEvidenceFingerprint: string;
@@ -45,11 +53,10 @@ export const TransferCostPreviewSection: React.FC<TransferCostPreviewSectionProp
       // Refresh the preview so the applied state/receipt come from the server.
       await mutateAsync();
     } catch (error: unknown) {
-      const message =
-        error instanceof Error && error.message
-          ? error.message
-          : 'Não foi possível confirmar o custo declarado. Nenhuma alteração foi aplicada.';
-      setConfirmError(message);
+      setConfirmError(toTransferCostConfirmationErrorMessage(error));
+      // Re-throw so the confirmation flow can release its in-flight guard and
+      // the user can retry after regenerating the preview.
+      throw error;
     }
   };
 

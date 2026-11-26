@@ -67,7 +67,11 @@ export const TransferEvidenceRoute: React.FC = () => {
         <>
           <TransferEvidenceDetail record={record} />
           {portfolioId ? (
-            <TransferCostPreviewSection portfolioId={portfolioId} gapId={record.gapId} />
+            <TransferCostPreviewSection
+              key={`${portfolioId}:${record.gapId}`}
+              portfolioId={portfolioId}
+              gapId={record.gapId}
+            />
           ) : null}
         </>
       )}
