@@ -268,6 +268,14 @@ pnpm build:pilot
 The verifier **never repairs**; the orchestrator rebuilds. Direct `pnpm desktop:package-runtime` also refuses to
 bundle from stale output, so the safety property does not depend on using the right script.
 
+**Dirty-tree policy (§18).** Release/pilot builds require a clean tree (`DIRTY_WORKTREE`, exit 3) unless
+`ATLAS_ALLOW_DIRTY=1` is set explicitly, which is recorded in the manifest and must never be used for a financial
+release. Only *build-relevant* changes count: tracked modifications under `apps/`, `packages/`, `scripts/` and the
+root build configs, plus **untracked files inside compiled source trees** (`packages/*`, `apps/api/src`,
+`apps/atlas-app/src`, `apps/atlas-app/src-tauri`). Legacy untracked audit scripts, reports and fixture folders at
+the repo root cannot alter the artifact and therefore cannot block a build — otherwise every historical artifact
+in the working tree would make packaging impossible.
+
 ---
 
 ## M. Source Fingerprint Design
