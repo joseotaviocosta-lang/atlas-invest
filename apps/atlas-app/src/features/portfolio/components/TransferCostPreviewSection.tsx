@@ -3,6 +3,11 @@ import { mapTransferCostPreview } from '@atlas/ui';
 import type { TransferCostPreviewUiState } from '@atlas/ui';
 import { useTransferCostPreview, useConfirmTransferCost } from '../hooks';
 import { toTransferCostConfirmationErrorMessage } from '../transfer-cost-confirmation-error';
+import {
+  classifyPreviewError,
+  shortId,
+  traceClientEvent,
+} from '../../../lib/client-trace';
 import { TransferCostPreviewView } from './TransferCostPreviewView';
 
 export interface TransferCostPreviewSectionProps {
@@ -40,6 +45,39 @@ export const TransferCostPreviewSection: React.FC<TransferCostPreviewSectionProp
     setConfirmError(null);
   }, [portfolioId, gapId, reset]);
 
+  const handleGenerate = (traceId?: string): void => {
+    traceClientEvent('PREVIEW_HANDLER_ENTERED', {
+      traceId,
+      fields: {
+        portfolio: shortId(portfolioId),
+        gap: shortId(gapId),
+        route: typeof window !== 'undefined' ? window.location.hash : '-',
+      },
+    });
+
+    if (!portfolioId || !gapId) {
+      traceClientEvent('PREVIEW_BLOCKED', {
+        traceId,
+        fields: { reason: 'missing_target' },
+      });
+      return;
+    }
+
+    traceClientEvent('PREVIEW_GATE_PASSED', { traceId, fields: { stage: 'target_resolved' } });
+    setConfirmError(null);
+    traceClientEvent('PREVIEW_MUTATION_STARTED', { traceId });
+    void mutateAsync(traceId)
+      .then(() => {
+        traceClientEvent('PREVIEW_MUTATION_SUCCESS', { traceId });
+      })
+      .catch((error: unknown) => {
+        traceClientEvent('PREVIEW_MUTATION_ERROR', {
+          traceId,
+          fields: { category: classifyPreviewError(error) },
+        });
+      });
+  };
+
   const handleConfirm = async (request: {
     expectedLedgerFingerprint: string;
     expectedEvidenceFingerprint: string;
@@ -74,10 +112,7 @@ export const TransferCostPreviewSection: React.FC<TransferCostPreviewSectionProp
             ? 'Não foi possível gerar a prévia. Nenhuma gravação foi realizada.'
             : null
       }
-      onGenerate={() => {
-        setConfirmError(null);
-        void mutateAsync();
-      }}
+      onGenerate={handleGenerate}
       onConfirm={handleConfirm}
     />
   );

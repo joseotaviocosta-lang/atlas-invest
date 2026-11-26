@@ -167,10 +167,10 @@ export function useTransferCostPreview(
   portfolioId: string | null,
   gapId: string | null
 ) {
-  return useMutation<{ data: RawTransferCostPreview }>({
-    mutationFn: () => {
+  return useMutation<{ data: RawTransferCostPreview }, unknown, string | undefined>({
+    mutationFn: (traceId?: string) => {
       if (!portfolioId || !gapId) throw new Error('No transfer preview target');
-      return portfolioApi.previewTransferCost(portfolioId, gapId);
+      return portfolioApi.previewTransferCost(portfolioId, gapId, traceId);
     },
     retry: false,
   });

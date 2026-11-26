@@ -1,4 +1,5 @@
 import { apiClient } from '../../lib/api';
+import { classifyPreviewError, shortId, traceClientEvent } from '../../lib/client-trace';
 import type {
   PortfolioDto,
   PortfolioValuationResponse,
@@ -153,14 +154,49 @@ export const portfolioApi = {
 
   async previewTransferCost(
     portfolioId: string,
-    gapId: string
+    gapId: string,
+    traceId?: string
   ): Promise<{ data: RawTransferCostPreview }> {
-    return apiClient.post<{ data: RawTransferCostPreview }>(
-      `/api/v1/portfolios/${portfolioId}/performance/transfer-evidence/${encodeURIComponent(
-        gapId
-      )}/preview`,
-      {}
-    );
+    const startedAt = Date.now();
+    const route = '/portfolios/:portfolioId/performance/transfer-evidence/:gapId/preview';
+    traceClientEvent('PREVIEW_API_CALL_STARTED', {
+      traceId,
+      fields: {
+        authenticated: true,
+        method: 'POST',
+        route,
+        portfolio: shortId(portfolioId),
+        gap: shortId(gapId),
+      },
+    });
+    traceClientEvent('PREVIEW_HTTP_REQUEST_DISPATCHED', {
+      traceId,
+      fields: { method: 'POST', route, gap: shortId(gapId) },
+    });
+    try {
+      const response = await apiClient.post<{ data: RawTransferCostPreview }>(
+        `/api/v1/portfolios/${portfolioId}/performance/transfer-evidence/${encodeURIComponent(
+          gapId
+        )}/preview`,
+        {}
+      );
+      traceClientEvent('PREVIEW_HTTP_RESPONSE_RECEIVED', {
+        traceId,
+        fields: { status: 200, durationMs: Date.now() - startedAt },
+      });
+      return response;
+    } catch (error: unknown) {
+      const statusCode = (error as { statusCode?: unknown })?.statusCode;
+      traceClientEvent('PREVIEW_HTTP_ERROR', {
+        traceId,
+        fields: {
+          category: classifyPreviewError(error),
+          status: typeof statusCode === 'number' ? statusCode : 'none',
+          durationMs: Date.now() - startedAt,
+        },
+      });
+      throw error;
+    }
   },
 
   async confirmTransferCost(

@@ -1,4 +1,5 @@
 pub mod bootstrap_config;
+pub mod client_trace;
 pub mod lifecycle;
 pub mod pg_bootstrap;
 pub mod runtime;
@@ -9,6 +10,11 @@ pub mod task_scheduler;
 use std::sync::Arc;
 use tauri::Manager;
 use runtime::{LocalRuntimeManager, RuntimeStatus};
+
+#[tauri::command]
+fn append_client_trace(line: String) -> Result<(), String> {
+    client_trace::append(&line)
+}
 
 #[tauri::command]
 fn storage_get_refresh_token() -> Result<Option<String>, String> {
@@ -277,6 +283,7 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
+            append_client_trace,
             storage_get_refresh_token,
             storage_set_refresh_token,
             storage_clear_refresh_token,
@@ -295,6 +302,9 @@ pub fn run() {
         ])
         .setup(|_app| {
             log::info!("[WINDOW_CREATED] Janela principal criada com sucesso.");
+            if let Err(err) = client_trace::session_marker() {
+                log::warn!("[CLIENT_TRACE] Falha ao registrar início da sessão: {}", err);
+            }
             Ok(())
         })
         .on_window_event(move |window, event| {

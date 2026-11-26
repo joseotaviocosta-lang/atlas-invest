@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { HashRouter, MemoryRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppProviders } from './providers/AppProviders';
 import { ProtectedRoute } from './routes/ProtectedRoute';
@@ -14,12 +14,22 @@ import { TaxRoute } from './routes/TaxRoute';
 import { SettingsRoute } from './routes/SettingsRoute';
 import { PlaceholderRoute } from './routes/PlaceholderRoute';
 import { getRuntimeConfig } from './config/runtime';
+import { traceClientEvent } from './lib/client-trace';
 
 const RouterComponent = typeof window !== 'undefined' ? HashRouter : MemoryRouter;
 
 export const App: React.FC = () => {
   const config = getRuntimeConfig();
   const isLocalOwner = config.runtimeMode === 'DESKTOP_LOCAL_OWNER';
+
+  useEffect(() => {
+    traceClientEvent('CLIENT_TRACE_APP_READY', {
+      fields: {
+        routeHash: typeof window !== 'undefined' ? window.location.hash.slice(0, 80) : '-',
+        stage: config.runtimeMode,
+      },
+    });
+  }, [config.runtimeMode]);
 
   return (
     <AppProviders>

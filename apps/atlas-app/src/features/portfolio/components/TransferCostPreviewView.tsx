@@ -6,6 +6,8 @@ import type {
   TransferCostPreviewVM,
 } from '@atlas/ui';
 import { Badge, Card } from '../../../components/ui';
+import { beginPreviewAttempt, traceClientEvent } from '../../../lib/client-trace';
+import { PreviewDiagnosticsPanel } from './PreviewDiagnosticsPanel';
 import {
   buildTransferCostModalSnapshot,
   deriveTransferCostConfirmationGate,
@@ -20,7 +22,7 @@ export interface TransferCostPreviewViewProps {
   isConfirming?: boolean;
   confirmError?: string | null;
   errorMessage?: string | null;
-  onGenerate: () => void;
+  onGenerate: (traceId?: string) => void;
   onConfirm?: (request: TransferCostConfirmRequest) => void | Promise<void>;
 }
 
@@ -86,6 +88,13 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
   useEffect(() => {
     dispatchFlow({ type: 'PREVIEW_RECEIVED' });
   }, [preview]);
+
+  // HV02 — one trace line per mounted target so a future attempt is attributable.
+  useEffect(() => {
+    traceClientEvent('PREVIEW_UI_RENDERED', {
+      fields: { ticker: preview?.ticker ?? 'ITSA4', stage: state },
+    });
+  }, [preview?.gapId, state]);
 
   const openSecondStep = (): void => {
     dispatchFlow({
@@ -198,8 +207,10 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
 
       <button
         type="button"
-        data-testid="transfer-cost-preview-generate"
-        onClick={onGenerate}
+        data-testid="transfer-cost-preview-button"
+        data-preview-button="true"
+        data-preview-state={state}
+        onClick={() => beginPreviewAttempt(onGenerate)}
         disabled={isLoading}
         style={{
           display: 'inline-flex',
@@ -220,6 +231,8 @@ export const TransferCostPreviewView: React.FC<TransferCostPreviewViewProps> = (
       >
         {isLoading ? 'Gerando prévia…' : 'Pré-visualizar reconstrução'}
       </button>
+
+      <PreviewDiagnosticsPanel />
 
       {state === 'ERROR' && (
         <p style={{ margin: '12px 0 0', fontSize: '0.8125rem', color: colors.negative }}>

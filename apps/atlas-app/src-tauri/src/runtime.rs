@@ -391,12 +391,19 @@ impl LocalRuntimeManager {
             let _ = std::fs::create_dir_all(parent);
         }
 
+        // HV02: preserve the previous session instead of truncating it. A
+        // restart must never destroy the evidence of what the user just did.
+        // Bounded: at most three archived sessions are kept.
         if api_log_path.exists() {
             if let Ok(meta) = std::fs::metadata(&api_log_path) {
-                // Rotate if log exceeds 2MB
-                if meta.len() > 2 * 1024 * 1024 {
-                    let old_log = api_log_path.with_extension("log.old");
-                    let _ = std::fs::rename(&api_log_path, old_log);
+                if meta.len() > 0 {
+                    let stamp = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+                    let archived = api_log_path.with_file_name(format!("api.log.{}", stamp));
+                    let _ = std::fs::rename(&api_log_path, archived);
+                    prune_api_logs(&api_log_path, 3);
                 }
             }
         }
@@ -626,5 +633,27 @@ mod tests {
         let output = sanitize_runtime_text(&format!("{{\"token\":\"{}\"}}\nMARKET_DATA_API_TOKEN={}", secret, secret));
         assert!(!output.contains(secret));
         assert!(output.contains("[REDACTED]"));
+    }
+}
+
+/// HV02 — keeps the most recent archived API logs and nothing more.
+fn prune_api_logs(current: &PathBuf, keep: usize) {
+    let Some(dir) = current.parent() else { return; };
+    let Ok(entries) = std::fs::read_dir(dir) else { return; };
+    let mut archived: Vec<(u64, PathBuf)> = entries
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            let suffix = name.strip_prefix("api.log.")?;
+            if suffix.is_empty() || suffix == "old" || !suffix.chars().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            let stamp = suffix.parse::<u64>().ok()?;
+            Some((stamp, e.path()))
+        })
+        .collect();
+    archived.sort_by(|a, b| b.0.cmp(&a.0));
+    for (_, path) in archived.into_iter().skip(keep) {
+        let _ = std::fs::remove_file(path);
     }
 }
