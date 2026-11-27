@@ -9,6 +9,9 @@ import { PortfolioRoute } from './routes/PortfolioRoute';
 import { PortfolioEvidenceGapsRoute } from './routes/PortfolioEvidenceGapsRoute';
 import { TransferEvidenceRoute } from './routes/TransferEvidenceRoute';
 import { MarketRoute } from './routes/MarketRoute';
+import { RadarRoute } from './routes/RadarRoute';
+import { NewsRoute } from './routes/NewsRoute';
+import { AssetHubRoute } from './routes/AssetHubRoute';
 import { ImportRoute } from './routes/ImportRoute';
 import { TaxRoute } from './routes/TaxRoute';
 import { SettingsRoute } from './routes/SettingsRoute';
@@ -74,6 +77,9 @@ export const App: React.FC = () => {
               <Route path="portfolio/transfer-evidence/:gapId" element={<TransferEvidenceRoute />} />
               <Route path="import" element={<ImportRoute />} />
               <Route path="market" element={<MarketRoute />} />
+              <Route path="radar" element={<RadarRoute />} />
+              <Route path="news" element={<NewsRoute />} />
+              <Route path="assets/:assetId" element={<AssetHubRoute />} />
               <Route path="tax" element={<TaxRoute />} />
               <Route path="settings" element={<SettingsRoute />} />
               <Route

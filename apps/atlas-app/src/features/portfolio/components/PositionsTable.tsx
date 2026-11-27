@@ -369,9 +369,19 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
                   >
                     <td style={{ padding: '16px 20px' }}>
                       <div style={{ display: 'flex', alignItems: 'center' }}>
-                        <span style={{ fontWeight: 600, color: colors.textPrimary, fontSize: '0.9375rem' }}>
+                        <a
+                          href={`#/assets/${encodeURIComponent(pos.assetId)}`}
+                          onClick={(event) => event.stopPropagation()}
+                          data-testid={`open-asset-${ticker}`}
+                          style={{
+                            fontWeight: 600,
+                            color: colors.accent,
+                            fontSize: '0.9375rem',
+                            textDecoration: 'underline',
+                          }}
+                        >
                           {ticker}
-                        </span>
+                        </a>
                         <CopyTickerButton ticker={ticker} />
                       </div>
                     </td>
@@ -494,9 +504,19 @@ export const PositionsTable: React.FC<PositionsTableProps> = ({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontWeight: 800, fontSize: '1.0625rem', color: colors.textPrimary }}>
+                    <a
+                      href={`#/assets/${encodeURIComponent(pos.assetId)}`}
+                      onClick={(event) => event.stopPropagation()}
+                      data-testid={`open-asset-mobile-${ticker}`}
+                      style={{
+                        fontWeight: 800,
+                        fontSize: '1.0625rem',
+                        color: colors.accent,
+                        textDecoration: 'underline',
+                      }}
+                    >
                       {ticker}
-                    </span>
+                    </a>
                     <CopyTickerButton ticker={ticker} />
                     <Badge variant="neutral">{getAssetTypeLabel(pos.assetType)}</Badge>
                     {pos.quote && (

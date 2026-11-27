@@ -1,0 +1,492 @@
+import React, { useMemo } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { colors, borderRadius, spacing, formatCurrency, formatPercentage, formatQuantity } from '@atlas/ui';
+import { Badge, Button, Card, EmptyState } from '../components/ui';
+import { usePortfolio } from '../providers/PortfolioProvider';
+import { usePortfolioValuation } from '../features/portfolio/hooks';
+import { useOpportunityRadar } from '../features/portfolio/useOpportunityRadar';
+import { usePortfolioNews } from '../features/portfolio/usePortfolioNews';
+import { useOpenExternalLink } from '../lib/useOpenExternalLink';
+import {
+  explainRadarItem,
+  newsForAsset,
+  positionForAsset,
+  radarConfidenceLabel,
+  radarItemForAsset,
+} from '../features/assets/view-model';
+import type { PortfolioNewsEventDto } from '../features/portfolio/types';
+
+/**
+ * APP-24A — canonical Asset Hub.
+ *
+ * One predictable page per asset: what it is, whether the user owns it, what
+ * the Radar says and why, and the latest asset-specific news. Every block
+ * degrades independently; no financial value is computed here.
+ */
+
+function formatTimestamp(value: string | null | undefined): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+const SectionTitle: React.FC<{ children: React.ReactNode; id?: string }> = ({ children, id }) => (
+  <h3
+    id={id}
+    style={{
+      margin: 0,
+      fontSize: '1rem',
+      fontWeight: 700,
+      color: colors.textPrimary,
+    }}
+  >
+    {children}
+  </h3>
+);
+
+const sentimentVariant = (
+  sentiment: PortfolioNewsEventDto['sentiment'],
+): 'positive' | 'negative' | 'neutral' => {
+  if (sentiment === 'POSITIVE') return 'positive';
+  if (sentiment === 'NEGATIVE') return 'negative';
+  return 'neutral';
+};
+
+const sentimentLabel: Record<PortfolioNewsEventDto['sentiment'], string> = {
+  POSITIVE: 'Positivo',
+  NEGATIVE: 'Negativo',
+  NEUTRAL: 'Neutro',
+  UNKNOWN: 'Não classificado',
+};
+
+const QuoteBlock: React.FC<{
+  price: string | null;
+  change: number | null;
+  currency: string;
+  asOf: string | null;
+  stale: boolean;
+}> = ({ price, change, currency, asOf, stale }) => (
+  <div>
+    <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Preço atual</div>
+    <div style={{ fontSize: '1.5rem', fontWeight: 700, color: colors.textPrimary }}>
+      {price ? formatCurrency(price, currency) : '—'}
+    </div>
+    <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+      {change != null && (
+        <span
+          style={{
+            fontSize: '0.8125rem',
+            fontWeight: 600,
+            color: change >= 0 ? colors.positive : colors.negative,
+          }}
+        >
+          {formatPercentage(change)}
+        </span>
+      )}
+      {stale && <Badge variant="warning">Cotação desatualizada</Badge>}
+    </div>
+    <div style={{ fontSize: '0.6875rem', color: colors.textMuted, marginTop: '2px' }}>
+      {asOf ? `Atualizado em ${formatTimestamp(asOf)}` : 'Sem cotação disponível'}
+    </div>
+  </div>
+);
+
+export const AssetHubRoute: React.FC = () => {
+  const { assetId = '' } = useParams<{ assetId: string }>();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { selectedPortfolioId } = usePortfolio();
+  const portfolioId = searchParams.get('portfolioId') ?? selectedPortfolioId;
+
+  const { radar, isLoading: radarLoading, isError: radarError, refetch: refetchRadar } =
+    useOpportunityRadar(portfolioId);
+  const { data: valuationRes } = usePortfolioValuation(portfolioId);
+  const { data: newsRes, isLoading: newsLoading, isError: newsError, refetch: refetchNews } =
+    usePortfolioNews(portfolioId);
+
+  const position = useMemo(() => positionForAsset(valuationRes?.data, assetId), [valuationRes?.data, assetId]);
+  const radarItem = useMemo(
+    () => radarItemForAsset(radar, assetId, position?.ticker),
+    [radar, assetId, position?.ticker],
+  );
+  const ticker = radarItem?.ticker ?? position?.ticker ?? null;
+  const news = useMemo(
+    () => newsForAsset(newsRes?.data?.events, ticker),
+    [newsRes?.data?.events, ticker],
+  );
+  const { open: openExternal, copyFailedLink, status: linkStatus } = useOpenExternalLink();
+
+  const name = radarItem?.name ?? (ticker ? `${ticker}` : 'Ativo');
+  const currency = position?.currency ?? 'BRL';
+  const price = position?.quote?.price ?? radarItem?.currentPrice ?? null;
+  const change = radarItem?.dailyChangePercent ?? null;
+  const components = radarItem ? explainRadarItem(radarItem) : [];
+
+  // The hub is always renderable for a valid route id: absence of data is a
+  // state (unowned / no radar / no news), not a 404 page.
+  const notFound = assetId.trim().length === 0;
+
+  return (
+    <div data-testid="asset-hub" style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.lg}px` }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <Button variant="outline" size="sm" onClick={() => navigate(-1)} aria-label="Voltar">
+          ← Voltar
+        </Button>
+        <Link to="/radar" style={{ fontSize: '0.8125rem', color: colors.textSecondary, textDecoration: 'none' }}>
+          Radar
+        </Link>
+        <span style={{ color: colors.textMuted }}>/</span>
+        <span style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>{ticker ?? 'Ativo'}</span>
+      </div>
+
+      {notFound ? (
+        <EmptyState
+          title="Ativo não encontrado neste contexto"
+          description="Não há posição, análise do Radar ou notícia para este ativo na carteira selecionada."
+          actionLabel="Ir para o Radar"
+          onAction={() => navigate('/radar')}
+        />
+      ) : (
+        <>
+          <Card style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '20px', flexWrap: 'wrap' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <h2 style={{ margin: 0, fontSize: '1.625rem', fontWeight: 800, color: colors.textPrimary }}>
+                    {ticker ?? '—'}
+                  </h2>
+                  {position ? (
+                    <Badge variant="info">Na carteira</Badge>
+                  ) : (
+                    <Badge variant="neutral">Fora da carteira</Badge>
+                  )}
+                  {radarItem?.confidence === 'HIGH' && <Badge variant="positive">Destaque no Radar</Badge>}
+                </div>
+                <div style={{ fontSize: '0.9375rem', color: colors.textSecondary, marginTop: '2px' }}>{name}</div>
+                <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: '4px' }}>
+                  {radarItem?.assetType ?? position?.assetType ?? '—'} · {currency} · B3
+                </div>
+              </div>
+              <QuoteBlock
+                price={price}
+                change={change}
+                currency={currency}
+                asOf={position?.quote?.asOf ?? radarItem?.updatedAt ?? null}
+                stale={position?.quoteFreshness === 'STALE' || radarItem?.dataFreshness === 'STALE'}
+              />
+            </div>
+          </Card>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+              gap: `${spacing.base}px`,
+            }}
+          >
+            <Card>
+              <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Minha posição</div>
+              {position ? (
+                <>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 700, color: colors.textPrimary }}>
+                    {formatQuantity(position.quantity)} cotas
+                  </div>
+                  <div style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
+                    Custo médio:{' '}
+                    {position.costBasisStatus === 'KNOWN' && position.averageCost
+                      ? formatCurrency(position.averageCost.amount, position.averageCost.currency)
+                      : '—'}
+                  </div>
+                  {position.costBasisStatus === 'INCOMPLETE' && (
+                    <Badge variant="warning">Custo incompleto</Badge>
+                  )}
+                </>
+              ) : (
+                <div style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
+                  Você não possui este ativo na carteira atual.
+                </div>
+              )}
+            </Card>
+
+            <Card>
+              <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Radar</div>
+              {radarItem ? (
+                <>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 700, color: colors.textPrimary }}>
+                    Score {radarItem.score.toFixed(1)}
+                  </div>
+                  <div style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
+                    {radarConfidenceLabel(radarItem.confidence)} · {formatTimestamp(radarItem.updatedAt)}
+                  </div>
+                </>
+              ) : (
+                <div style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
+                  Sem análise do Radar para este ativo.
+                </div>
+              )}
+            </Card>
+
+            <Card>
+              <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Notícias recentes</div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 700, color: colors.textPrimary }}>{news.length}</div>
+              <div style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
+                {news.length > 0 ? 'Vinculadas a este ativo' : 'Nenhuma notícia recente encontrada'}
+              </div>
+            </Card>
+          </div>
+
+          <Card style={{ display: 'flex', flexDirection: 'column', gap: '12px' }} data-testid="asset-hub-radar">
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+              <SectionTitle>Radar — por que este ativo aparece?</SectionTitle>
+              {radarError && (
+                <Button variant="outline" size="sm" onClick={() => void refetchRadar()}>
+                  Tentar novamente
+                </Button>
+              )}
+            </div>
+            {radarLoading ? (
+              <div style={{ fontSize: '0.875rem', color: colors.textSecondary }}>Carregando análise do Radar…</div>
+            ) : radarError ? (
+              <div style={{ fontSize: '0.875rem', color: colors.negative }}>
+                Não foi possível carregar a análise do Radar.
+              </div>
+            ) : !radarItem ? (
+              <div style={{ fontSize: '0.875rem', color: colors.textSecondary }}>
+                Este ativo não está no Radar atual. <Link to="/radar">Ver Radar completo</Link>
+              </div>
+            ) : (
+              <>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <Badge variant="neutral">Score {radarItem.score.toFixed(1)}</Badge>
+                  <Badge
+                    variant={
+                      radarItem.confidence === 'HIGH'
+                        ? 'positive'
+                        : radarItem.confidence === 'MEDIUM'
+                          ? 'warning'
+                          : 'negative'
+                    }
+                  >
+                    {radarConfidenceLabel(radarItem.confidence)}
+                  </Badge>
+                  <Badge variant={radarItem.dataFreshness === 'FRESH' ? 'positive' : 'warning'}>
+                    {radarItem.dataFreshness === 'FRESH'
+                      ? 'Dados atualizados'
+                      : radarItem.dataFreshness === 'STALE'
+                        ? 'Dados desatualizados'
+                        : 'Qualidade limitada'}
+                  </Badge>
+                  {radarItem.dataProvenance && (
+                    <Badge variant="neutral">
+                      Cobertura {radarItem.dataProvenance.coveragePercent.toFixed(0)}%
+                    </Badge>
+                  )}
+                </div>
+
+                {components.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {components.map((component) => (
+                      <span
+                        key={component.label}
+                        style={{
+                          fontSize: '0.75rem',
+                          color: colors.textSecondary,
+                          border: `1px solid ${colors.border}`,
+                          borderRadius: `${borderRadius.sm}px`,
+                          padding: '2px 8px',
+                        }}
+                      >
+                        {component.label}: {component.value.toFixed(0)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+                  <div>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: colors.positive, marginBottom: '4px' }}>
+                      Fatores favoráveis
+                    </div>
+                    {(radarItem.positives ?? []).map((positive) => (
+                      <div key={positive} style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
+                        • {positive}
+                      </div>
+                    ))}
+                    {(radarItem.positives ?? []).length === 0 && (
+                      <div style={{ fontSize: '0.8125rem', color: colors.textMuted }}>—</div>
+                    )}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: colors.warning, marginBottom: '4px' }}>
+                      Pontos de atenção
+                    </div>
+                    {(radarItem.risks ?? []).map((risk) => (
+                      <div key={risk} style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
+                        • {risk}
+                      </div>
+                    ))}
+                    {(radarItem.risks ?? []).length === 0 && (
+                      <div style={{ fontSize: '0.8125rem', color: colors.textMuted }}>—</div>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </Card>
+
+          <Card style={{ display: 'flex', flexDirection: 'column', gap: '12px' }} data-testid="asset-hub-position">
+            <SectionTitle>Minha posição</SectionTitle>
+            {position ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
+                <div>
+                  <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Quantidade</div>
+                  <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary }}>
+                    {formatQuantity(position.quantity)}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Custo médio</div>
+                  <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary }}>
+                    {position.costBasisStatus === 'KNOWN' && position.averageCost
+                      ? formatCurrency(position.averageCost.amount, position.averageCost.currency)
+                      : '—'}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Custo total</div>
+                  <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary }}>
+                    {position.costBasisStatus === 'KNOWN' && position.totalCost
+                      ? formatCurrency(position.totalCost.amount, position.totalCost.currency)
+                      : '—'}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Valor de mercado</div>
+                  <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary }}>
+                    {position.marketValue
+                      ? formatCurrency(position.marketValue.amount, position.marketValue.currency)
+                      : '—'}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Resultado não realizado</div>
+                  <div
+                    style={{
+                      fontSize: '0.9375rem',
+                      fontWeight: 600,
+                      color:
+                        position.unrealizedGainLoss == null
+                          ? colors.textMuted
+                          : position.unrealizedGainLoss.amount.startsWith('-')
+                            ? colors.negative
+                            : colors.positive,
+                    }}
+                  >
+                    {position.unrealizedGainLoss
+                      ? formatCurrency(position.unrealizedGainLoss.amount, position.unrealizedGainLoss.currency)
+                      : '—'}
+                    {position.unrealizedGainLossPercent ? ` (${formatPercentage(position.unrealizedGainLossPercent)})` : ''}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div style={{ fontSize: '0.875rem', color: colors.textSecondary }}>
+                Você não possui este ativo na carteira atual.{' '}
+                <Link to="/portfolio">Ver carteira</Link>
+              </div>
+            )}
+          </Card>
+
+          <Card style={{ display: 'flex', flexDirection: 'column', gap: '12px' }} data-testid="asset-hub-news">
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+              <SectionTitle>Últimas notícias</SectionTitle>
+              <Button variant="outline" size="sm" onClick={() => void refetchNews()} disabled={newsLoading}>
+                {newsLoading ? 'Atualizando…' : 'Atualizar notícias'}
+              </Button>
+            </div>
+            {newsLoading ? (
+              <div style={{ fontSize: '0.875rem', color: colors.textSecondary }}>Carregando notícias…</div>
+            ) : newsError ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ fontSize: '0.875rem', color: colors.negative }}>
+                  Não foi possível carregar as notícias.
+                </div>
+                <Button variant="outline" size="sm" onClick={() => void refetchNews()}>
+                  Tentar novamente
+                </Button>
+              </div>
+            ) : news.length === 0 ? (
+              <div style={{ fontSize: '0.875rem', color: colors.textSecondary }}>
+                Nenhuma notícia recente encontrada para este ativo.
+              </div>
+            ) : (
+              <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {news.slice(0, 10).map((event) => (
+                  <li
+                    key={event.canonicalEventId || event.id}
+                    data-testid={`asset-news-${event.canonicalEventId || event.id}`}
+                    style={{ borderTop: `1px solid ${colors.border}`, paddingTop: '10px' }}
+                  >
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <Badge variant={sentimentVariant(event.sentiment)}>{sentimentLabel[event.sentiment]}</Badge>
+                      <span style={{ fontSize: '0.6875rem', color: colors.textMuted }}>
+                        {event.sources?.[0]?.name ?? event.provider} · {formatTimestamp(event.publishedAt)}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.875rem', fontWeight: 600, color: colors.textPrimary, marginTop: '4px' }}>
+                      {event.headline}
+                    </div>
+                    {event.summary && (
+                      <div style={{ fontSize: '0.8125rem', color: colors.textSecondary, marginTop: '2px' }}>
+                        {event.summary.slice(0, 220)}
+                        {event.summary.length > 220 ? '…' : ''}
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      {(event.primaryTickers ?? []).map((assetTicker) => (
+                        <Link
+                          key={assetTicker}
+                          to={`/assets/${encodeURIComponent(assetId)}?portfolioId=${encodeURIComponent(portfolioId ?? '')}`}
+                          style={{ fontSize: '0.75rem', color: colors.accent, textDecoration: 'none' }}
+                        >
+                          {assetTicker}
+                        </Link>
+                      ))}
+                      {event.sources?.[0]?.url && (
+                        <button
+                          type="button"
+                          onClick={() => void openExternal(event.sources[0]!.url!)}
+                          style={{
+                            marginLeft: 'auto',
+                            background: 'none',
+                            border: 'none',
+                            color: colors.accent,
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            minHeight: '32px',
+                          }}
+                        >
+                          Abrir notícia →
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {linkStatus.errorMessage && (
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.75rem', color: colors.warning }}>{linkStatus.errorMessage}</span>
+                <Button variant="outline" size="sm" onClick={() => void copyFailedLink()}>
+                  {linkStatus.justCopied ? 'Link copiado' : 'Copiar link'}
+                </Button>
+              </div>
+            )}
+          </Card>
+        </>
+      )}
+    </div>
+  );
+};

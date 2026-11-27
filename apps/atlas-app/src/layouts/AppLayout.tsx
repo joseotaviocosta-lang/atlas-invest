@@ -41,6 +41,10 @@ export const AppLayout: React.FC = () => {
         return '📥';
       case 'market':
         return '📈';
+      case 'radar':
+        return '◎';
+      case 'news':
+        return '▤';
       case 'tax':
         return '📑';
       case 'ai':
@@ -59,6 +63,9 @@ export const AppLayout: React.FC = () => {
     if (location.pathname === '/settings' || location.pathname.startsWith('/settings/')) {
       return 'Configurações';
     }
+    if (location.pathname === '/radar') return 'Radar';
+    if (location.pathname === '/news') return 'Notícias';
+    if (location.pathname.startsWith('/assets/')) return 'Ativo';
     const currentItem = CANONICAL_NAV_ITEMS.find(
       (item) => location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)
     );
@@ -67,11 +74,11 @@ export const AppLayout: React.FC = () => {
 
   // Mobile canonical 5 bottom tabs
   const mobileTabs = [
-    { id: 'today', path: '/today', label: 'Hoje', icon: '📅' },
-    { id: 'portfolio', path: '/portfolio', label: 'Carteira', icon: '💼' },
-    { id: 'market', path: '/market', label: 'Mercado', icon: '📈' },
-    { id: 'tax', path: '/tax', label: 'Fiscal', icon: '📑' },
-    { id: 'settings', path: '/settings', label: 'Perfil', icon: '👤' },
+    { id: 'today', path: '/today', label: 'Hoje', icon: '◉' },
+    { id: 'portfolio', path: '/portfolio', label: 'Carteira', icon: '▦' },
+    { id: 'market', path: '/market', label: 'Mercado', icon: '⇄' },
+    { id: 'tax', path: '/tax', label: 'Fiscal', icon: '§' },
+    { id: 'settings', path: '/settings', label: 'Perfil', icon: '◍' },
   ];
 
   return (
@@ -147,8 +154,10 @@ export const AppLayout: React.FC = () => {
           {[
             { id: 'today', path: '/today', label: 'Hoje', shortcut: 'Ctrl+1' },
             { id: 'portfolio', path: '/portfolio', label: 'Carteira', shortcut: 'Ctrl+2' },
+            { id: 'radar', path: '/radar', label: 'Radar' },
             { id: 'import', path: '/import', label: 'Importar', shortcut: 'Ctrl+3' },
             { id: 'market', path: '/market', label: 'Mercado', shortcut: 'Ctrl+4' },
+            { id: 'news', path: '/news', label: 'Notícias' },
             { id: 'tax', path: '/tax', label: 'Fiscal', shortcut: 'Ctrl+5' },
             { id: 'ai', path: '/ai', label: 'IA' },
             { id: 'settings', path: '/settings', label: 'Configurações' },
@@ -384,6 +393,40 @@ export const AppLayout: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px` }}>
+            <NavLink
+              to="/radar"
+              aria-label="Radar"
+              data-testid="mobile-radar-link"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minWidth: '44px',
+                minHeight: '44px',
+                textDecoration: 'none',
+                fontSize: '1.125rem',
+                color: location.pathname === '/radar' ? colors.accent : colors.textSecondary,
+              }}
+            >
+              ◎
+            </NavLink>
+            <NavLink
+              to="/news"
+              aria-label="Notícias"
+              data-testid="mobile-news-link"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minWidth: '44px',
+                minHeight: '44px',
+                textDecoration: 'none',
+                fontSize: '1.125rem',
+                color: location.pathname === '/news' ? colors.accent : colors.textSecondary,
+              }}
+            >
+              ▤
+            </NavLink>
             <NotificationBellButton />
             <PortfolioSwitcher />
             <NavLink
