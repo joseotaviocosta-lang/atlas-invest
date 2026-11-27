@@ -4,6 +4,27 @@ import { PRISMA_CLIENT } from '../database/tokens';
 import { getPrismaClient } from '@atlas/database';
 import { telemetry, TelemetrySnapshot } from '@atlas/logger';
 import { Public } from '../auth/decorators/public.decorator';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+/**
+ * Expected migration count: read from the packaged runtime manifest so the
+ * baseline follows the repository instead of a hardcoded constant (R3 added
+ * migration 54). Falls back to the current known baseline outside the pilot.
+ */
+function resolveExpectedMigrations(): number {
+  try {
+    const manifestPath = path.join(__dirname, '..', 'runtime-manifest.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+      schemaExpectedMigrations?: unknown;
+    };
+    const value = Number(manifest.schemaExpectedMigrations);
+    if (Number.isInteger(value) && value > 0) return value;
+  } catch {
+    // Dev/test environments have no runtime manifest.
+  }
+  return 54;
+}
 
 type AtlasPrismaClient = ReturnType<typeof getPrismaClient>;
 
@@ -59,6 +80,7 @@ export class HealthController {
     @Res({ passthrough: true }) res: Response,
     @Query('telemetry') includeTelemetry?: string,
   ): Promise<ReadyCheckResponse> {
+    const expectedMigrations = resolveExpectedMigrations();
     const checks: {
       database: string;
       migrations: {
@@ -71,7 +93,7 @@ export class HealthController {
       database: 'unknown',
       migrations: {
         applied: 0,
-        expected: 53,
+        expected: expectedMigrations,
         status: 'mismatch',
       },
     };
@@ -83,14 +105,14 @@ export class HealthController {
         telemetry.recordDbLatency(Date.now() - start, true);
         checks.database = 'connected';
 
-        // Migration count check (canonical 53 migrations release baseline)
+        // Migration count check (baseline comes from the runtime manifest)
         const migrationRows = await this.prisma.$queryRawUnsafe<
           { count: string | number | bigint }[]
         >('SELECT COUNT(*) as count FROM _prisma_migrations WHERE finished_at IS NOT NULL');
         const appliedCount = migrationRows[0] ? Number(migrationRows[0].count) : 0;
         checks.migrations.applied = appliedCount;
 
-        if (appliedCount >= 53) {
+        if (appliedCount >= expectedMigrations) {
           checks.migrations.status = 'up_to_date';
         } else {
           checks.migrations.status = 'mismatch';
@@ -98,7 +120,7 @@ export class HealthController {
           return {
             status: 'error',
             database: 'connected',
-            error: `Database migrations mismatch: ${appliedCount}/53 applied`,
+            error: `Database migrations mismatch: ${appliedCount}/${expectedMigrations} applied`,
             checks,
             timestamp: new Date().toISOString(),
           };
