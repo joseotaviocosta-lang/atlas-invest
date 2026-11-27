@@ -135,6 +135,8 @@ model Portfolio {
   newsSyncState          PortfolioNewsSyncState?
   newsEventStates        PortfolioNewsEventStateRecord[]
   newsAlertHistories     PortfolioNewsAlertHistoryRecord[]
+  documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[]
+  documentaryEvidenceReviews DocumentaryEvidenceReviewRecord[]
 
   @@index([userId])
   @@map("portfolios")
@@ -183,6 +185,7 @@ model Asset {
   watchlistItems          WatchlistItem[]
   fiscalProfiles          AssetFiscalProfileRecord[]
   transferCostReconstructions TransferCostReconstructionRecord[]
+  documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[]
 
   @@unique([ticker, exchange])
   @@index([ticker])
@@ -227,6 +230,7 @@ model Transaction {
   rectificationsAsCompensating  TransactionRectificationRecord[] @relation("RectificationCompensating")
   rectificationsAsReplacement   TransactionRectificationRecord[] @relation("RectificationReplacement")
   transferCostReconstructionsAsSource TransferCostReconstructionRecord[] @relation("TransferCostReconstructionSource")
+  documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[] @relation("DocumentaryEvidenceSourceTransfer")
 
   @@unique([portfolioId, provider, externalId], name: "portfolio_provider_external_id_unique")
   @@index([portfolioId, tradeDate, createdAt, id])
@@ -1888,6 +1892,7 @@ model TransferCostReconstructionRecord {
   account        Account                                @relation(fields: [accountId, portfolioId], references: [id, portfolioId], onDelete: Restrict)
   sourceTransfer Transaction                            @relation("TransferCostReconstructionSource", fields: [sourceTransferTransactionId], references: [id], onDelete: Restrict)
   lots           TransferCostReconstructionLotRecord[]
+  documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[]
 
   @@index([portfolioId, status], map: "transfer_cost_reconstruction_portfolio_status_idx")
   @@index([assetId], map: "transfer_cost_reconstruction_asset_idx")
@@ -1914,4 +1919,69 @@ model TransferCostReconstructionLotRecord {
 
   @@index([reconstructionId], map: "transfer_cost_reconstruction_lot_reconstruction_idx")
   @@map("transfer_cost_reconstruction_lots")
+}
+
+/// APP-23D-R3B-R3A-R3 - documentary evidence artifact (append-only).
+/// Separates the *financial* reconstruction from the *documentary* dimension:
+/// attaching a document never rewrites the financial event.
+model DocumentaryEvidenceArtifactRecord {
+  id                          String   @id @default(uuid()) @db.Uuid
+  eventId                     String   @unique @map("event_id") @db.VarChar(64)
+  portfolioId                 String   @map("portfolio_id") @db.Uuid
+  assetId                     String   @map("asset_id") @db.Uuid
+  reconstructionId            String?  @map("reconstruction_id") @db.Uuid
+  sourceTransferTransactionId String?  @map("source_transfer_transaction_id") @db.Uuid
+  gapId                       String   @map("gap_id") @db.VarChar(64)
+  documentType                String   @map("document_type") @db.VarChar(40)
+  originalFilename            String   @map("original_filename") @db.VarChar(255)
+  mimeType                    String   @map("mime_type") @db.VarChar(80)
+  fileSize                    BigInt   @map("file_size")
+  contentHash                 String   @map("content_hash") @db.VarChar(64)
+  storageReference            String   @map("storage_reference") @db.VarChar(500)
+  status                      String   @default("UPLOADED") @db.VarChar(30)
+  sourceDescription           String?  @map("source_description") @db.VarChar(500)
+  documentDate                DateTime? @map("document_date") @db.Date
+  institution                 String?  @db.VarChar(255)
+  notes                       String?  @db.VarChar(2000)
+  uploadedBy                  String   @map("uploaded_by") @db.VarChar(255)
+  uploadedAt                  DateTime @map("uploaded_at") @db.Timestamptz(6)
+  createdAt                   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  portfolio      Portfolio                        @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  asset          Asset                            @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  reconstruction TransferCostReconstructionRecord? @relation(fields: [reconstructionId], references: [id], onDelete: Restrict)
+  sourceTransfer Transaction?                     @relation("DocumentaryEvidenceSourceTransfer", fields: [sourceTransferTransactionId], references: [id], onDelete: Restrict)
+  reviews        DocumentaryEvidenceReviewRecord[]
+
+  @@unique([portfolioId, gapId, contentHash, documentType], map: "documentary_evidence_dedupe_uniq")
+  @@index([portfolioId, gapId], map: "documentary_evidence_gap_idx")
+  @@index([assetId], map: "documentary_evidence_asset_idx")
+  @@map("documentary_evidence_artifacts")
+}
+
+/// APP-23D-R3B-R3A-R3 - append-only review events for documentary artifacts.
+/// The current documentary state is always derived from these events.
+model DocumentaryEvidenceReviewRecord {
+  id                  String   @id @default(uuid()) @db.Uuid
+  eventId             String   @unique @map("event_id") @db.VarChar(64)
+  artifactId          String   @map("artifact_id") @db.Uuid
+  portfolioId         String   @map("portfolio_id") @db.Uuid
+  reviewerPrincipalId String   @map("reviewer_principal_id") @db.VarChar(255)
+  previousStatus      String   @map("previous_status") @db.VarChar(30)
+  newStatus           String   @map("new_status") @db.VarChar(40)
+  reason              String   @db.VarChar(500)
+  fieldCoverage       Json?    @map("field_coverage")
+  conflictDetected    Boolean  @default(false) @map("conflict_detected")
+  conflictSummary     String?  @map("conflict_summary") @db.VarChar(500)
+  policyVersion       String   @map("policy_version") @db.VarChar(80)
+  notes               String?  @db.VarChar(2000)
+  reviewedAt          DateTime @map("reviewed_at") @db.Timestamptz(6)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  artifact  DocumentaryEvidenceArtifactRecord @relation(fields: [artifactId], references: [id], onDelete: Cascade)
+  portfolio Portfolio                          @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+
+  @@index([artifactId, reviewedAt], map: "documentary_review_artifact_idx")
+  @@map("documentary_evidence_reviews")
 }

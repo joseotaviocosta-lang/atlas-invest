@@ -6,6 +6,7 @@ import { usePortfolio } from '../providers/PortfolioProvider';
 import { useTransferEvidence } from '../features/portfolio/hooks';
 import { TransferEvidenceDetail } from '../features/portfolio/components/TransferEvidenceDetail';
 import { TransferCostPreviewSection } from '../features/portfolio/components/TransferCostPreviewSection';
+import { DocumentaryEvidenceSection } from '../features/portfolio/components/DocumentaryEvidenceSection';
 import { useMountTrace } from '../lib/route-trace';
 import { shortId, traceClientEvent } from '../lib/client-trace';
 
@@ -100,6 +101,9 @@ export const TransferEvidenceRoute: React.FC = () => {
       ) : (
         <>
           <TransferEvidenceDetail record={record} />
+          {portfolioId ? (
+            <DocumentaryEvidenceSection portfolioId={portfolioId} gapId={record.gapId} />
+          ) : null}
           {portfolioId ? (
             <TransferCostPreviewSection
               key={`${portfolioId}:${record.gapId}`}

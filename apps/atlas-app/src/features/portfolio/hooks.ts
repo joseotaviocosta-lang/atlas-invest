@@ -308,3 +308,46 @@ export function useUpdateMarketData(portfolioId: string | null) {
     },
   });
 }
+
+export function useDocumentaryEvidence(portfolioId: string | null, gapId: string | null) {
+  return useQuery<{ data: import('./api').DocumentaryEvidenceReadModel }>({
+    queryKey: ['documentary-evidence', portfolioId, gapId],
+    queryFn: () => {
+      if (!portfolioId || !gapId) throw new Error('No documentary evidence target');
+      return portfolioApi.getDocumentaryEvidence(portfolioId, gapId);
+    },
+    enabled: Boolean(portfolioId && gapId),
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useUploadDocumentaryEvidence(portfolioId: string | null, gapId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Parameters<typeof portfolioApi.uploadDocumentaryEvidence>[1]) => {
+      if (!portfolioId) throw new Error('No portfolio selected');
+      return portfolioApi.uploadDocumentaryEvidence(portfolioId, body);
+    },
+    onSuccess: () => {
+      if (portfolioId) {
+        void queryClient.invalidateQueries({ queryKey: ['documentary-evidence', portfolioId, gapId] });
+      }
+    },
+  });
+}
+
+export function useReviewDocumentaryEvidence(portfolioId: string | null, gapId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { artifactId: string; body: Parameters<typeof portfolioApi.reviewDocumentaryEvidence>[2] }) => {
+      if (!portfolioId) throw new Error('No portfolio selected');
+      return portfolioApi.reviewDocumentaryEvidence(portfolioId, input.artifactId, input.body);
+    },
+    onSuccess: () => {
+      if (portfolioId) {
+        void queryClient.invalidateQueries({ queryKey: ['documentary-evidence', portfolioId, gapId] });
+      }
+    },
+  });
+}

@@ -147,6 +147,8 @@ import {
   RectifyPortfolioTransactionUseCase,
 } from './transactions';
 import { CostEvidenceUseCase, CostEvidenceAssessmentUseCase } from './cost-evidence';
+import { DocumentaryEvidenceService } from './documentary/documentary-evidence.service';
+import { DocumentaryEvidenceStorage } from './documentary/documentary-evidence.storage';
 import { GetTaxIntelligenceUseCase } from './tax-intelligence';
 import {
   ConfirmPortfolioImportUseCase,
@@ -312,6 +314,8 @@ const USE_CASES = [
 @Module({
   imports: [DatabaseModule, HistoricalMarketDataModule],
   providers: [
+    DocumentaryEvidenceService,
+    DocumentaryEvidenceStorage,
     ...USE_CASES,
     { provide: TAX_RULE_REGISTRY, useValue: PRODUCTION_TAX_RULE_REGISTRY },
     { provide: TAX_INPUT_PROVIDER, useClass: PersistedTaxInputProvider },
@@ -330,6 +334,8 @@ const USE_CASES = [
   ],
   exports: [
     ...USE_CASES,
+    DocumentaryEvidenceService,
+    DocumentaryEvidenceStorage,
     SourceSyncExecutorRegistry,
     TAX_RULE_REGISTRY,
     TAX_INPUT_PROVIDER,

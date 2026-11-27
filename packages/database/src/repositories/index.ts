@@ -56,3 +56,4 @@ export * from './asset-fiscal-profile.interface';
 export * from './asset-fiscal-profile.repository';
 
 export * from './transfer-cost-reconstruction.repository';
+export * from './documentary-evidence.repository';

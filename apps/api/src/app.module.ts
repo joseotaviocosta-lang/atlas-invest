@@ -13,6 +13,7 @@ import { PortfolioImportsModule } from './modules/imports/imports.module';
 import { IntegrationReviewsModule } from './modules/reviews/reviews.module';
 import { IntegrationsModule } from './modules/integrations/integrations.module';
 import { PerformanceModule } from './modules/performance/performance.module';
+import { DocumentaryEvidenceModule } from './modules/documentary/documentary-evidence.module';
 import { FiscalModule } from './modules/fiscal/fiscal.module';
 import { AiModule } from './modules/ai/ai.module';
 import { BenchmarkModule } from './modules/benchmarks/benchmark.module';
@@ -51,6 +52,7 @@ import {
     IntegrationReviewsModule,
     IntegrationsModule,
     PerformanceModule,
+    DocumentaryEvidenceModule,
     FiscalModule,
     AiModule,
     BenchmarkModule,

@@ -16,6 +16,50 @@ import type {
   RawTransferCostPreview,
 } from '@atlas/ui';
 
+export interface DocumentaryEvidenceReviewDto {
+  eventId: string;
+  newStatus: string;
+  reason: string;
+  fieldCoverage: Record<string, string> | null;
+  conflictDetected: boolean;
+  reviewedAt: string;
+  reviewerPrincipalId: string;
+}
+
+export interface DocumentaryEvidenceArtifactDto {
+  id: string;
+  eventId: string;
+  documentType: string;
+  originalFilename: string;
+  mimeType: string;
+  fileSize: string;
+  contentHash: string;
+  contentHashShort: string;
+  documentDate: string | null;
+  institution: string | null;
+  sourceDescription: string | null;
+  notes: string | null;
+  uploadedAt: string;
+  uploadedBy: string;
+  fileAvailable: boolean;
+  reviews: DocumentaryEvidenceReviewDto[];
+}
+
+export interface DocumentaryEvidenceReadModel {
+  gapId: string;
+  portfolioId: string;
+  assetId: string;
+  reconstructionEventId: string | null;
+  originEvidenceStrength: string;
+  currentEvidenceStrength: string;
+  state: string;
+  primaryDocumentAccepted: boolean;
+  hasConflict: boolean;
+  coverage: Record<string, string>;
+  policyVersion: string;
+  artifacts: DocumentaryEvidenceArtifactDto[];
+}
+
 export interface TransferCostReconstructionReceipt {
   reconstructionEventId: string;
   sourceTransferId: string;
@@ -214,6 +258,51 @@ export const portfolioApi = {
       `/api/v1/portfolios/${portfolioId}/performance/transfer-evidence/${encodeURIComponent(
         gapId
       )}/confirm`,
+      body
+    );
+  },
+
+  async getDocumentaryEvidence(
+    portfolioId: string,
+    gapId: string
+  ): Promise<{ data: DocumentaryEvidenceReadModel }> {
+    return apiClient.get<{ data: DocumentaryEvidenceReadModel }>(
+      `/api/v1/portfolios/${portfolioId}/documentary-evidence?gapId=${encodeURIComponent(gapId)}`
+    );
+  },
+
+  async uploadDocumentaryEvidence(
+    portfolioId: string,
+    body: {
+      reconstructionEventId: string;
+      documentType: string;
+      originalFilename: string;
+      mimeType: string;
+      contentBase64: string;
+      documentDate?: string | null;
+      institution?: string | null;
+      notes?: string | null;
+      sourceDescription?: string | null;
+    }
+  ): Promise<{ data: DocumentaryEvidenceReadModel }> {
+    return apiClient.post<{ data: DocumentaryEvidenceReadModel }>(
+      `/api/v1/portfolios/${portfolioId}/documentary-evidence`,
+      body
+    );
+  },
+
+  async reviewDocumentaryEvidence(
+    portfolioId: string,
+    artifactId: string,
+    body: {
+      action: 'ACCEPT_AS_PRIMARY' | 'ACCEPT_AS_SUPPORTING' | 'REJECT';
+      reason: string;
+      fieldCoverage: Record<string, string>;
+      notes?: string | null;
+    }
+  ): Promise<{ data: DocumentaryEvidenceReadModel }> {
+    return apiClient.post<{ data: DocumentaryEvidenceReadModel }>(
+      `/api/v1/portfolios/${portfolioId}/documentary-evidence/${artifactId}/review`,
       body
     );
   },
