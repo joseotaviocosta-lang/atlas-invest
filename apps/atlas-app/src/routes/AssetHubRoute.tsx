@@ -15,6 +15,7 @@ import {
   radarItemForAsset,
 } from '../features/assets/view-model';
 import {
+  useMarketInstrument,
   useRadarHistory,
   useToggleWatchlist,
   useWatchlist,
@@ -115,6 +116,8 @@ export const AssetHubRoute: React.FC = () => {
   const toggleWatch = useToggleWatchlist();
   const { data: historyRes, isLoading: historyLoading, isError: historyError } =
     useRadarHistory(portfolioId, assetId);
+  const { data: catalogRes } = useMarketInstrument(assetId);
+  const catalog = catalogRes?.data ?? null;
   const watched = watchedAssetIds(watchlistRes?.data);
   const history = historyRes?.data ?? null;
 
@@ -123,7 +126,7 @@ export const AssetHubRoute: React.FC = () => {
     () => radarItemForAsset(radar, assetId, position?.ticker),
     [radar, assetId, position?.ticker],
   );
-  const ticker = radarItem?.ticker ?? position?.ticker ?? null;
+  const ticker = radarItem?.ticker ?? position?.ticker ?? catalog?.ticker ?? null;
   const peers = useMemo(
     () =>
       allRankedRadarItems(radar)
@@ -144,9 +147,10 @@ export const AssetHubRoute: React.FC = () => {
   const news = useMemo(() => newsItems.map((item) => item.event), [newsItems]);
   const { open: openExternal, copyFailedLink, status: linkStatus } = useOpenExternalLink();
 
-  const name = radarItem?.name ?? (ticker ? `${ticker}` : 'Ativo');
-  const currency = position?.currency ?? 'BRL';
-  const price = position?.quote?.price ?? radarItem?.currentPrice ?? null;
+  const name = radarItem?.name ?? catalog?.name ?? (ticker ? `${ticker}` : 'Ativo');
+  const currency = position?.currency ?? catalog?.currency ?? 'BRL';
+  const price =
+    position?.quote?.price ?? radarItem?.currentPrice ?? catalog?.latestQuote?.close ?? null;
   const change = radarItem?.dailyChangePercent ?? null;
   const components = radarItem ? explainRadarItem(radarItem) : [];
 
@@ -217,14 +221,19 @@ export const AssetHubRoute: React.FC = () => {
                 </div>
                 <div style={{ fontSize: '0.9375rem', color: colors.textSecondary, marginTop: '2px' }}>{name}</div>
                 <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: '4px' }}>
-                  {radarItem?.assetType ?? position?.assetType ?? '—'} · {currency} · B3
+                  {radarItem?.assetType ?? position?.assetType ?? catalog?.assetType ?? '—'} · {currency} · B3
+                  {catalog?.sector ? ` · ${catalog.sector}` : ''}
                 </div>
               </div>
               <QuoteBlock
                 price={price}
                 change={change}
                 currency={currency}
-                asOf={position?.quote?.asOf ?? radarItem?.updatedAt ?? null}
+                asOf={
+                  position?.quote?.asOf ??
+                  radarItem?.updatedAt ??
+                  (catalog?.latestQuote ? `${catalog.latestQuote.date}T00:00:00.000Z` : null)
+                }
                 stale={position?.quoteFreshness === 'STALE' || radarItem?.dataFreshness === 'STALE'}
               />
             </div>

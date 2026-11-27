@@ -22,6 +22,7 @@ import { CalendarsModule } from './modules/calendars/calendars.module';
 import { MacroModule } from './modules/macro/macro.module';
 import { IngestionModule } from './ingestion/ingestion.module';
 import { WatchlistModule } from './modules/watchlist/watchlist.module';
+import { MarketCatalogModule } from './modules/market-catalog/market-catalog.module';
 import { MarketModule } from './modules/market/market.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PrivacyModule } from './modules/privacy/privacy.module';
@@ -61,6 +62,7 @@ import {
     MacroModule,
     IngestionModule,
     WatchlistModule,
+    MarketCatalogModule,
     MarketModule,
     NotificationsModule,
     PrivacyModule,

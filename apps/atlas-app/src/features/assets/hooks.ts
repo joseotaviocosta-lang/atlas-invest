@@ -1,5 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { assetsApi, type RadarHistoryResponseDto, type WatchlistItemDto } from './api';
+import {
+  assetsApi,
+  type MarketCatalogSummaryDto,
+  type MarketInstrumentDto,
+  type RadarHistoryResponseDto,
+  type WatchlistItemDto,
+} from './api';
 
 /** APP-24B — watchlist state and Radar signal history (read-only finances). */
 
@@ -41,4 +47,37 @@ export function useRadarHistory(portfolioId: string | null, assetId: string | nu
 
 export function watchedAssetIds(items: readonly WatchlistItemDto[] | undefined): Set<string> {
   return new Set((items ?? []).map((item) => item.assetId));
+}
+
+export function useMarketCatalogSummary() {
+  return useQuery<{ data: MarketCatalogSummaryDto }>({
+    queryKey: ['market-catalog-summary'],
+    queryFn: () => assetsApi.getMarketSummary(),
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useMarketInstrument(assetId: string | null) {
+  return useQuery<{ data: MarketInstrumentDto | null }>({
+    queryKey: ['market-instrument', assetId],
+    queryFn: () => {
+      if (!assetId) throw new Error('No asset id');
+      return assetsApi.getMarketInstrument(assetId);
+    },
+    enabled: Boolean(assetId),
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useRefreshMarketUniverse() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { limit?: number; dryRun?: boolean }) => assetsApi.refreshMarketUniverse(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['market-catalog-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['opportunity-radar'] });
+    },
+  });
 }

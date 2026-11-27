@@ -6,6 +6,7 @@ import { usePortfolio } from '../providers/PortfolioProvider';
 import { usePortfolioValuation } from '../features/portfolio/hooks';
 import { useOpportunityRadar } from '../features/portfolio/useOpportunityRadar';
 import { useToggleWatchlist, useWatchlist, watchedAssetIds } from '../features/assets/hooks';
+import { MarketUniverseCard } from '../features/assets/components/MarketUniverseCard';
 import type { OpportunityRadarItemDto } from '../features/portfolio/types';
 import {
   allRankedRadarItems,
@@ -333,6 +334,8 @@ export const RadarRoute: React.FC = () => {
           </div>
         </div>
       </Card>
+
+      <MarketUniverseCard />
 
       {outsideHighlights.length > 0 && (
         <Card

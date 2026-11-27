@@ -188,6 +188,7 @@ model Asset {
   transferCostReconstructions TransferCostReconstructionRecord[]
   documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[]
   radarSnapshots              RadarSnapshotRecord[]
+  marketInstrument            MarketInstrumentRecord?
 
   @@unique([ticker, exchange])
   @@index([ticker])
@@ -2007,4 +2008,54 @@ model RadarSnapshotRecord {
   @@unique([portfolioId, assetId, analyzedAt], map: "radar_snapshot_identity")
   @@index([portfolioId, assetId, analyzedAt], map: "radar_snapshot_asset_idx")
   @@map("radar_snapshots")
+}
+
+/// APP-24C - catalog metadata for an asset known by the market (never a position).
+model MarketInstrumentRecord {
+  assetId        String   @id @map("asset_id") @db.Uuid
+  ticker         String   @db.VarChar(50)
+  exchange       String   @db.VarChar(50)
+  assetType      String   @map("asset_type") @db.VarChar(50)
+  sector         String?  @db.VarChar(120)
+  subsector      String?  @db.VarChar(120)
+  status         String   @default("ACTIVE") @db.VarChar(20)
+  coverageState  String   @default("NONE") @map("coverage_state") @db.VarChar(32)
+  historyDays    Int      @default(0) @map("history_days")
+  lastQuoteDate  DateTime? @map("last_quote_date") @db.Date
+  source         String   @db.VarChar(40)
+  sourceVersion  String   @map("source_version") @db.VarChar(40)
+  firstSeenAt    DateTime @map("first_seen_at") @db.Timestamptz(6)
+  lastSeenAt     DateTime @map("last_seen_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([ticker, exchange], map: "market_instrument_ticker_exchange_uniq")
+  @@index([coverageState], map: "market_instrument_coverage_idx")
+  @@index([sector], map: "market_instrument_sector_idx")
+  @@map("market_instruments")
+}
+
+/// APP-24C - append-only ingestion run log.
+model MarketIngestionRunRecord {
+  id              String   @id @default(uuid()) @db.Uuid
+  source          String   @db.VarChar(40)
+  mode            String   @db.VarChar(16)
+  requestedLimit  Int      @map("requested_limit")
+  discovered      Int      @default(0)
+  requested       Int      @default(0)
+  insertedAssets  Int      @default(0) @map("inserted_assets")
+  updatedAssets   Int      @default(0) @map("updated_assets")
+  quotesWritten   Int      @default(0) @map("quotes_written")
+  skipped         Int      @default(0)
+  failed          Int      @default(0)
+  providerCalls   Int      @default(0) @map("provider_calls")
+  durationMs      Int      @default(0) @map("duration_ms")
+  startedAt       DateTime @map("started_at") @db.Timestamptz(6)
+  completedAt     DateTime @map("completed_at") @db.Timestamptz(6)
+  errorSummary    String?  @map("error_summary") @db.VarChar(1000)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([startedAt], map: "market_ingestion_run_started_idx")
+  @@map("market_ingestion_runs")
 }

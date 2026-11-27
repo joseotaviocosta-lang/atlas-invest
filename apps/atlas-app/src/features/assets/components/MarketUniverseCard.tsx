@@ -1,0 +1,159 @@
+import React, { useState } from 'react';
+import { colors, borderRadius } from '@atlas/ui';
+import { Badge, Button, Card } from '../../../components/ui';
+import {
+  useMarketCatalogSummary,
+  useRefreshMarketUniverse,
+} from '../hooks';
+import type { IngestionResultDto } from '../api';
+
+/**
+ * APP-24C — market universe status (catalog coverage + bounded ingestion).
+ *
+ * This is catalog metadata only: refreshing the universe never creates a
+ * position, transaction or any financial fact.
+ */
+
+function formatTimestamp(value: string | null | undefined): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+export const MarketUniverseCard: React.FC = () => {
+  const { data, isLoading, isError, refetch } = useMarketCatalogSummary();
+  const refresh = useRefreshMarketUniverse();
+  const [result, setResult] = useState<IngestionResultDto | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const summary = data?.data ?? null;
+
+  const handleRefresh = async (): Promise<void> => {
+    setError(null);
+    try {
+      const response = await refresh.mutateAsync({ limit: 20 });
+      setResult(response.data);
+      void refetch();
+    } catch (refreshError) {
+      setError(
+        refreshError instanceof Error
+          ? refreshError.message
+          : 'Não foi possível atualizar o universo de mercado.',
+      );
+    }
+  };
+
+  return (
+    <Card data-testid="market-universe-card" style={{ padding: '1rem 1.25rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+        <div>
+          <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: colors.textPrimary }}>
+            Universo de mercado
+          </div>
+          <div style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
+            Ativos que o Atlas conhece (sem criar posição). Fonte: BRAPI.
+          </div>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void handleRefresh()}
+          disabled={refresh.isPending}
+          data-testid="market-universe-refresh"
+        >
+          {refresh.isPending ? 'Atualizando universo…' : 'Atualizar universo'}
+        </Button>
+      </div>
+
+      {isLoading ? (
+        <div style={{ marginTop: '10px', fontSize: '0.8125rem', color: colors.textMuted }}>
+          Carregando catálogo…
+        </div>
+      ) : isError ? (
+        <div style={{ marginTop: '10px', display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <span style={{ fontSize: '0.8125rem', color: colors.negative }}>
+            Não foi possível carregar o universo de mercado.
+          </span>
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>
+            Tentar novamente
+          </Button>
+        </div>
+      ) : summary ? (
+        <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', marginTop: '10px', alignItems: 'center' }}>
+          <div>
+            <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Catalogados</div>
+            <div style={{ fontSize: '1.125rem', fontWeight: 700, color: colors.textPrimary }}>
+              {summary.cataloged}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Com cotação</div>
+            <div style={{ fontSize: '1.125rem', fontWeight: 700, color: colors.textPrimary }}>
+              {summary.withQuote}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Elegíveis p/ Radar</div>
+            <div
+              style={{
+                fontSize: '1.125rem',
+                fontWeight: 700,
+                color: summary.eligibleForRadar > 0 ? colors.positive : colors.textSecondary,
+              }}
+              data-testid="market-universe-eligible"
+            >
+              {summary.eligibleForRadar}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Setor preenchido</div>
+            <div style={{ fontSize: '1.125rem', fontWeight: 700, color: colors.textPrimary }}>
+              {summary.sectorCoveragePercent}%
+            </div>
+          </div>
+          <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
+            <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Última ingestão</div>
+            <div style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
+              {summary.lastRun
+                ? `${formatTimestamp(summary.lastRun.completedAt)} · ${summary.lastRun.mode}`
+                : 'Nenhuma execução'}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {result && (
+        <div
+          data-testid="market-universe-result"
+          style={{
+            marginTop: '10px',
+            display: 'flex',
+            gap: '8px',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            padding: '8px 10px',
+            borderRadius: `${borderRadius.md}px`,
+            backgroundColor: colors.surfaceElevated,
+            border: `1px solid ${colors.border}`,
+          }}
+        >
+          <Badge variant="positive">+{result.insertedAssets} adicionados</Badge>
+          <Badge variant="neutral">{result.updatedAssets} atualizados</Badge>
+          <Badge variant="neutral">{result.quotesWritten} cotações</Badge>
+          {result.skipped > 0 && <Badge variant="warning">{result.skipped} ignorados</Badge>}
+          {result.failed > 0 && <Badge variant="negative">{result.failed} falhas</Badge>}
+          <span style={{ fontSize: '0.6875rem', color: colors.textMuted }}>
+            {result.providerCalls} chamadas · {(result.durationMs / 1000).toFixed(1)}s
+          </span>
+        </div>
+      )}
+
+      {error && (
+        <div role="alert" style={{ marginTop: '8px', fontSize: '0.75rem', color: colors.negative }}>
+          {error}
+        </div>
+      )}
+    </Card>
+  );
+};

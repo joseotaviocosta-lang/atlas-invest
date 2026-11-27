@@ -209,6 +209,23 @@ const render = (ui: React.ReactElement, path = '/radar') =>
 function mockAssetHooksOnce(): void {
   vi.spyOn(assetHooks, 'useWatchlist').mockReturnValue({ data: { data: [] }, isLoading: false } as never);
   vi.spyOn(assetHooks, 'useToggleWatchlist').mockReturnValue({ mutate: vi.fn() } as never);
+    vi.spyOn(assetHooks, 'useMarketCatalogSummary').mockReturnValue({
+      data: {
+        data: {
+          cataloged: 12,
+          withQuote: 12,
+          eligibleForRadar: 9,
+          byAssetType: { STOCK: 12 },
+          sectorCoveragePercent: 100,
+          lastRun: null,
+        },
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as never);
+    vi.spyOn(assetHooks, 'useRefreshMarketUniverse').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
+    vi.spyOn(assetHooks, 'useMarketInstrument').mockReturnValue({ data: { data: null }, isLoading: false } as never);
   vi.spyOn(assetHooks, 'useRadarHistory').mockReturnValue({
     data: {
       data: {
@@ -272,6 +289,7 @@ describe('APP-24A — Asset Hub view model', () => {
 
 describe('APP-24A — Radar page', () => {
   beforeEach(() => {
+    mockAssetHooksOnce();
     vi.spyOn(assetHooks, 'useWatchlist').mockReturnValue({ data: { data: [] }, isLoading: false } as never);
     vi.spyOn(assetHooks, 'useToggleWatchlist').mockReturnValue({ mutate: vi.fn() } as never);
     vi.spyOn(assetHooks, 'useRadarHistory').mockReturnValue({

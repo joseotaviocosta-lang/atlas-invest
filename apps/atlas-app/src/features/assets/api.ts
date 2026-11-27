@@ -52,6 +52,61 @@ export interface RadarHistoryResponseDto {
   modelVersion: string | null;
 }
 
+export interface MarketCatalogSummaryDto {
+  cataloged: number;
+  withQuote: number;
+  eligibleForRadar: number;
+  byAssetType: Record<string, number>;
+  sectorCoveragePercent: number;
+  lastRun: {
+    id: string;
+    source: string;
+    mode: string;
+    requestedLimit: number;
+    discovered: number;
+    requested: number;
+    insertedAssets: number;
+    updatedAssets: number;
+    quotesWritten: number;
+    skipped: number;
+    failed: number;
+    providerCalls: number;
+    durationMs: number;
+    startedAt: string;
+    completedAt: string;
+  } | null;
+}
+
+export interface MarketInstrumentDto {
+  assetId: string;
+  ticker: string;
+  name: string;
+  exchange: string;
+  assetType: string;
+  currency: string;
+  sector: string | null;
+  subsector: string | null;
+  status: string;
+  coverageState: string;
+  historyDays: number;
+  lastQuoteDate: string | null;
+  source: string;
+  sourceVersion: string;
+  latestQuote: { close: string; date: string; provider: string } | null;
+}
+
+export interface IngestionResultDto {
+  mode: 'DRY_RUN' | 'LIVE';
+  discovered: number;
+  requested: number;
+  insertedAssets: number;
+  updatedAssets: number;
+  quotesWritten: number;
+  skipped: number;
+  failed: number;
+  providerCalls: number;
+  durationMs: number;
+}
 export const assetsApi = {
   async listWatchlist(): Promise<{ data: WatchlistItemDto[] }> {
     return apiClient.get<{ data: WatchlistItemDto[] }>('/api/v1/watchlist');
@@ -65,6 +120,29 @@ export const assetsApi = {
     return apiClient.delete<{ data: { removed: boolean } }>(
       `/api/v1/watchlist/${encodeURIComponent(assetId)}`,
     );
+  },
+
+  async getMarketSummary(): Promise<{ data: MarketCatalogSummaryDto }> {
+    return apiClient.get<{ data: MarketCatalogSummaryDto }>('/api/v1/market-instruments/summary');
+  },
+
+  async listMarketInstruments(q?: string, limit = 50): Promise<{ data: MarketInstrumentDto[] }> {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    params.set('limit', String(limit));
+    return apiClient.get<{ data: MarketInstrumentDto[] }>(
+      `/api/v1/market-instruments?${params.toString()}`,
+    );
+  },
+
+  async getMarketInstrument(assetId: string): Promise<{ data: MarketInstrumentDto | null }> {
+    return apiClient.get<{ data: MarketInstrumentDto | null }>(
+      `/api/v1/market-instruments/${encodeURIComponent(assetId)}`,
+    );
+  },
+
+  async refreshMarketUniverse(body: { limit?: number; dryRun?: boolean }): Promise<{ data: IngestionResultDto }> {
+    return apiClient.post<{ data: IngestionResultDto }>('/api/v1/market-ingestion/refresh', body);
   },
 
   async getRadarHistory(

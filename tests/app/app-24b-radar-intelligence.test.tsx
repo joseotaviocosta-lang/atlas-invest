@@ -124,6 +124,23 @@ function mockAll(options: { watched?: boolean; sufficientHistory?: boolean } = {
     isLoading: false,
   } as never);
   vi.spyOn(assetHooks, 'useToggleWatchlist').mockReturnValue({ mutate: vi.fn() } as never);
+    vi.spyOn(assetHooks, 'useMarketCatalogSummary').mockReturnValue({
+      data: {
+        data: {
+          cataloged: 12,
+          withQuote: 12,
+          eligibleForRadar: 9,
+          byAssetType: { STOCK: 12 },
+          sectorCoveragePercent: 100,
+          lastRun: null,
+        },
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as never);
+    vi.spyOn(assetHooks, 'useRefreshMarketUniverse').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
+    vi.spyOn(assetHooks, 'useMarketInstrument').mockReturnValue({ data: { data: null }, isLoading: false } as never);
   vi.spyOn(assetHooks, 'useRadarHistory').mockReturnValue({
     data: history(Boolean(options.sufficientHistory)) as never,
     isLoading: false,
