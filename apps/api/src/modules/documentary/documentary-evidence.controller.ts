@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   Post,
   Query,
@@ -38,7 +39,12 @@ import {
 @ApiBearerAuth()
 @Controller('api/v1/portfolios')
 export class DocumentaryEvidenceController {
-  constructor(private readonly documentaryEvidenceService: DocumentaryEvidenceService) {}
+  constructor(
+    // Explicit token: the API bundle is built with esbuild, which does not emit
+    // `design:paramtypes`. Implicit class injection would resolve to `undefined`.
+    @Inject(DocumentaryEvidenceService)
+    private readonly documentaryEvidenceService: DocumentaryEvidenceService,
+  ) {}
 
   @Get(':portfolioId/documentary-evidence')
   @ApiOperation({ summary: 'List documentary evidence for a transfer gap (read-only)' })

@@ -494,4 +494,49 @@ describe('API: APP-23D-R3B-R3 transfer cost confirmation (test DB only)', () => 
     );
     expect(await prisma.transferCostReconstructionRecord.count()).toBe(1);
   });
+
+  it('serves an empty documentary collection for a valid target (HOTFIX-01 regression)', async () => {
+    await seedAssetWithTransfer(ITSA4);
+    const gapId = await gapIdFor();
+
+    // 1) Valid target, no document yet -> 200 + empty collection (never 404).
+    const empty = await request(app.getHttpServer())
+      .get(`/api/v1/portfolios/${portfolioId}/documentary-evidence?gapId=${gapId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(empty.body.data.state).toBe('NO_PRIMARY_DOCUMENT');
+    expect(empty.body.data.originEvidenceStrength).toBe('OWNER_DECLARATION_ONLY');
+    expect(empty.body.data.artifacts).toEqual([]);
+
+    // 2) After the owner-declared cost exists, the same list stays empty and links.
+    const preview = await generatePreview(gapId);
+    await request(app.getHttpServer())
+      .post(`/api/v1/portfolios/${portfolioId}/performance/transfer-evidence/${gapId}/confirm`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        expectedLedgerFingerprint: preview.expectedLedgerFingerprint,
+        expectedEvidenceFingerprint: preview.expectedEvidenceFingerprint,
+        acknowledgement: true as const,
+        acknowledgementKey: preview.policy.requiredAcknowledgements[0]!.key,
+        policyVersion: preview.policy.policyVersion,
+      })
+      .expect(200);
+
+    const withReconstruction = await request(app.getHttpServer())
+      .get(`/api/v1/portfolios/${portfolioId}/documentary-evidence?gapId=${gapId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(withReconstruction.body.data.reconstructionEventId).toMatch(/^tcr_/);
+    expect(withReconstruction.body.data.state).toBe('NO_PRIMARY_DOCUMENT');
+    expect(withReconstruction.body.data.artifacts).toEqual([]);
+
+    // 3) Anti-enumeration: unknown/foreign portfolio is 404, never 403.
+    await request(app.getHttpServer())
+      .get(`/api/v1/portfolios/${randomUUID()}/documentary-evidence?gapId=${gapId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(404);
+
+    expect(await prisma.documentaryEvidenceArtifactRecord.count()).toBe(0);
+    expect(await prisma.documentaryEvidenceReviewRecord.count()).toBe(0);
+  });
 });

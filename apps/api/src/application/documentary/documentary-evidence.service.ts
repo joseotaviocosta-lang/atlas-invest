@@ -148,6 +148,8 @@ export class DocumentaryEvidenceService {
     private readonly reconstructionRepository: ITransferCostReconstructionRepository,
     @Inject(DOCUMENTARY_EVIDENCE_REPOSITORY)
     private readonly repository: IDocumentaryEvidenceRepository,
+    // Explicit token for the same reason: esbuild emits no constructor metadata.
+    @Inject(DocumentaryEvidenceStorage)
     private readonly storage: DocumentaryEvidenceStorage,
   ) {}
 
