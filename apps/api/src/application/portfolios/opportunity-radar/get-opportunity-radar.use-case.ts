@@ -63,12 +63,14 @@ import {
   type NewsAlertDeliveryAuditItem,
   type NewsAlertHistoryStatusValue,
   type NewsAlertVersionRef,
+  IRadarSnapshotRepository,
 } from '@atlas/database';
 import {
   PORTFOLIO_REPOSITORY,
   ASSET_REPOSITORY,
   MARKET_INTELLIGENCE_REPOSITORY,
   PORTFOLIO_NEWS_STATE_REPOSITORY,
+  RADAR_SNAPSHOT_REPOSITORY,
   TRANSACTION_REPOSITORY,
   CONTRIBUTION_GOAL_REPOSITORY,
   CONTRIBUTION_PLAN_REPOSITORY,
@@ -110,6 +112,9 @@ export class GetOpportunityRadarUseCase {
     @Optional()
     @Inject(PortfolioNewsPipelineService)
     private readonly newsPipelineService?: PortfolioNewsPipelineService,
+    @Optional()
+    @Inject(RADAR_SNAPSHOT_REPOSITORY)
+    private readonly snapshotRepo?: IRadarSnapshotRepository,
     @Optional()
     @Inject(PORTFOLIO_NEWS_STATE_REPOSITORY)
     private readonly newsStateRepo?: IPortfolioNewsStateRepository,
@@ -154,6 +159,8 @@ export class GetOpportunityRadarUseCase {
     forceRefresh?: boolean;
     now?: Date;
     enableDividendCalendarStrategy?: boolean;
+    /** APP-24B: persist append-only signal snapshots (explicit analyses only). */
+    persistSnapshot?: boolean;
   }): Promise<OpportunityRadarResult> {
     const now = params.now ?? new Date();
     const analysisDate = formatIsoDateString(now, 'America/Sao_Paulo');
@@ -693,7 +700,132 @@ export class GetOpportunityRadarUseCase {
       this.cache.set(params.portfolioId, result, analysisDate);
     }
 
+    // 8. APP-24B: append-only snapshot on explicit analysis (never on read).
+    if (params.persistSnapshot) {
+      await this.persistSnapshots(params.portfolioId, result);
+    }
+
     return result;
+  }
+
+  /** Append-only Radar snapshots. Fail-open: never breaks the analysis. */
+  private async persistSnapshots(
+    portfolioId: string,
+    result: OpportunityRadarResult,
+  ): Promise<void> {
+    if (!this.snapshotRepo) return;
+    try {
+      const ranked = result.items ?? [];
+      const seen = new Set<string>();
+      const candidates = [
+        ...ranked,
+        ...(result.stockItems ?? []),
+        ...(result.fiiItems ?? []),
+        ...(result.allEvaluatedItems ?? []),
+      ].filter((item) => {
+        if (seen.has(item.assetId)) return false;
+        seen.add(item.assetId);
+        return true;
+      });
+      if (candidates.length === 0) return;
+
+      const rankByAsset = new Map<string, number>();
+      ranked.forEach((item, index) => rankByAsset.set(item.assetId, index + 1));
+
+      const analyzedAt = new Date(result.updatedAt);
+      analyzedAt.setUTCSeconds(0, 0); // minute precision keeps double refresh idempotent
+
+      await this.snapshotRepo.appendMany(
+        candidates.map((item) => ({
+          portfolioId,
+          assetId: item.assetId,
+          analyzedAt,
+          score: item.score.toFixed(2),
+          confidence: item.confidence,
+          rankPosition: rankByAsset.get(item.assetId) ?? null,
+          modelVersion: result.modelVersion,
+          factors: item.components as unknown as Record<string, unknown>,
+        })),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Radar snapshot persistence skipped: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+    }
+  }
+
+  /** APP-24B: signal history for one asset (read-only, newest last). */
+  async getRadarHistory(params: {
+    portfolioId: string;
+    userId: string;
+    assetId: string;
+    limit?: number;
+  }): Promise<{
+    assetId: string;
+    points: Array<{
+      analyzedAt: string;
+      score: number;
+      confidence: string;
+      rankPosition: number | null;
+      modelVersion: string;
+    }>;
+    current: { analyzedAt: string; score: number; confidence: string; rankPosition: number | null } | null;
+    previous: { analyzedAt: string; score: number; confidence: string; rankPosition: number | null } | null;
+    deltaPoints: number | null;
+    direction: 'UP' | 'DOWN' | 'FLAT' | null;
+    sufficientHistory: boolean;
+    modelVersion: string | null;
+  }> {
+    await this.assertPortfolioOwner(params.portfolioId, params.userId);
+    if (!this.snapshotRepo) {
+      return {
+        assetId: params.assetId,
+        points: [],
+        current: null,
+        previous: null,
+        deltaPoints: null,
+        direction: null,
+        sufficientHistory: false,
+        modelVersion: null,
+      };
+    }
+    const limit = Math.min(Math.max(params.limit ?? 60, 2), 200);
+    const rows = await this.snapshotRepo.listForAsset(params.portfolioId, params.assetId, limit);
+    const points = rows.map((row) => ({
+      analyzedAt: row.analyzedAt,
+      score: Number(row.score),
+      confidence: row.confidence,
+      rankPosition: row.rankPosition,
+      modelVersion: row.modelVersion,
+    }));
+    const current = points.length > 0 ? points[points.length - 1]! : null;
+    const previous = points.length > 1 ? points[points.length - 2]! : null;
+    const deltaPoints =
+      current && previous ? Math.round((current.score - previous.score) * 100) / 100 : null;
+    return {
+      assetId: params.assetId,
+      points,
+      current: current
+        ? {
+            analyzedAt: current.analyzedAt,
+            score: current.score,
+            confidence: current.confidence,
+            rankPosition: current.rankPosition,
+          }
+        : null,
+      previous: previous
+        ? {
+            analyzedAt: previous.analyzedAt,
+            score: previous.score,
+            confidence: previous.confidence,
+            rankPosition: previous.rankPosition,
+          }
+        : null,
+      deltaPoints,
+      direction: deltaPoints == null ? null : deltaPoints > 0 ? 'UP' : deltaPoints < 0 ? 'DOWN' : 'FLAT',
+      sufficientHistory: points.length >= 2,
+      modelVersion: current?.modelVersion ?? null,
+    };
   }
 
   /**

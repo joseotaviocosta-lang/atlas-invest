@@ -137,6 +137,7 @@ model Portfolio {
   newsAlertHistories     PortfolioNewsAlertHistoryRecord[]
   documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[]
   documentaryEvidenceReviews DocumentaryEvidenceReviewRecord[]
+  radarSnapshots         RadarSnapshotRecord[]
 
   @@index([userId])
   @@map("portfolios")
@@ -186,6 +187,7 @@ model Asset {
   fiscalProfiles          AssetFiscalProfileRecord[]
   transferCostReconstructions TransferCostReconstructionRecord[]
   documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[]
+  radarSnapshots              RadarSnapshotRecord[]
 
   @@unique([ticker, exchange])
   @@index([ticker])
@@ -1984,4 +1986,25 @@ model DocumentaryEvidenceReviewRecord {
 
   @@index([artifactId, reviewedAt], map: "documentary_review_artifact_idx")
   @@map("documentary_evidence_reviews")
+}
+
+/// APP-24B - append-only Radar signal snapshots (explicit analyses only).
+model RadarSnapshotRecord {
+  id           String   @id @default(uuid()) @db.Uuid
+  portfolioId  String   @map("portfolio_id") @db.Uuid
+  assetId      String   @map("asset_id") @db.Uuid
+  analyzedAt   DateTime @map("analyzed_at") @db.Timestamptz(6)
+  score        Decimal  @db.Decimal(10, 2)
+  confidence   String   @db.VarChar(24)
+  rankPosition Int?     @map("rank_position")
+  modelVersion String   @map("model_version") @db.VarChar(64)
+  factors      Json?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  asset     Asset     @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@unique([portfolioId, assetId, analyzedAt], map: "radar_snapshot_identity")
+  @@index([portfolioId, assetId, analyzedAt], map: "radar_snapshot_asset_idx")
+  @@map("radar_snapshots")
 }

@@ -8,11 +8,18 @@ import { useOpportunityRadar } from '../features/portfolio/useOpportunityRadar';
 import { usePortfolioNews } from '../features/portfolio/usePortfolioNews';
 import { useOpenExternalLink } from '../lib/useOpenExternalLink';
 import {
+  allRankedRadarItems,
   explainRadarItem,
   positionForAsset,
   radarConfidenceLabel,
   radarItemForAsset,
 } from '../features/assets/view-model';
+import {
+  useRadarHistory,
+  useToggleWatchlist,
+  useWatchlist,
+  watchedAssetIds,
+} from '../features/assets/hooks';
 import { relevantNewsForAsset } from '../features/assets/news-model';
 import type { PortfolioNewsEventDto } from '../features/portfolio/types';
 
@@ -104,6 +111,12 @@ export const AssetHubRoute: React.FC = () => {
   const { data: valuationRes } = usePortfolioValuation(portfolioId);
   const { data: newsRes, isLoading: newsLoading, isError: newsError, refetch: refetchNews } =
     usePortfolioNews(portfolioId);
+  const { data: watchlistRes } = useWatchlist();
+  const toggleWatch = useToggleWatchlist();
+  const { data: historyRes, isLoading: historyLoading, isError: historyError } =
+    useRadarHistory(portfolioId, assetId);
+  const watched = watchedAssetIds(watchlistRes?.data);
+  const history = historyRes?.data ?? null;
 
   const position = useMemo(() => positionForAsset(valuationRes?.data, assetId), [valuationRes?.data, assetId]);
   const radarItem = useMemo(
@@ -111,6 +124,18 @@ export const AssetHubRoute: React.FC = () => {
     [radar, assetId, position?.ticker],
   );
   const ticker = radarItem?.ticker ?? position?.ticker ?? null;
+  const peers = useMemo(
+    () =>
+      allRankedRadarItems(radar)
+        .filter(
+          (item) =>
+            item.assetId !== assetId &&
+            item.assetType === (radarItem?.assetType ?? position?.assetType),
+        )
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 4),
+    [radar, assetId, radarItem?.assetType, position?.assetType],
+  );
   // APP-24A-R1: PRIMARY + RELATED only; MENTIONED stays on the general page.
   const newsItems = useMemo(
     () => relevantNewsForAsset(newsRes?.data?.events, ticker),
@@ -164,6 +189,31 @@ export const AssetHubRoute: React.FC = () => {
                     <Badge variant="neutral">Fora da carteira</Badge>
                   )}
                   {radarItem?.confidence === 'HIGH' && <Badge variant="positive">Destaque no Radar</Badge>}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      toggleWatch.mutate({ assetId, watched: watched.has(assetId) })
+                    }
+                    aria-label={
+                      watched.has(assetId)
+                        ? 'Remover da lista de acompanhamento'
+                        : 'Adicionar à lista de acompanhamento'
+                    }
+                    data-testid="asset-watch-toggle"
+                    style={{
+                      minHeight: '32px',
+                      padding: '0 10px',
+                      borderRadius: `${borderRadius.full}px`,
+                      border: `1px solid ${watched.has(assetId) ? colors.warning : colors.border}`,
+                      backgroundColor: watched.has(assetId) ? `${colors.warning}18` : 'transparent',
+                      color: watched.has(assetId) ? colors.warning : colors.textSecondary,
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {watched.has(assetId) ? '★ Acompanhando' : '☆ Acompanhar'}
+                  </button>
                 </div>
                 <div style={{ fontSize: '0.9375rem', color: colors.textSecondary, marginTop: '2px' }}>{name}</div>
                 <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: '4px' }}>
@@ -237,6 +287,93 @@ export const AssetHubRoute: React.FC = () => {
               </div>
             </Card>
           </div>
+
+          <Card style={{ display: 'flex', flexDirection: 'column', gap: '10px' }} data-testid="asset-hub-history">
+            <SectionTitle>Evolução do Radar</SectionTitle>
+            {historyLoading ? (
+              <div style={{ fontSize: '0.875rem', color: colors.textSecondary }}>Carregando histórico…</div>
+            ) : historyError ? (
+              <div style={{ fontSize: '0.8125rem', color: colors.textMuted }}>
+                Não foi possível carregar o histórico do Radar.
+              </div>
+            ) : !history || !history.sufficientHistory ? (
+              <div style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
+                Histórico insuficiente. O Radar registra um ponto a cada análise explícita.
+              </div>
+            ) : (
+              <>
+                <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '1.25rem', fontWeight: 700, color: colors.textPrimary }}>
+                    {history.current ? history.current.score.toFixed(1) : '—'}
+                  </span>
+                  {history.deltaPoints != null && (
+                    <Badge variant={history.deltaPoints > 0 ? 'positive' : history.deltaPoints < 0 ? 'negative' : 'neutral'}>
+                      {history.deltaPoints > 0 ? '↑ +' : history.deltaPoints < 0 ? '↓ ' : '→ '}
+                      {Math.abs(history.deltaPoints).toFixed(1)} pontos
+                    </Badge>
+                  )}
+                  <span style={{ fontSize: '0.75rem', color: colors.textMuted }}>
+                    desde a análise anterior · modelo {history.modelVersion ?? '—'}
+                  </span>
+                </div>
+                <svg width="100%" height="44" viewBox="0 0 240 44" role="img" aria-label="Evolução do score do Radar">
+                  {(() => {
+                    const points = history.points.slice(-30);
+                    const scores = points.map((point) => point.score);
+                    const min = Math.min(...scores);
+                    const max = Math.max(...scores);
+                    const span = max - min || 1;
+                    const coordinates = points
+                      .map((point, index) => {
+                        const x = points.length === 1 ? 0 : (index / (points.length - 1)) * 236 + 2;
+                        const y = 40 - ((point.score - min) / span) * 34;
+                        return `${x.toFixed(1)},${y.toFixed(1)}`;
+                      })
+                      .join(' ');
+                    return (
+                      <polyline
+                        points={coordinates}
+                        fill="none"
+                        stroke={colors.accent}
+                        strokeWidth="2"
+                        strokeLinejoin="round"
+                      />
+                    );
+                  })()}
+                </svg>
+              </>
+            )}
+          </Card>
+
+          {peers.length > 0 && (
+            <Card style={{ display: 'flex', flexDirection: 'column', gap: '8px' }} data-testid="asset-hub-peers">
+              <SectionTitle>Comparação por classe</SectionTitle>
+              <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>
+                Mesma classe de ativo no Radar atual. Não é um par setorial.
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                {peers.map((peer) => (
+                  <div
+                    key={peer.assetId}
+                    style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}
+                  >
+                    <Link
+                      to={`/assets/${encodeURIComponent(peer.assetId)}?portfolioId=${encodeURIComponent(portfolioId ?? '')}`}
+                      style={{ fontSize: '0.8125rem', color: colors.accent, textDecoration: 'none' }}
+                    >
+                      {peer.ticker}
+                    </Link>
+                    <span style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
+                      {peer.name}
+                    </span>
+                    <span style={{ fontSize: '0.75rem', fontWeight: 600, color: colors.textPrimary }}>
+                      {peer.score.toFixed(1)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
 
           <Card style={{ display: 'flex', flexDirection: 'column', gap: '12px' }} data-testid="asset-hub-radar">
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>

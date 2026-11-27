@@ -5,6 +5,7 @@ import { Badge, Button, Card, EmptyState } from '../components/ui';
 import { usePortfolio } from '../providers/PortfolioProvider';
 import { usePortfolioValuation } from '../features/portfolio/hooks';
 import { useOpportunityRadar } from '../features/portfolio/useOpportunityRadar';
+import { useToggleWatchlist, useWatchlist, watchedAssetIds } from '../features/assets/hooks';
 import type { OpportunityRadarItemDto } from '../features/portfolio/types';
 import {
   allRankedRadarItems,
@@ -41,6 +42,7 @@ const SCOPES: Array<{ value: RadarScope; label: string }> = [
   { value: 'OWNED', label: 'Na carteira' },
   { value: 'UNOWNED', label: 'Fora da carteira' },
   { value: 'HIGHLIGHTS', label: 'Destaques' },
+  { value: 'WATCHING', label: 'Acompanhando' },
 ];
 
 const SORTS: Array<{ value: RadarSort; label: string }> = [
@@ -85,7 +87,9 @@ const RadarCard: React.FC<{
   item: OpportunityRadarItemDto;
   portfolioId: string | null;
   inPortfolio: boolean;
-}> = ({ item, portfolioId, inPortfolio }) => {
+  watched: boolean;
+  onToggleWatch: () => void;
+}> = ({ item, portfolioId, inPortfolio, watched, onToggleWatch }) => {
   const components = explainRadarItem(item).slice(0, 3);
   return (
     <Card
@@ -107,6 +111,26 @@ const RadarCard: React.FC<{
           <Badge variant="neutral">Fora da carteira</Badge>
         )}
         {isRadarHighlight(item) && <Badge variant="positive">Destaque</Badge>}
+        {watched && <Badge variant="neutral">Acompanhando</Badge>}
+        <button
+          type="button"
+          onClick={onToggleWatch}
+          aria-label={watched ? `Remover ${item.ticker} da lista de acompanhamento` : `Acompanhar ${item.ticker}`}
+          title={watched ? 'Remover do acompanhamento' : 'Acompanhar sem possuir'}
+          data-testid={`watch-toggle-${item.ticker}`}
+          style={{
+            marginLeft: 'auto',
+            minWidth: '32px',
+            minHeight: '32px',
+            background: 'none',
+            border: 'none',
+            cursor: 'pointer',
+            fontSize: '1rem',
+            color: watched ? colors.warning : colors.textMuted,
+          }}
+        >
+          {watched ? '★' : '☆'}
+        </button>
       </div>
 
       {/* 2 — name + price */}
@@ -196,6 +220,8 @@ export const RadarRoute: React.FC = () => {
     selectedPortfolioId,
   );
   const { data: valuationRes } = usePortfolioValuation(selectedPortfolioId);
+  const { data: watchlistRes } = useWatchlist();
+  const toggleWatch = useToggleWatchlist();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const filters: RadarFilterState = useMemo(() => {
@@ -223,11 +249,12 @@ export const RadarRoute: React.FC = () => {
   };
 
   const owned = useMemo(() => ownedAssetIds(valuationRes?.data), [valuationRes?.data]);
+  const watched = useMemo(() => watchedAssetIds(watchlistRes?.data), [watchlistRes?.data]);
   const summary = summarizeRadar(radar);
   const allItems = useMemo(() => allRankedRadarItems(radar), [radar]);
   const items = useMemo(
-    () => sortRadarItems(filterRadarItems(allItems, filters, owned), filters.sort),
-    [allItems, filters, owned],
+    () => sortRadarItems(filterRadarItems(allItems, filters, owned, watched), filters.sort),
+    [allItems, filters, owned, watched],
   );
   const outsideHighlights = useMemo(
     () =>
@@ -290,6 +317,12 @@ export const RadarRoute: React.FC = () => {
             <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Fora da carteira</div>
             <div style={{ fontSize: '1.25rem', fontWeight: 700, color: colors.textPrimary }}>
               {outsideCount}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Acompanhando</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 700, color: colors.textPrimary }}>
+              {watched.size}
             </div>
           </div>
           <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
@@ -423,6 +456,10 @@ export const RadarRoute: React.FC = () => {
               item={item}
               portfolioId={selectedPortfolioId}
               inPortfolio={owned.has(item.assetId)}
+              watched={watched.has(item.assetId)}
+              onToggleWatch={() =>
+                toggleWatch.mutate({ assetId: item.assetId, watched: watched.has(item.assetId) })
+              }
             />
           ))}
         </div>

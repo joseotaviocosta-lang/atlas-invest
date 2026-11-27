@@ -6,6 +6,7 @@ import { RadarRoute } from '../../apps/atlas-app/src/routes/RadarRoute';
 import * as radarHook from '../../apps/atlas-app/src/features/portfolio/useOpportunityRadar';
 import * as portfolioHooks from '../../apps/atlas-app/src/features/portfolio/hooks';
 import * as portfolioProvider from '../../apps/atlas-app/src/providers/PortfolioProvider';
+import * as assetHooks from '../../apps/atlas-app/src/features/assets/hooks';
 import {
   collapseNewsEvents,
   hasToken,
@@ -214,6 +215,24 @@ describe('APP-24A-R1 — asset relation', () => {
 describe('APP-24A-R1 — Radar controls and discovery', () => {
   const ownership = new Set(['asset-itsa4']);
   beforeEach(() => {
+    vi.spyOn(assetHooks, 'useWatchlist').mockReturnValue({ data: { data: [] }, isLoading: false } as never);
+    vi.spyOn(assetHooks, 'useToggleWatchlist').mockReturnValue({ mutate: vi.fn() } as never);
+    vi.spyOn(assetHooks, 'useRadarHistory').mockReturnValue({
+      data: {
+        data: {
+          assetId: 'asset-itsa4',
+          points: [],
+          current: null,
+          previous: null,
+          deltaPoints: null,
+          direction: null,
+          sufficientHistory: false,
+          modelVersion: null,
+        },
+      },
+      isLoading: false,
+      isError: false,
+    } as never);
     vi.spyOn(portfolioProvider, 'usePortfolio').mockReturnValue({
       selectedPortfolioId: PORTFOLIO_ID,
     } as never);

@@ -9,6 +9,7 @@ import * as radarHook from '../../apps/atlas-app/src/features/portfolio/useOppor
 import * as newsHook from '../../apps/atlas-app/src/features/portfolio/usePortfolioNews';
 import * as portfolioHooks from '../../apps/atlas-app/src/features/portfolio/hooks';
 import * as portfolioProvider from '../../apps/atlas-app/src/providers/PortfolioProvider';
+import * as assetHooks from '../../apps/atlas-app/src/features/assets/hooks';
 import {
   allRankedRadarItems,
   assetHubHref,
@@ -204,6 +205,28 @@ const render = (ui: React.ReactElement, path = '/radar') =>
     </MemoryRouter>,
   );
 
+
+function mockAssetHooksOnce(): void {
+  vi.spyOn(assetHooks, 'useWatchlist').mockReturnValue({ data: { data: [] }, isLoading: false } as never);
+  vi.spyOn(assetHooks, 'useToggleWatchlist').mockReturnValue({ mutate: vi.fn() } as never);
+  vi.spyOn(assetHooks, 'useRadarHistory').mockReturnValue({
+    data: {
+      data: {
+        assetId: 'asset-itsa4',
+        points: [],
+        current: null,
+        previous: null,
+        deltaPoints: null,
+        direction: null,
+        sufficientHistory: false,
+        modelVersion: null,
+      },
+    },
+    isLoading: false,
+    isError: false,
+  } as never);
+}
+
 describe('APP-24A — Asset Hub view model', () => {
   it('links by assetId and never by guesswork', () => {
     expect(assetHubHref('asset-1', 'p1')).toBe('/assets/asset-1?portfolioId=p1');
@@ -249,6 +272,24 @@ describe('APP-24A — Asset Hub view model', () => {
 
 describe('APP-24A — Radar page', () => {
   beforeEach(() => {
+    vi.spyOn(assetHooks, 'useWatchlist').mockReturnValue({ data: { data: [] }, isLoading: false } as never);
+    vi.spyOn(assetHooks, 'useToggleWatchlist').mockReturnValue({ mutate: vi.fn() } as never);
+    vi.spyOn(assetHooks, 'useRadarHistory').mockReturnValue({
+      data: {
+        data: {
+          assetId: 'asset-itsa4',
+          points: [],
+          current: null,
+          previous: null,
+          deltaPoints: null,
+          direction: null,
+          sufficientHistory: false,
+          modelVersion: null,
+        },
+      },
+      isLoading: false,
+      isError: false,
+    } as never);
     vi.spyOn(portfolioProvider, 'usePortfolio').mockReturnValue({
       selectedPortfolioId: PORTFOLIO_ID,
     } as never);
@@ -279,6 +320,7 @@ describe('APP-24A — Radar page', () => {
 
 describe('APP-24A — Asset Hub', () => {
   beforeEach(() => {
+    mockAssetHooksOnce();
     vi.spyOn(portfolioProvider, 'usePortfolio').mockReturnValue({
       selectedPortfolioId: PORTFOLIO_ID,
     } as never);
@@ -337,6 +379,7 @@ describe('APP-24A — Asset Hub', () => {
 
 describe('APP-24A — News page', () => {
   beforeEach(() => {
+    mockAssetHooksOnce();
     vi.spyOn(portfolioProvider, 'usePortfolio').mockReturnValue({
       selectedPortfolioId: PORTFOLIO_ID,
     } as never);

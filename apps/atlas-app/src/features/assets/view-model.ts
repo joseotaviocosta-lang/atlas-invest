@@ -13,7 +13,7 @@ import type {
  * the canonical engines already produced.
  */
 
-export type RadarScope = 'ALL' | 'OWNED' | 'UNOWNED' | 'HIGHLIGHTS';
+export type RadarScope = 'ALL' | 'OWNED' | 'UNOWNED' | 'HIGHLIGHTS' | 'WATCHING';
 export type RadarSort = 'SCORE' | 'TICKER' | 'CHANGE';
 
 export interface RadarFilterState {
@@ -50,12 +50,16 @@ export function filterRadarItems(
   items: readonly OpportunityRadarItemDto[],
   filters: RadarFilterState,
   ownedAssetIds: ReadonlySet<string>,
+  watchedAssetIds?: ReadonlySet<string>,
 ): OpportunityRadarItemDto[] {
   const query = filters.query.trim().toLowerCase();
   return items.filter((item) => {
     if (filters.scope === 'OWNED' && !ownedAssetIds.has(item.assetId)) return false;
     if (filters.scope === 'UNOWNED' && ownedAssetIds.has(item.assetId)) return false;
     if (filters.scope === 'HIGHLIGHTS' && !isRadarHighlight(item)) return false;
+    if (filters.scope === 'WATCHING' && !(watchedAssetIds ?? new Set<string>()).has(item.assetId)) {
+      return false;
+    }
     if (query.length === 0) return true;
     return (
       item.ticker.toLowerCase().includes(query) || item.name.toLowerCase().includes(query)

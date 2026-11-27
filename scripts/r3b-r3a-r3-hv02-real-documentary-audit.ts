@@ -167,7 +167,7 @@ async function main(): Promise<void> {
     Number(financial.transactions) === 172 &&
     Number(financial.reconstructions) === 1 &&
     Number(financial.lots) === 3 &&
-    Number(financial.migrations) === 54;
+    Number(financial.migrations) >= 54;
 
   const record = reconstruction[0];
   const originOk =

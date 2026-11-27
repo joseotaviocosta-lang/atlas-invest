@@ -57,3 +57,4 @@ export * from './asset-fiscal-profile.repository';
 
 export * from './transfer-cost-reconstruction.repository';
 export * from './documentary-evidence.repository';
+export * from './radar-snapshot.repository';

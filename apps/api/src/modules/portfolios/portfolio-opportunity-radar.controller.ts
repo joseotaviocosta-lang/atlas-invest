@@ -171,6 +171,40 @@ export class PortfolioOpportunityRadarController {
     return { data };
   }
 
+  @Get('history')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get append-only Radar signal history for one asset (read-only)',
+    description:
+      'Returns the score/confidence/rank snapshots persisted on explicit analyses, newest last, plus the delta between the last two points.',
+  })
+  @ApiParam({ name: 'portfolioId', description: 'UUID of the portfolio' })
+  @ApiQuery({ name: 'assetId', required: true, description: 'UUID of the asset' })
+  @ApiQuery({ name: 'limit', required: false, description: 'Max points (2..200, default 60)' })
+  @ApiResponse({ status: 200, description: 'Radar history' })
+  @ApiResponse({ status: 404, description: 'Portfolio not found' })
+  async getRadarHistory(
+    @Param('portfolioId', UUIDParamPipe) portfolioId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Query('assetId') assetId?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const parsed = z
+      .object({
+        assetId: z.string().uuid(),
+        limit: z.coerce.number().int().min(2).max(200).optional(),
+      })
+      .strict()
+      .parse({ assetId, limit });
+    const data = await this.radarUseCase.getRadarHistory({
+      portfolioId,
+      userId: principal.userId,
+      assetId: parsed.assetId,
+      limit: parsed.limit,
+    });
+    return { data };
+  }
+
   @Get('news')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -394,6 +428,7 @@ export class PortfolioOpportunityRadarController {
       userId: principal.userId,
       forceRefresh: true,
       enableDividendCalendarStrategy,
+      persistSnapshot: true,
     });
     return { data };
   }
