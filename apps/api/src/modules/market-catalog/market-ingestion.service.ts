@@ -1,16 +1,11 @@
-import {
-  Inject,
-  Injectable,
-  Logger,
-  Optional,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import {
   IMarketInstrumentRepository,
   MarketCatalogSummary,
   MarketInstrumentRow,
 } from '@atlas/database';
 import { MARKET_INSTRUMENT_REPOSITORY } from '../../database/tokens';
+import { MarketDataConfigService } from '../../market-data/market-data-config.service';
 import {
   IngestionResult,
   runMarketIngestion,
@@ -29,7 +24,9 @@ export class MarketIngestionService {
   constructor(
     @Inject(MARKET_INSTRUMENT_REPOSITORY)
     private readonly repository: IMarketInstrumentRepository,
-    @Optional() private readonly fetchImpl?: typeof fetch,
+    // @Global() MarketDataModule provider: supplies the owner's configured token.
+    @Inject(MarketDataConfigService)
+    private readonly configService: MarketDataConfigService,
   ) {}
 
   async refresh(params: { limit?: number; dryRun?: boolean } = {}): Promise<IngestionResult> {
@@ -41,7 +38,11 @@ export class MarketIngestionService {
       });
     }
     const result = await runMarketIngestion(
-      { repository: this.repository, fetchImpl: this.fetchImpl, logger: this.logger },
+      {
+        repository: this.repository,
+        token: this.configService.getToken(),
+        logger: this.logger,
+      },
       params,
     );
     if (!params.dryRun) this.lastRunAt = now;
