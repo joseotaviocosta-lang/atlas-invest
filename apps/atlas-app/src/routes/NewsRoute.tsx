@@ -7,17 +7,20 @@ import { usePortfolioValuation } from '../features/portfolio/hooks';
 import { useOpportunityRadar } from '../features/portfolio/useOpportunityRadar';
 import { usePortfolioNews } from '../features/portfolio/usePortfolioNews';
 import { useOpenExternalLink } from '../lib/useOpenExternalLink';
+import { allRankedRadarItems, assetHubHref } from '../features/assets/view-model';
 import {
-  allRankedRadarItems,
-  assetHubHref,
-  newsForTickers,
-} from '../features/assets/view-model';
+  collapseNewsEvents,
+  relationForEvent,
+  relevantNewsForTickers,
+  type NewsRelation,
+} from '../features/assets/news-model';
 import type { PortfolioNewsEventDto } from '../features/portfolio/types';
 
 /**
- * APP-24A — general news hub with three intents:
- * Mercado (everything returned), Minha carteira (owned tickers) and Radar.
- * Every linked ticker leads to the canonical Asset Hub.
+ * APP-24A-R1 — general news hub.
+ *
+ * Duplicates collapse before render (URL → title+12h bucket). Ticker chips show
+ * the real relation: PRIMARY, RELATED or merely MENTIONED (muted, not a link).
  */
 
 type NewsTab = 'MARKET' | 'PORTFOLIO' | 'RADAR';
@@ -48,6 +51,50 @@ const sentimentLabel: Record<PortfolioNewsEventDto['sentiment'], string> = {
   NEGATIVE: 'Negativo',
   NEUTRAL: 'Neutro',
   UNKNOWN: 'Não classificado',
+};
+
+const RELATION_LABEL: Record<NewsRelation, string> = {
+  PRIMARY: 'Assunto principal',
+  RELATED: 'Relacionado',
+  MENTIONED: 'Apenas mencionado',
+};
+
+const RELATION_VARIANT: Record<NewsRelation, 'info' | 'neutral' | 'warning'> = {
+  PRIMARY: 'info',
+  RELATED: 'neutral',
+  MENTIONED: 'warning',
+};
+
+const chipStyle = (relation: NewsRelation): React.CSSProperties => {
+  if (relation === 'PRIMARY') {
+    return {
+      fontSize: '0.75rem',
+      color: colors.accent,
+      textDecoration: 'none',
+      border: `1px solid ${colors.accent}66`,
+      backgroundColor: `${colors.accent}18`,
+      borderRadius: `${borderRadius.sm}px`,
+      padding: '2px 8px',
+    };
+  }
+  if (relation === 'RELATED') {
+    return {
+      fontSize: '0.75rem',
+      color: colors.textSecondary,
+      textDecoration: 'none',
+      border: `1px solid ${colors.border}`,
+      borderRadius: `${borderRadius.sm}px`,
+      padding: '2px 8px',
+    };
+  }
+  return {
+    fontSize: '0.75rem',
+    color: colors.textMuted,
+    border: `1px dashed ${colors.border}`,
+    borderRadius: `${borderRadius.sm}px`,
+    padding: '2px 8px',
+    opacity: 0.75,
+  };
 };
 
 export const NewsRoute: React.FC = () => {
@@ -81,18 +128,19 @@ export const NewsRoute: React.FC = () => {
     [radar],
   );
 
-  const events = newsRes?.data?.events ?? [];
-  const filtered = useMemo(() => {
-    if (tab === 'PORTFOLIO') return newsForTickers(events, ownedTickers);
-    if (tab === 'RADAR') return newsForTickers(events, radarTickers);
-    return [...events].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
-  }, [events, tab, ownedTickers, radarTickers]);
+  const collapsed = useMemo(() => collapseNewsEvents(newsRes?.data?.events), [newsRes?.data?.events]);
+
+  const visible = useMemo(() => {
+    if (tab === 'PORTFOLIO') return relevantNewsForTickers(collapsed, ownedTickers);
+    if (tab === 'RADAR') return relevantNewsForTickers(collapsed, radarTickers);
+    return collapsed.map((event) => ({ event, relation: null as NewsRelation | null }));
+  }, [collapsed, tab, ownedTickers, radarTickers]);
 
   const emptyMessage =
     tab === 'PORTFOLIO'
-      ? 'Nenhuma notícia recente para os ativos da sua carteira.'
+      ? 'Nenhuma notícia relevante para os ativos da sua carteira.'
       : tab === 'RADAR'
-        ? 'Nenhuma notícia recente para os ativos em destaque no Radar.'
+        ? 'Nenhuma notícia relevante para os ativos em destaque no Radar.'
         : 'Nenhuma notícia recente encontrada.';
 
   return (
@@ -137,7 +185,7 @@ export const NewsRoute: React.FC = () => {
           );
         })}
         <span style={{ alignSelf: 'center', fontSize: '0.75rem', color: colors.textMuted }}>
-          {filtered.length} notícia(s)
+          {visible.length} notícia(s)
         </span>
       </div>
 
@@ -154,88 +202,92 @@ export const NewsRoute: React.FC = () => {
             Tentar novamente
           </Button>
         </Card>
-      ) : filtered.length === 0 ? (
+      ) : visible.length === 0 ? (
         <EmptyState title="Nenhuma notícia" description={emptyMessage} />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {filtered.slice(0, 50).map((event) => (
-            <Card
-              key={event.canonicalEventId || event.id}
-              data-testid={`news-item-${event.canonicalEventId || event.id}`}
-              style={{ padding: '1rem 1.25rem' }}
-            >
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                <Badge variant={sentimentVariant(event.sentiment)}>{sentimentLabel[event.sentiment]}</Badge>
-                <span style={{ fontSize: '0.6875rem', color: colors.textMuted }}>
-                  {event.sources?.[0]?.name ?? event.provider} · {formatTimestamp(event.publishedAt)}
-                </span>
-              </div>
-              <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary, marginTop: '4px' }}>
-                {event.headline}
-              </div>
-              {event.summary && (
-                <div style={{ fontSize: '0.8125rem', color: colors.textSecondary, marginTop: '2px' }}>
-                  {event.summary.slice(0, 260)}
-                  {event.summary.length > 260 ? '…' : ''}
+          {visible.slice(0, 50).map(({ event, relation }) => {
+            const tickers = [
+              ...new Set([...(event.primaryTickers ?? []), ...(event.secondaryTickers ?? [])]),
+            ].filter((ticker) => relationForEvent(event, ticker) !== null);
+            return (
+              <Card
+                key={event.canonicalEventId || event.id}
+                data-testid={`news-item-${event.canonicalEventId || event.id}`}
+                style={{ padding: '0.875rem 1.125rem' }}
+              >
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <Badge variant={sentimentVariant(event.sentiment)}>{sentimentLabel[event.sentiment]}</Badge>
+                  {relation && (
+                    <Badge variant={RELATION_VARIANT[relation]}>{RELATION_LABEL[relation]}</Badge>
+                  )}
+                  <span style={{ fontSize: '0.6875rem', color: colors.textMuted }}>
+                    {event.sources?.[0]?.name ?? event.provider} · {formatTimestamp(event.publishedAt)}
+                  </span>
                 </div>
-              )}
-              <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                {[...new Set([...(event.primaryTickers ?? []), ...(event.secondaryTickers ?? [])])].map(
-                  (ticker) => {
+                <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary, marginTop: '4px' }}>
+                  {event.headline}
+                </div>
+                {event.summary && (
+                  <div style={{ fontSize: '0.8125rem', color: colors.textSecondary, marginTop: '2px' }}>
+                    {event.summary.slice(0, 200)}
+                    {event.summary.length > 200 ? '…' : ''}
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  {tickers.map((ticker) => {
+                    const tickerRelation = relationForEvent(event, ticker) ?? 'MENTIONED';
                     const linkedAssetId = assetIdByTicker.get(ticker.toUpperCase());
-                    return linkedAssetId ? (
+                    const style = chipStyle(tickerRelation);
+                    if (tickerRelation === 'MENTIONED' || !linkedAssetId) {
+                      return (
+                        <span
+                          key={ticker}
+                          title={
+                            tickerRelation === 'MENTIONED'
+                              ? 'Apenas mencionado no texto — não é o assunto principal'
+                              : 'Ativo sem página disponível neste contexto'
+                          }
+                          style={style}
+                        >
+                          {ticker}
+                        </span>
+                      );
+                    }
+                    return (
                       <Link
                         key={ticker}
                         to={assetHubHref(linkedAssetId, selectedPortfolioId)}
                         data-testid={`news-asset-link-${ticker}`}
-                        style={{
-                          fontSize: '0.75rem',
-                          color: colors.accent,
-                          textDecoration: 'none',
-                          border: `1px solid ${colors.accent}40`,
-                          borderRadius: `${borderRadius.sm}px`,
-                          padding: '2px 8px',
-                        }}
+                        title={RELATION_LABEL[tickerRelation]}
+                        style={style}
                       >
                         {ticker}
                       </Link>
-                    ) : (
-                      <span
-                        key={ticker}
-                        style={{
-                          fontSize: '0.75rem',
-                          color: colors.textMuted,
-                          border: `1px solid ${colors.border}`,
-                          borderRadius: `${borderRadius.sm}px`,
-                          padding: '2px 8px',
-                        }}
-                      >
-                        {ticker}
-                      </span>
                     );
-                  },
-                )}
-                {event.sources?.[0]?.url && (
-                  <button
-                    type="button"
-                    onClick={() => void openExternal(event.sources[0]!.url!)}
-                    style={{
-                      marginLeft: 'auto',
-                      background: 'none',
-                      border: 'none',
-                      color: colors.accent,
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      minHeight: '32px',
-                    }}
-                  >
-                    Abrir notícia →
-                  </button>
-                )}
-              </div>
-            </Card>
-          ))}
+                  })}
+                  {event.sources?.[0]?.url && (
+                    <button
+                      type="button"
+                      onClick={() => void openExternal(event.sources[0]!.url!)}
+                      style={{
+                        marginLeft: 'auto',
+                        background: 'none',
+                        border: 'none',
+                        color: colors.accent,
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        minHeight: '32px',
+                      }}
+                    >
+                      Abrir notícia →
+                    </button>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
         </div>
       )}
 

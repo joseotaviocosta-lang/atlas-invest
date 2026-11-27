@@ -263,7 +263,7 @@ describe('APP-24A — Radar page', () => {
     expect(html).toContain('ITSA4');
     expect(html).toContain('Score');
     expect(html).toContain('82.4');
-    expect(html).toContain('Fatores favoráveis');
+    expect(html).toContain('Por que apareceu');
     expect(html).toContain('Preço abaixo da faixa histórica');
     expect(html).toContain('href="/assets/asset-itsa4?portfolioId=');
     expect(html).toContain('Ver ativo');

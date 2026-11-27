@@ -9,11 +9,11 @@ import { usePortfolioNews } from '../features/portfolio/usePortfolioNews';
 import { useOpenExternalLink } from '../lib/useOpenExternalLink';
 import {
   explainRadarItem,
-  newsForAsset,
   positionForAsset,
   radarConfidenceLabel,
   radarItemForAsset,
 } from '../features/assets/view-model';
+import { relevantNewsForAsset } from '../features/assets/news-model';
 import type { PortfolioNewsEventDto } from '../features/portfolio/types';
 
 /**
@@ -111,10 +111,12 @@ export const AssetHubRoute: React.FC = () => {
     [radar, assetId, position?.ticker],
   );
   const ticker = radarItem?.ticker ?? position?.ticker ?? null;
-  const news = useMemo(
-    () => newsForAsset(newsRes?.data?.events, ticker),
+  // APP-24A-R1: PRIMARY + RELATED only; MENTIONED stays on the general page.
+  const newsItems = useMemo(
+    () => relevantNewsForAsset(newsRes?.data?.events, ticker),
     [newsRes?.data?.events, ticker],
   );
+  const news = useMemo(() => newsItems.map((item) => item.event), [newsItems]);
   const { open: openExternal, copyFailedLink, status: linkStatus } = useOpenExternalLink();
 
   const name = radarItem?.name ?? (ticker ? `${ticker}` : 'Ativo');
@@ -422,7 +424,7 @@ export const AssetHubRoute: React.FC = () => {
               </div>
             ) : (
               <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {news.slice(0, 10).map((event) => (
+                {newsItems.slice(0, 10).map(({ event, relation }) => (
                   <li
                     key={event.canonicalEventId || event.id}
                     data-testid={`asset-news-${event.canonicalEventId || event.id}`}
@@ -430,6 +432,9 @@ export const AssetHubRoute: React.FC = () => {
                   >
                     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                       <Badge variant={sentimentVariant(event.sentiment)}>{sentimentLabel[event.sentiment]}</Badge>
+                      <Badge variant={relation === 'PRIMARY' ? 'info' : 'neutral'}>
+                        {relation === 'PRIMARY' ? 'Assunto principal' : 'Relacionado'}
+                      </Badge>
                       <span style={{ fontSize: '0.6875rem', color: colors.textMuted }}>
                         {event.sources?.[0]?.name ?? event.provider} · {formatTimestamp(event.publishedAt)}
                       </span>

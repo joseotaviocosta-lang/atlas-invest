@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { colors, borderRadius, spacing, formatCurrency, formatPercentage } from '@atlas/ui';
 import { Badge, Button, Card, EmptyState } from '../components/ui';
 import { usePortfolio } from '../providers/PortfolioProvider';
@@ -17,13 +17,16 @@ import {
   sortRadarItems,
   summarizeRadar,
   type RadarFilterState,
+  type RadarScope,
+  type RadarSort,
 } from '../features/assets/view-model';
 
 /**
- * APP-24A — Radar landing page.
+ * APP-24A-R1 — Radar landing page.
  *
- * Answers "which assets deserve attention now, and why?" using only the
- * canonical opportunity engine output. No buy/sell language, no new metrics.
+ * Answers "which assets deserve attention now, and why?" with a compact,
+ * scannable hierarchy. Filters live in the URL so Radar → asset → back keeps
+ * the exact same view.
  */
 
 function formatTimestamp(value: string | null): string {
@@ -32,6 +35,42 @@ function formatTimestamp(value: string | null): string {
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 }
+
+const SCOPES: Array<{ value: RadarScope; label: string }> = [
+  { value: 'ALL', label: 'Todos' },
+  { value: 'OWNED', label: 'Na carteira' },
+  { value: 'UNOWNED', label: 'Fora da carteira' },
+  { value: 'HIGHLIGHTS', label: 'Destaques' },
+];
+
+const SORTS: Array<{ value: RadarSort; label: string }> = [
+  { value: 'SCORE', label: 'Maior score' },
+  { value: 'TICKER', label: 'Ticker (A–Z)' },
+  { value: 'CHANGE', label: 'Maior variação' },
+];
+
+/** Shared dark-theme control surface (search + selects). */
+const controlStyle: React.CSSProperties = {
+  height: '38px',
+  padding: '0 10px',
+  borderRadius: `${borderRadius.md}px`,
+  border: `1px solid ${colors.border}`,
+  backgroundColor: colors.surface,
+  color: colors.textPrimary,
+  colorScheme: 'dark',
+  fontSize: '0.8125rem',
+  outline: 'none',
+};
+
+const focusControl = (event: React.FocusEvent<HTMLElement>): void => {
+  event.currentTarget.style.borderColor = colors.accent;
+  event.currentTarget.style.boxShadow = `0 0 0 2px ${colors.accent}33`;
+};
+
+const blurControl = (event: React.FocusEvent<HTMLElement>): void => {
+  event.currentTarget.style.borderColor = colors.border;
+  event.currentTarget.style.boxShadow = 'none';
+};
 
 const confidenceVariant = (
   confidence: OpportunityRadarItemDto['confidence'],
@@ -47,40 +86,41 @@ const RadarCard: React.FC<{
   portfolioId: string | null;
   inPortfolio: boolean;
 }> = ({ item, portfolioId, inPortfolio }) => {
-  const components = explainRadarItem(item).slice(0, 4);
+  const components = explainRadarItem(item).slice(0, 3);
   return (
     <Card
       data-testid={`radar-card-${item.ticker}`}
-      style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
+      style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '1rem 1.125rem' }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'flex-start' }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <Link
-              to={assetHubHref(item.assetId, portfolioId)}
-              style={{
-                fontSize: '1.0625rem',
-                fontWeight: 700,
-                color: colors.accent,
-                textDecoration: 'none',
-              }}
-            >
-              {item.ticker}
-            </Link>
-            <span style={{ fontSize: '0.75rem', color: colors.textMuted }}>{item.assetType}</span>
-            {inPortfolio && <Badge variant="info">Na carteira</Badge>}
-            {isRadarHighlight(item) && <Badge variant="positive">Destaque</Badge>}
-          </div>
-          <div style={{ fontSize: '0.8125rem', color: colors.textSecondary, marginTop: '2px' }}>
-            {item.name}
-          </div>
+      {/* 1 — identity */}
+      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <Link
+          to={assetHubHref(item.assetId, portfolioId)}
+          style={{ fontSize: '1.0625rem', fontWeight: 700, color: colors.accent, textDecoration: 'none' }}
+        >
+          {item.ticker}
+        </Link>
+        <span style={{ fontSize: '0.6875rem', color: colors.textMuted }}>{item.assetType}</span>
+        {inPortfolio ? (
+          <Badge variant="info">Na carteira</Badge>
+        ) : (
+          <Badge variant="neutral">Fora da carteira</Badge>
+        )}
+        {isRadarHighlight(item) && <Badge variant="positive">Destaque</Badge>}
+      </div>
+
+      {/* 2 — name + price */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'flex-end' }}>
+        <div style={{ fontSize: '0.8125rem', color: colors.textSecondary, minWidth: 0 }}>
+          {item.name}
         </div>
         <div style={{ textAlign: 'right', flexShrink: 0 }}>
-          <div style={{ fontSize: '1rem', fontWeight: 700, color: colors.textPrimary }}>
+          <span style={{ fontSize: '1rem', fontWeight: 700, color: colors.textPrimary }}>
             {formatCurrency(item.currentPrice, 'BRL')}
-          </div>
-          <div
+          </span>
+          <span
             style={{
+              marginLeft: '8px',
               fontSize: '0.75rem',
               fontWeight: 600,
               color:
@@ -92,73 +132,49 @@ const RadarCard: React.FC<{
             }}
           >
             {item.dailyChangePercent == null ? '—' : formatPercentage(item.dailyChangePercent)}
-          </div>
+          </span>
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <Badge variant="neutral">Score {item.score.toFixed(1)}</Badge>
+      {/* 3 — signal */}
+      <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <span style={{ fontSize: '0.8125rem', fontWeight: 700, color: colors.textPrimary }}>
+          Score {item.score.toFixed(1)}
+        </span>
         <Badge variant={confidenceVariant(item.confidence)}>{radarConfidenceLabel(item.confidence)}</Badge>
         {item.dataFreshness !== 'FRESH' && (
-          <Badge variant="warning">
-            {item.dataFreshness === 'STALE' ? 'Dados desatualizados' : 'Qualidade de dados limitada'}
-          </Badge>
-        )}
-        {inPortfolio && (
-          <span style={{ fontSize: '0.75rem', color: colors.textMuted }}>
-            {item.portfolioQuantity} cotas
+          <span
+            title="A cotação usada nesta análise está defasada. A análise em si tem data própria no rodapé."
+            style={{ fontSize: '0.6875rem', color: colors.textMuted }}
+          >
+            · Cotação defasada
           </span>
         )}
       </div>
 
-      {components.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-          {components.map((component) => (
-            <span
-              key={component.label}
-              style={{
-                fontSize: '0.6875rem',
-                color: colors.textSecondary,
-                border: `1px solid ${colors.border}`,
-                borderRadius: `${borderRadius.sm}px`,
-                padding: '2px 6px',
-              }}
-            >
-              {component.label}: {component.value.toFixed(0)}
-            </span>
-          ))}
-        </div>
-      )}
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-        <div>
-          <div style={{ fontSize: '0.6875rem', fontWeight: 700, color: colors.positive, marginBottom: '4px' }}>
-            Fatores favoráveis
-          </div>
-          {(item.positives ?? []).slice(0, 3).map((positive) => (
-            <div key={positive} style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
-              • {positive}
-            </div>
-          ))}
-          {(item.positives ?? []).length === 0 && (
-            <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>—</div>
-          )}
-        </div>
-        <div>
-          <div style={{ fontSize: '0.6875rem', fontWeight: 700, color: colors.warning, marginBottom: '4px' }}>
-            Pontos de atenção
-          </div>
-          {(item.risks ?? []).slice(0, 3).map((risk) => (
-            <div key={risk} style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
-              • {risk}
-            </div>
-          ))}
-          {(item.risks ?? []).length === 0 && (
-            <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>—</div>
-          )}
-        </div>
+      {/* 4 — why (compact) */}
+      <div style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
+        <span style={{ color: colors.textMuted }}>Por que apareceu: </span>
+        {components.length > 0
+          ? components.map((component) => `${component.label} ${component.value.toFixed(0)}`).join(' · ')
+          : '—'}
       </div>
 
+      {/* 5 — one positive + one attention point */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+        {(item.positives ?? []).slice(0, 2).map((positive) => (
+          <div key={positive} style={{ fontSize: '0.75rem', color: colors.positive }}>
+            + {positive}
+          </div>
+        ))}
+        {(item.risks ?? []).slice(0, 1).map((risk) => (
+          <div key={risk} style={{ fontSize: '0.75rem', color: colors.warning }}>
+            ! {risk}
+          </div>
+        ))}
+      </div>
+
+      {/* footer */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
         <Link
           to={assetHubHref(item.assetId, portfolioId)}
@@ -166,7 +182,7 @@ const RadarCard: React.FC<{
         >
           Ver ativo →
         </Link>
-        <span style={{ fontSize: '0.6875rem', color: colors.textMuted }}>
+        <span style={{ fontSize: '0.6875rem', color: colors.textMuted }} title="Data da análise do Radar">
           Análise: {formatTimestamp(item.updatedAt)}
         </span>
       </div>
@@ -180,24 +196,56 @@ export const RadarRoute: React.FC = () => {
     selectedPortfolioId,
   );
   const { data: valuationRes } = usePortfolioValuation(selectedPortfolioId);
-  const [filters, setFilters] = useState<RadarFilterState>({
-    query: '',
-    scope: 'ALL',
-    sort: 'SCORE',
-  });
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const filters: RadarFilterState = useMemo(() => {
+    const scope = searchParams.get('scope');
+    const sort = searchParams.get('sort');
+    return {
+      query: searchParams.get('q') ?? '',
+      scope: (SCOPES.some((option) => option.value === scope) ? scope : 'ALL') as RadarScope,
+      sort: (SORTS.some((option) => option.value === sort) ? sort : 'SCORE') as RadarSort,
+    };
+  }, [searchParams]);
+
+  const updateFilters = (patch: Partial<RadarFilterState>): void => {
+    const next = { ...filters, ...patch };
+    const params = new URLSearchParams(searchParams);
+    const setOrDelete = (key: string, value: string, defaultValue: string): void => {
+      if (value === defaultValue) params.delete(key);
+      else params.set(key, value);
+    };
+    if (next.query.trim().length === 0) params.delete('q');
+    else params.set('q', next.query);
+    setOrDelete('scope', next.scope, 'ALL');
+    setOrDelete('sort', next.sort, 'SCORE');
+    setSearchParams(params, { replace: true });
+  };
 
   const owned = useMemo(() => ownedAssetIds(valuationRes?.data), [valuationRes?.data]);
   const summary = summarizeRadar(radar);
+  const allItems = useMemo(() => allRankedRadarItems(radar), [radar]);
   const items = useMemo(
-    () => sortRadarItems(filterRadarItems(allRankedRadarItems(radar), filters, owned), filters.sort),
-    [radar, filters, owned],
+    () => sortRadarItems(filterRadarItems(allItems, filters, owned), filters.sort),
+    [allItems, filters, owned],
+  );
+  const outsideHighlights = useMemo(
+    () =>
+      allItems
+        .filter((item) => !owned.has(item.assetId) && isRadarHighlight(item))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3),
+    [allItems, owned],
+  );
+  const outsideCount = useMemo(
+    () => allItems.filter((item) => !owned.has(item.assetId)).length,
+    [allItems, owned],
   );
 
   const handleRefresh = async (): Promise<void> => {
     try {
       await refresh();
     } catch {
-      // The query state already surfaces the failure; no unhandled rejection.
       void refetch();
     }
   };
@@ -239,9 +287,9 @@ export const RadarRoute: React.FC = () => {
             </div>
           </div>
           <div>
-            <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Cobertura</div>
+            <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Fora da carteira</div>
             <div style={{ fontSize: '1.25rem', fontWeight: 700, color: colors.textPrimary }}>
-              {summary.coveragePercent == null ? '—' : `${summary.coveragePercent.toFixed(0)}%`}
+              {outsideCount}
             </div>
           </div>
           <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
@@ -253,51 +301,90 @@ export const RadarRoute: React.FC = () => {
         </div>
       </Card>
 
-      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+      {outsideHighlights.length > 0 && (
+        <Card
+          data-testid="radar-outside-highlights"
+          style={{ borderColor: `${colors.accent}55`, backgroundColor: `${colors.accent}0d` }}
+        >
+          <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: colors.textPrimary, marginBottom: '6px' }}>
+            Destaques fora da sua carteira
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {outsideHighlights.map((item) => (
+              <Link
+                key={item.assetId}
+                to={assetHubHref(item.assetId, selectedPortfolioId)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '4px 10px',
+                  borderRadius: `${borderRadius.full}px`,
+                  border: `1px solid ${colors.accent}55`,
+                  color: colors.accent,
+                  textDecoration: 'none',
+                  fontSize: '0.8125rem',
+                  fontWeight: 600,
+                }}
+              >
+                {item.ticker}
+                <span style={{ color: colors.textMuted, fontWeight: 500 }}>
+                  {item.score.toFixed(0)}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
         <input
           type="search"
           value={filters.query}
-          onChange={(event) => setFilters((current) => ({ ...current, query: event.target.value }))}
+          onChange={(event) => updateFilters({ query: event.target.value })}
+          onFocus={focusControl}
+          onBlur={blurControl}
           placeholder="Buscar por ticker ou nome"
           aria-label="Buscar ativo no Radar"
-          style={{
-            minHeight: '38px',
-            minWidth: '240px',
-            padding: '0 10px',
-            borderRadius: `${borderRadius.md}px`,
-            border: `1px solid ${colors.border}`,
-            backgroundColor: colors.surface,
-            color: colors.textPrimary,
-          }}
+          list="radar-tickers"
+          style={{ ...controlStyle, minWidth: '240px' }}
         />
+        <datalist id="radar-tickers">
+          {allItems.slice(0, 50).map((item) => (
+            <option key={item.assetId} value={item.ticker}>
+              {item.name}
+            </option>
+          ))}
+        </datalist>
         <select
           value={filters.scope}
-          onChange={(event) =>
-            setFilters((current) => ({ ...current, scope: event.target.value as RadarFilterState['scope'] }))
-          }
+          onChange={(event) => updateFilters({ scope: event.target.value as RadarScope })}
+          onFocus={focusControl}
+          onBlur={blurControl}
           aria-label="Filtrar Radar"
-          style={{ minHeight: '38px', padding: '0 8px' }}
+          style={controlStyle}
         >
-          <option value="ALL">Todos</option>
-          <option value="OWNED">Minha carteira</option>
-          <option value="UNOWNED">Fora da carteira</option>
-          <option value="HIGHLIGHTS">Destaques</option>
+          {SCOPES.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
         </select>
         <select
           value={filters.sort}
-          onChange={(event) =>
-            setFilters((current) => ({ ...current, sort: event.target.value as RadarFilterState['sort'] }))
-          }
+          onChange={(event) => updateFilters({ sort: event.target.value as RadarSort })}
+          onFocus={focusControl}
+          onBlur={blurControl}
           aria-label="Ordenar Radar"
-          style={{ minHeight: '38px', padding: '0 8px' }}
+          style={controlStyle}
         >
-          <option value="SCORE">Maior score</option>
-          <option value="TICKER">Ticker (A–Z)</option>
-          <option value="CHANGE">Maior variação</option>
+          {SORTS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
         </select>
-        <span style={{ fontSize: '0.75rem', color: colors.textMuted }}>
-          {items.length} ativo(s) exibido(s)
-        </span>
+        <span style={{ fontSize: '0.75rem', color: colors.textMuted }}>{items.length} ativo(s)</span>
       </div>
 
       {isLoading ? (
@@ -326,7 +413,7 @@ export const RadarRoute: React.FC = () => {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(420px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))',
             gap: `${spacing.base}px`,
           }}
         >
