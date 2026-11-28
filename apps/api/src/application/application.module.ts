@@ -313,9 +313,12 @@ const USE_CASES = [
   SimulatedB3SyncExecutor,
 ];
 
+import { AttentionSignalService } from './attention/attention-signal.service';
+
 @Module({
   imports: [DatabaseModule, HistoricalMarketDataModule],
   providers: [
+    AttentionSignalService,
     DocumentaryEvidenceService,
     DocumentaryEvidenceStorage,
     ...USE_CASES,
@@ -336,6 +339,7 @@ const USE_CASES = [
   ],
   exports: [
     ...USE_CASES,
+    AttentionSignalService,
     DocumentaryEvidenceService,
     DocumentaryEvidenceStorage,
     SourceSyncExecutorRegistry,

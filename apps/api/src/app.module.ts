@@ -23,6 +23,7 @@ import { MacroModule } from './modules/macro/macro.module';
 import { IngestionModule } from './ingestion/ingestion.module';
 import { WatchlistModule } from './modules/watchlist/watchlist.module';
 import { MarketCatalogModule } from './modules/market-catalog/market-catalog.module';
+import { AttentionSignalsModule } from './modules/attention/attention-signals.module';
 import { MarketModule } from './modules/market/market.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PrivacyModule } from './modules/privacy/privacy.module';
@@ -63,6 +64,7 @@ import {
     IngestionModule,
     WatchlistModule,
     MarketCatalogModule,
+    AttentionSignalsModule,
     MarketModule,
     NotificationsModule,
     PrivacyModule,

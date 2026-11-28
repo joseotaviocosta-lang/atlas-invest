@@ -21,7 +21,9 @@ model User {
 
   deactivatedAt            DateTime? @map("deactivated_at") @db.Timestamptz(6)
 
+
   portfolios               Portfolio[]
+  attentionSignals         AttentionSignalRecord[]
   sessions                 Session[]
   passwordResetTokens      PasswordResetToken[]
   aiConversations          AiConversation[]
@@ -138,6 +140,7 @@ model Portfolio {
   documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[]
   documentaryEvidenceReviews DocumentaryEvidenceReviewRecord[]
   radarSnapshots         RadarSnapshotRecord[]
+  attentionSignals       AttentionSignalRecord[]
 
   @@index([userId])
   @@map("portfolios")
@@ -188,6 +191,7 @@ model Asset {
   transferCostReconstructions TransferCostReconstructionRecord[]
   documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[]
   radarSnapshots              RadarSnapshotRecord[]
+  attentionSignals            AttentionSignalRecord[]
   marketInstrument            MarketInstrumentRecord?
 
   @@unique([ticker, exchange])
@@ -2075,4 +2079,34 @@ model MarketProviderCapabilityRecord {
   details             String?  @db.VarChar(500)
 
   @@map("market_provider_capabilities")
+}
+
+/// APP-24D - attention signals (events) + seen/dismiss interaction state.
+model AttentionSignalRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  portfolioId    String?  @map("portfolio_id") @db.Uuid
+  assetId        String?  @map("asset_id") @db.Uuid
+  type           String   @db.VarChar(40)
+  severity       String   @db.VarChar(20)
+  title          String   @db.VarChar(300)
+  summary        String   @db.VarChar(600)
+  sourceType     String   @map("source_type") @db.VarChar(40)
+  sourceEventId  String   @map("source_event_id") @db.VarChar(120)
+  dedupKey       String   @unique @map("dedup_key") @db.VarChar(200)
+  occurredAt     DateTime @map("occurred_at") @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  seenAt         DateTime? @map("seen_at") @db.Timestamptz(6)
+  dismissedAt    DateTime? @map("dismissed_at") @db.Timestamptz(6)
+  modelVersion   String?  @map("model_version") @db.VarChar(64)
+  metadata       Json?
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  portfolio Portfolio? @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  asset     Asset?     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([userId, seenAt], map: "attention_signal_user_seen_idx")
+  @@index([createdAt], map: "attention_signal_created_idx")
+  @@index([assetId], map: "attention_signal_asset_idx")
+  @@map("attention_signals")
 }

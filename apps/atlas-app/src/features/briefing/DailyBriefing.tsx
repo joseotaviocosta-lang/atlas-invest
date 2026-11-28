@@ -7,6 +7,7 @@ import { usePortfolioValuation } from '../portfolio/hooks';
 import { useOpportunityRadar } from '../portfolio/useOpportunityRadar';
 import { usePortfolioNews } from '../portfolio/usePortfolioNews';
 import { useOpenExternalLink } from '../../lib/useOpenExternalLink';
+import { useAttentionSignals } from '../attention/api';
 import { allRankedRadarItems, assetHubHref, explainRadarItem } from '../assets/view-model';
 import {
   useMarketCatalogSummary,
@@ -114,6 +115,7 @@ export const DailyBriefing: React.FC = () => {
   const { data: watchlistRes, refetch: refetchWatchlist } = useWatchlist();
   const { data: catalogRes, refetch: refetchCatalog } = useMarketCatalogSummary();
   const toggleWatch = useToggleWatchlist();
+  const { data: attentionRes } = useAttentionSignals({ unread: true, limit: 3 });
 
   const valuation = valuationRes?.data ?? null;
   const watched = watchedAssetIds(watchlistRes?.data);
@@ -167,6 +169,12 @@ export const DailyBriefing: React.FC = () => {
       }),
     [newsItems, ownedTickers, stalePositions, radar?.externalCoverage?.limited, now],
   );
+
+  const attentionChanges = (attentionRes?.data ?? []).slice(0, 3).map((signal) => ({
+    id: `signal-${signal.id}`,
+    label: signal.title,
+  }));
+  const changeItems = [...attentionChanges, ...changes].slice(0, 5);
 
   const newsRecentCount = newsItems.filter((item) => isRecent(item.event.publishedAt, now)).length;
 
@@ -253,13 +261,13 @@ export const DailyBriefing: React.FC = () => {
         <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: colors.textPrimary, marginBottom: '6px' }}>
           O que mudou nas últimas 24 horas
         </div>
-        {changes.length === 0 ? (
+        {changeItems.length === 0 ? (
           <div style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
             Nenhuma mudança relevante detectada nas últimas 24 horas.
           </div>
         ) : (
           <ul style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-            {changes.map((change) => (
+            {changeItems.map((change) => (
               <li key={change.id} style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
                 {change.label}
               </li>

@@ -38,6 +38,7 @@ export interface RadarSnapshotRow {
 export interface IRadarSnapshotRepository {
   appendMany(inputs: readonly RadarSnapshotInput[]): Promise<number>;
   listForAsset(portfolioId: string, assetId: string, limit: number): Promise<RadarSnapshotRow[]>;
+  listRecentByAssets(portfolioId: string, assetIds: readonly string[], before: Date, take?: number): Promise<Map<string, RadarSnapshotRow>>;
 }
 
 export class RadarSnapshotRepository implements IRadarSnapshotRepository {
@@ -61,6 +62,39 @@ export class RadarSnapshotRepository implements IRadarSnapshotRepository {
       skipDuplicates: true,
     });
     return result.count;
+  }
+
+  async listRecentByAssets(
+    portfolioId: string,
+    assetIds: readonly string[],
+    before: Date,
+    take = 400,
+  ): Promise<Map<string, RadarSnapshotRow>> {
+    if (assetIds.length === 0) return new Map();
+    const rows = await this.prisma.radarSnapshotRecord.findMany({
+      where: { portfolioId, assetId: { in: [...assetIds] }, analyzedAt: { lt: before } },
+      orderBy: { analyzedAt: 'desc' },
+      take,
+    });
+    const latest = new Map<string, RadarSnapshotRow>();
+    for (const row of rows) {
+      if (!latest.has(row.assetId)) {
+        latest.set(row.assetId, {
+          id: row.id,
+          portfolioId: row.portfolioId,
+          assetId: row.assetId,
+          analyzedAt: row.analyzedAt.toISOString(),
+          score: row.score.toString(),
+          confidence: row.confidence,
+          scope: row.scope,
+          marketScore: row.marketScore ? row.marketScore.toString() : null,
+          rankPosition: row.rankPosition,
+          modelVersion: row.modelVersion,
+          factors: (row.factors as Record<string, unknown> | null) ?? null,
+        });
+      }
+    }
+    return latest;
   }
 
   async listForAsset(

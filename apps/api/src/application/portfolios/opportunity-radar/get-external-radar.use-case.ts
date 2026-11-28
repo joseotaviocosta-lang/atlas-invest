@@ -20,6 +20,7 @@ import {
   RADAR_SNAPSHOT_REPOSITORY,
 } from '../../../database/tokens';
 import { GetPortfolioValuationUseCase } from '../../valuation/get-portfolio-valuation.use-case';
+import { AttentionSignalService } from '../../attention/attention-signal.service';
 
 /**
  * APP-24B-R1 — external Radar items.
@@ -98,6 +99,8 @@ export class GetExternalRadarUseCase {
     private readonly valuationUseCase: GetPortfolioValuationUseCase,
     @Inject(RADAR_SNAPSHOT_REPOSITORY)
     private readonly snapshotRepository: IRadarSnapshotRepository,
+    @Inject(AttentionSignalService)
+    private readonly attentionSignals: AttentionSignalService,
   ) {}
 
   async execute(params: {
@@ -241,6 +244,21 @@ export class GetExternalRadarUseCase {
       const analyzedAt = new Date(now);
       analyzedAt.setUTCSeconds(0, 0);
       try {
+        const previous = await this.snapshotRepository.listRecentByAssets(
+          params.portfolioId,
+          items.map((item) => item.assetId),
+          analyzedAt,
+        );
+        const signals = this.attentionSignals.buildInputs({
+          userId: params.userId,
+          portfolioId: params.portfolioId,
+          analyzedAt,
+          modelVersion: 'external-market-v1',
+          items: items as never,
+          previousByAsset: previous,
+          scope: 'EXTERNAL',
+        });
+        await this.attentionSignals.persist(signals);
         await this.snapshotRepository.appendMany(
           items.map((item, index) => ({
             portfolioId: params.portfolioId,

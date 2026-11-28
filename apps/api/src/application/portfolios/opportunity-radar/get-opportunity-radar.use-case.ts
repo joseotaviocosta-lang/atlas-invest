@@ -80,6 +80,7 @@ import { goalVersionForMonth, type GoalVersionInput } from '@atlas/portfolio-str
 import { GetPortfolioValuationUseCase } from '../../valuation/get-portfolio-valuation.use-case';
 import { GetPortfolioAllocationStrategyUseCase } from '../get-portfolio-allocation-strategy.use-case';
 import { OpportunityRadarCacheService } from './opportunity-radar-cache.service';
+import { AttentionSignalService } from '../../attention/attention-signal.service';
 import { fetchBrapiAssetIntelligence } from './brapi-intelligence.fetcher';
 import { MarketDataConfigService } from '../../../market-data/market-data-config.service';
 import { PortfolioNewsPipelineService } from './portfolio-news-pipeline.service';
@@ -115,6 +116,9 @@ export class GetOpportunityRadarUseCase {
     @Optional()
     @Inject(RADAR_SNAPSHOT_REPOSITORY)
     private readonly snapshotRepo?: IRadarSnapshotRepository,
+    @Optional()
+    @Inject(AttentionSignalService)
+    private readonly attentionSignals?: AttentionSignalService,
     @Optional()
     @Inject(PORTFOLIO_NEWS_STATE_REPOSITORY)
     private readonly newsStateRepo?: IPortfolioNewsStateRepository,
@@ -702,7 +706,7 @@ export class GetOpportunityRadarUseCase {
 
     // 8. APP-24B: append-only snapshot on explicit analysis (never on read).
     if (params.persistSnapshot) {
-      await this.persistSnapshots(params.portfolioId, result);
+      await this.persistSnapshots(params.portfolioId, params.userId, result);
     }
 
     return result;
@@ -711,6 +715,7 @@ export class GetOpportunityRadarUseCase {
   /** Append-only Radar snapshots. Fail-open: never breaks the analysis. */
   private async persistSnapshots(
     portfolioId: string,
+    userId: string,
     result: OpportunityRadarResult,
   ): Promise<void> {
     if (!this.snapshotRepo) return;
@@ -734,6 +739,28 @@ export class GetOpportunityRadarUseCase {
 
       const analyzedAt = new Date(result.updatedAt);
       analyzedAt.setUTCSeconds(0, 0); // minute precision keeps double refresh idempotent
+
+      if (this.attentionSignals) {
+        try {
+          const previous = await this.snapshotRepo.listRecentByAssets(
+            portfolioId,
+            candidates.map((item) => item.assetId),
+            analyzedAt,
+          );
+          const signals = this.attentionSignals.buildInputs({
+            userId,
+            portfolioId,
+            analyzedAt,
+            modelVersion: result.modelVersion,
+            items: candidates as never,
+            previousByAsset: previous,
+            scope: 'OWNED',
+          });
+          await this.attentionSignals.persist(signals);
+        } catch {
+          // fail-open: alerts never break the analysis
+        }
+      }
 
       await this.snapshotRepo.appendMany(
         candidates.map((item) => ({
