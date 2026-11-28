@@ -152,12 +152,6 @@ export function buildDailyChanges(params: {
       label: `${recentOwnedPrimary.length} notícia(s) principal(is) sobre ativos da carteira nas últimas 24h.`,
     });
   }
-  if (params.stalePositions > 0) {
-    changes.push({
-      id: 'stale-quotes',
-      label: `${params.stalePositions} posição(ões) com cotação defasada.`,
-    });
-  }
   if (params.externalLimited) {
     changes.push({
       id: 'external-limited',

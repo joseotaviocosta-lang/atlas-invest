@@ -1,20 +1,12 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { usePortfolio } from '../providers/PortfolioProvider';
 import { usePortfolioValuation } from '../features/portfolio/hooks';
-import { DocumentaryExceptionsBanner } from '../features/portfolio/components/DocumentaryExceptionsBanner';
 import { DecisionBriefSection } from '../features/portfolio/components/DecisionBriefSection';
 import { HistoricalContributionInsightsSection } from '../features/portfolio/components/HistoricalContributionInsightsSection';
 import { MonthlyProgressTimelineSection } from '../features/portfolio/components/MonthlyProgressTimelineSection';
-import { PositionsTable } from '../features/portfolio/components/PositionsTable';
-import { TodayHeroCards } from '../features/portfolio/components/TodayHeroCards';
 import { DailyBriefing } from '../features/briefing/DailyBriefing';
-import { TodayQuickActions } from '../features/portfolio/components/TodayQuickActions';
-import { TodayPortfolioHealth } from '../features/portfolio/components/TodayPortfolioHealth';
 import { TodayContributionSummary } from '../features/portfolio/components/TodayContributionSummary';
-import { TodayOpportunitiesPreview } from '../features/portfolio/components/TodayOpportunitiesPreview';
 import { ManualRefreshButton } from '../features/portfolio/components/ManualRefreshButton';
-import { RadarSection } from '../features/portfolio/components/RadarSection';
 import { MacroIndicatorsGrid } from '../features/market/components/MacroIndicatorsGrid';
 import { NotificationCenterModal } from '../features/notifications/components/NotificationCenterModal';
 import { Card, EmptyState, Badge, Button, PullToRefresh, OfflineBanner, Tabs, TabPanel } from '../components/ui';
@@ -26,13 +18,12 @@ import { getRuntimeConfig } from '../config/runtime';
 import { exportDiagnostics } from '../lib/diagnostics';
 import type { PortfolioValuationData } from '../features/portfolio/types';
 
-type TodayTabId = 'resumo' | 'aportes' | 'historico' | 'radar';
+type TodayTabId = 'resumo' | 'aportes' | 'historico';
 
 const TODAY_TABS: Array<{ id: TodayTabId; label: string }> = [
   { id: 'resumo', label: 'Resumo' },
   { id: 'aportes', label: 'Aportes' },
   { id: 'historico', label: 'Histórico' },
-  { id: 'radar', label: 'Radar' },
 ];
 
 export const TodayRoute: React.FC = () => {
@@ -47,7 +38,7 @@ export const TodayRoute: React.FC = () => {
     refetchPortfolios,
   } = usePortfolio();
   const { isOnline, triggerManualSync } = useAppLifecycle();
-  const { data: valuationRes, isLoading: isLoadingValuation, isStale: queryIsStale, refetch } =
+  const { data: valuationRes, isStale: queryIsStale, refetch } =
     usePortfolioValuation(selectedPortfolioId);
 
   const [activeTab, setActiveTab] = useState<TodayTabId>('resumo');
@@ -55,7 +46,6 @@ export const TodayRoute: React.FC = () => {
     resumo: true,
     aportes: false,
     historico: false,
-    radar: false,
   });
   const [showAlerts, setShowAlerts] = useState(false);
 
@@ -92,9 +82,6 @@ export const TodayRoute: React.FC = () => {
       LocalCache.set(LocalCacheKeys.LAST_SYNC_TIMESTAMP, Date.now(), { userId: user?.id });
     }
   }, [valuation, user?.id, selectedPortfolioId]);
-
-  const positions = effectiveValuation?.positions ?? [];
-  const topPositions = positions.slice(0, 5);
 
   const firstName = user?.name ? user.name.split(' ')[0] : 'Investidor';
   const asOfFormatted = effectiveValuation?.asOf ? formatDate(effectiveValuation.asOf) : null;
@@ -265,73 +252,16 @@ export const TodayRoute: React.FC = () => {
 
         <TabPanel id="resumo" activeId={activeTab} forceMount={visitedTabs.resumo}>
           <DailyBriefing />
-          <TodayHeroCards
-            valuation={effectiveValuation}
-            portfolioId={selectedPortfolioId}
-            isLoading={isLoadingValuation && !effectiveValuation}
-            onOpenAlerts={() => setShowAlerts(true)}
-          />
-          <TodayQuickActions />
-          <TodayPortfolioHealth valuation={effectiveValuation} portfolioId={selectedPortfolioId} />
-          <TodayContributionSummary
-            portfolioId={selectedPortfolioId}
-            onOpenAportes={() => handleTabChange('aportes')}
-          />
-          <TodayOpportunitiesPreview
-            portfolioId={selectedPortfolioId}
-            onOpenRadar={() => handleTabChange('radar')}
-          />
 
-          {/* Macro Indicators Bar */}
-          <div style={{ marginBottom: '28px' }}>
+          {/* Contexto macro permanece: é informação única e não duplicada pelo briefing. */}
+          <div style={{ marginTop: '24px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
               <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 600, color: colors.textPrimary }}>
-                Contexto Macroeconômico Oficial
+                Contexto Macroecon��mico Oficial
               </h3>
-              <span style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
-                Bacen / Copom / IBGE
-              </span>
+              <span style={{ fontSize: '0.75rem', color: colors.textSecondary }}>Bacen / Copom / IBGE</span>
             </div>
             <MacroIndicatorsGrid />
-          </div>
-
-          {/* Main Asset Snapshot Section */}
-          <div style={{ marginBottom: '28px' }}>
-            {/* Documentary Exceptions Notice (non-invasive) */}
-            <DocumentaryExceptionsBanner positions={positions} />
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: '16px',
-              }}
-            >
-              <div>
-                <h3 style={{ margin: '0 0 4px 0', fontSize: '1.125rem', fontWeight: 600, color: colors.textPrimary }}>
-                  Principais Posições em Custódia
-                </h3>
-                <p style={{ margin: 0, fontSize: '0.8125rem', color: colors.textSecondary }}>
-                  Visualizando os maiores ativos por volume financeiro
-                </p>
-              </div>
-
-              <Link to="/portfolio" style={{ textDecoration: 'none' }}>
-                <Button variant="outline" size="sm" style={{ minHeight: '44px' }}>
-                  Ver Carteira Completa ({positions.length})
-                </Button>
-              </Link>
-            </div>
-
-            <PositionsTable
-              positions={topPositions}
-              isLoading={isLoadingValuation && !effectiveValuation}
-              totalMarketValue={
-                effectiveValuation?.totalsByCurrency?.BRL?.marketValue?.amount ||
-                effectiveValuation?.totalsByCurrency?.[Object.keys(effectiveValuation?.totalsByCurrency ?? {})[0] || '']?.marketValue?.amount
-              }
-            />
           </div>
         </TabPanel>
 
@@ -344,6 +274,11 @@ export const TodayRoute: React.FC = () => {
               Acompanhe o que foi planejado, executado e o que ainda falta no mês.
             </p>
           </div>
+          {/* Conteúdo único do Hoje legado: compras do mês resumidas. */}
+          <TodayContributionSummary
+            portfolioId={selectedPortfolioId}
+            onOpenAportes={() => handleTabChange('aportes')}
+          />
           {/* APP-16S: Daily Portfolio Decision Brief (Top 3 Study Shortlist) */}
           <DecisionBriefSection portfolioId={selectedPortfolioId} />
         </TabPanel>
@@ -364,10 +299,6 @@ export const TodayRoute: React.FC = () => {
           <HistoricalContributionInsightsSection portfolioId={selectedPortfolioId} />
         </TabPanel>
 
-        <TabPanel id="radar" activeId={activeTab} forceMount={visitedTabs.radar}>
-          {/* APP-22E: Radar sub-navigation (Oportunidades | Notícias) */}
-          <RadarSection portfolioId={selectedPortfolioId} />
-        </TabPanel>
 
         <NotificationCenterModal isOpen={showAlerts} onClose={() => setShowAlerts(false)} />
       </div>

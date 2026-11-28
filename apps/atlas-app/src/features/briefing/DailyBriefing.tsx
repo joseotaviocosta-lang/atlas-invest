@@ -235,12 +235,17 @@ export const DailyBriefing: React.FC = () => {
               {newsRecentCount}
             </div>
           </div>
-          <Link
-            to="/radar"
-            style={{ marginLeft: 'auto', fontSize: '0.8125rem', fontWeight: 600, color: colors.accent, textDecoration: 'none' }}
-          >
-            Ver Radar →
-          </Link>
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
+            <Link to="/portfolio" style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.accent, textDecoration: 'none' }}>
+              Ver Carteira →
+            </Link>
+            <Link to="/radar" style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.accent, textDecoration: 'none' }}>
+              Ver Radar →
+            </Link>
+            <Link to="/news" style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.accent, textDecoration: 'none' }}>
+              Ver Notícias →
+            </Link>
+          </div>
         </div>
       </Card>
 
@@ -429,11 +434,10 @@ export const DailyBriefing: React.FC = () => {
         </Card>
       )}
 
-      {(stalePositions > 0 || radar?.externalCoverage?.limited) && (
+      {(stalePositions > 0 || Boolean(catalogRes?.data?.pending)) && (
         <div data-testid="briefing-quality" style={{ fontSize: '0.6875rem', color: colors.textMuted, display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
           <span>Qualidade dos dados:</span>
           {stalePositions > 0 && <span>{stalePositions} cotação(ões) defasada(s)</span>}
-          {radar?.externalCoverage?.limited && <span>cobertura externa parcial</span>}
           {catalogRes?.data?.pending ? <span>{catalogRes.data.pending} instrumento(s) pendente(s)</span> : null}
         </div>
       )}
