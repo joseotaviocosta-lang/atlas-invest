@@ -47,7 +47,7 @@ const SCOPES: Array<{ value: RadarScope; label: string }> = [
 ];
 
 const SORTS: Array<{ value: RadarSort; label: string }> = [
-  { value: 'SCORE', label: 'Maior score' },
+  { value: 'SCORE', label: 'Maior score de mercado' },
   { value: 'TICKER', label: 'Ticker (A–Z)' },
   { value: 'CHANGE', label: 'Maior variação' },
 ];
@@ -167,6 +167,11 @@ const RadarCard: React.FC<{
         <span style={{ fontSize: '0.8125rem', fontWeight: 700, color: colors.textPrimary }}>
           {isExternal ? 'Score de mercado' : 'Score'} {item.score.toFixed(1)}
         </span>
+        {!isExternal && typeof item.marketScore === 'number' && (
+          <span style={{ fontSize: '0.6875rem', color: colors.textMuted }}>
+            Mercado {item.marketScore.toFixed(1)}
+          </span>
+        )}
         <Badge variant={confidenceVariant(item.confidence)}>{radarConfidenceLabel(item.confidence)}</Badge>
         {item.dataFreshness !== 'FRESH' && (
           <span

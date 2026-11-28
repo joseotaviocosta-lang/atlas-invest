@@ -152,8 +152,13 @@ export class PortfolioOpportunityRadarController {
     portfolioId: string,
     userId: string,
     radar: T,
+    persistSnapshot = false,
   ): Promise<T & { externalItems: unknown[]; externalCoverage: unknown }> {
-    const external = await this.externalRadarUseCase.execute({ portfolioId, userId });
+    const external = await this.externalRadarUseCase.execute({
+      portfolioId,
+      userId,
+      persistSnapshot,
+    });
     return {
       ...radar,
       externalItems: external.items,
@@ -450,6 +455,6 @@ export class PortfolioOpportunityRadarController {
       enableDividendCalendarStrategy,
       persistSnapshot: true,
     });
-    return { data: await this.withExternal(portfolioId, principal.userId, data) };
+    return { data: await this.withExternal(portfolioId, principal.userId, data, true) };
   }
 }

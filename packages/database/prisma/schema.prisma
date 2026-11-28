@@ -1997,6 +1997,8 @@ model RadarSnapshotRecord {
   analyzedAt   DateTime @map("analyzed_at") @db.Timestamptz(6)
   score        Decimal  @db.Decimal(10, 2)
   confidence   String   @db.VarChar(24)
+  scope        String   @default("OWNED") @db.VarChar(16)
+  marketScore  Decimal? @map("market_score") @db.Decimal(10, 2)
   rankPosition Int?     @map("rank_position")
   modelVersion String   @map("model_version") @db.VarChar(64)
   factors      Json?

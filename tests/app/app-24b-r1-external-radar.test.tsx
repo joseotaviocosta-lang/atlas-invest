@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { calculateMarketScore } from '../../packages/market-data/src/opportunity-radar/market-score';
+import { sortRadarItems } from '../../apps/atlas-app/src/features/assets/view-model';
 import { RadarRoute } from '../../apps/atlas-app/src/routes/RadarRoute';
 import { AssetHubRoute } from '../../apps/atlas-app/src/routes/AssetHubRoute';
 import * as radarHook from '../../apps/atlas-app/src/features/portfolio/useOpportunityRadar';
@@ -177,7 +178,15 @@ function mockAll(options: { external?: typeof externalItem[]; catalog?: ReturnTy
     isLoading: false,
   } as never);
   vi.spyOn(assetHooks, 'useMarketInstruments').mockReturnValue({
-    data: { data: options.catalog ?? [catalogEntry(), catalogEntry({ assetId: 'asset-ext4', ticker: 'EXT4', name: 'External Four', subsector: 'Insurance' })] },
+    data: {
+      data:
+        options.catalog ??
+        [
+          catalogEntry(),
+          catalogEntry({ assetId: 'asset-ext4', ticker: 'EXT4', name: 'External Four', subsector: 'Insurance' }),
+          catalogEntry({ assetId: 'asset-ext5', ticker: 'EXT5', name: 'External Five', subsector: 'Asset Management' }),
+        ],
+    },
     isLoading: false,
   } as never);
 }
@@ -193,6 +202,21 @@ describe('APP-24B-R1 — marketScore', () => {
     expect(
       calculateMarketScore({ portfolioFit: 90, valuation: null, momentum: null, priceOpportunity: null, news: null, outlook: null } as never),
     ).toBeNull();
+  });
+});
+
+describe('APP-24B-R1 — comparability', () => {
+  it('portfolioFit isolation: changing portfolioFit never changes marketScore', () => {
+    const withLowFit = calculateMarketScore({ ...components, portfolioFit: 5 } as never);
+    const withHighFit = calculateMarketScore({ ...components, portfolioFit: 95 } as never);
+    expect(withLowFit).toBe(withHighFit);
+  });
+
+  it('cross-universe sort uses marketScore when present', () => {
+    const owned = { ...ownedItem, marketScore: 40, score: 90 };
+    const external = { ...externalItem, marketScore: 80, score: 80 };
+    const sorted = sortRadarItems([owned, external] as never, 'SCORE');
+    expect(sorted[0]!.assetId).toBe('asset-ext3');
   });
 });
 

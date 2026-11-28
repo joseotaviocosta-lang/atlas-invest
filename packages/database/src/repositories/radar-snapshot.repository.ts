@@ -14,6 +14,8 @@ export interface RadarSnapshotInput {
   analyzedAt: Date;
   score: string;
   confidence: string;
+  scope: 'OWNED' | 'EXTERNAL';
+  marketScore: string | null;
   rankPosition: number | null;
   modelVersion: string;
   factors: Record<string, unknown> | null;
@@ -26,6 +28,8 @@ export interface RadarSnapshotRow {
   analyzedAt: string;
   score: string;
   confidence: string;
+  scope: string;
+  marketScore: string | null;
   rankPosition: number | null;
   modelVersion: string;
   factors: Record<string, unknown> | null;
@@ -48,6 +52,8 @@ export class RadarSnapshotRepository implements IRadarSnapshotRepository {
         analyzedAt: input.analyzedAt,
         score: new Prisma.Decimal(input.score),
         confidence: input.confidence,
+        scope: input.scope,
+        marketScore: input.marketScore ? new Prisma.Decimal(input.marketScore) : null,
         rankPosition: input.rankPosition,
         modelVersion: input.modelVersion,
         factors: input.factors ? (input.factors as Prisma.InputJsonValue) : Prisma.DbNull,
@@ -75,6 +81,8 @@ export class RadarSnapshotRepository implements IRadarSnapshotRepository {
         analyzedAt: row.analyzedAt.toISOString(),
         score: row.score.toString(),
         confidence: row.confidence,
+        scope: row.scope,
+        marketScore: row.marketScore ? row.marketScore.toString() : null,
         rankPosition: row.rankPosition,
         modelVersion: row.modelVersion,
         factors: (row.factors as Record<string, unknown> | null) ?? null,

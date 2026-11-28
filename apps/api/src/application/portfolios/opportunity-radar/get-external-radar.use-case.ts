@@ -10,12 +10,14 @@ import {
   IMarketInstrumentRepository,
   IMarketQuoteRepository,
   IPortfolioRepository,
+  IRadarSnapshotRepository,
 } from '@atlas/database';
 import { LocalDate } from '@atlas/domain';
 import {
   MARKET_INSTRUMENT_REPOSITORY,
   MARKET_QUOTE_REPOSITORY,
   PORTFOLIO_REPOSITORY,
+  RADAR_SNAPSHOT_REPOSITORY,
 } from '../../../database/tokens';
 import { GetPortfolioValuationUseCase } from '../../valuation/get-portfolio-valuation.use-case';
 
@@ -94,12 +96,15 @@ export class GetExternalRadarUseCase {
     private readonly quoteRepository: IMarketQuoteRepository,
     @Inject(GetPortfolioValuationUseCase)
     private readonly valuationUseCase: GetPortfolioValuationUseCase,
+    @Inject(RADAR_SNAPSHOT_REPOSITORY)
+    private readonly snapshotRepository: IRadarSnapshotRepository,
   ) {}
 
   async execute(params: {
     portfolioId: string;
     userId: string;
     now?: Date;
+    persistSnapshot?: boolean;
   }): Promise<ExternalRadarResult> {
     const now = params.now ?? new Date();
     const portfolio = await this.portfolioRepository.findById(params.portfolioId);
@@ -231,6 +236,29 @@ export class GetExternalRadarUseCase {
     }
 
     items.sort((a, b) => b.marketScore - a.marketScore || a.ticker.localeCompare(b.ticker));
+
+    if (params.persistSnapshot && items.length > 0) {
+      const analyzedAt = new Date(now);
+      analyzedAt.setUTCSeconds(0, 0);
+      try {
+        await this.snapshotRepository.appendMany(
+          items.map((item, index) => ({
+            portfolioId: params.portfolioId,
+            assetId: item.assetId,
+            analyzedAt,
+            score: item.marketScore.toFixed(2),
+            confidence: item.confidence,
+            scope: 'EXTERNAL',
+            marketScore: item.marketScore.toFixed(2),
+            rankPosition: index + 1,
+            modelVersion: 'external-market-v1',
+            factors: item.components as unknown as Record<string, unknown>,
+          })),
+        );
+      } catch {
+        // fail-open: snapshots never break the analysis
+      }
+    }
 
     return {
       items,

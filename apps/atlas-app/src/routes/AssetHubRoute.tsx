@@ -142,6 +142,9 @@ export const AssetHubRoute: React.FC = () => {
         instrument.sector === sector,
     )
     .slice(0, 4);
+  const peerScoreById = new Map(
+    (radar?.externalItems ?? []).map((item) => [item.assetId, item.marketScore]),
+  );
   const watched = watchedAssetIds(watchlistRes?.data);
   const history = historyRes?.data ?? null;
 
@@ -338,6 +341,7 @@ export const AssetHubRoute: React.FC = () => {
                     <Badge variant={history.deltaPoints > 0 ? 'positive' : history.deltaPoints < 0 ? 'negative' : 'neutral'}>
                       {history.deltaPoints > 0 ? '↑ +' : history.deltaPoints < 0 ? '↓ ' : '→ '}
                       {Math.abs(history.deltaPoints).toFixed(1)} pontos
+                      {history.current?.scope === 'EXTERNAL' ? ' no score de mercado' : ''}
                     </Badge>
                   )}
                   <span style={{ fontSize: '0.75rem', color: colors.textMuted }}>
@@ -376,25 +380,51 @@ export const AssetHubRoute: React.FC = () => {
           {sector && (
             <Card style={{ display: 'flex', flexDirection: 'column', gap: '8px' }} data-testid="asset-hub-sector-peers">
               <SectionTitle>Pares do setor</SectionTitle>
-              {sectorPeers.length === 0 ? (
+              {sectorPeers.length < 2 ? (
                 <div style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
                   Sem pares suficientes neste setor para comparação.
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  {sectorPeers.map((peer) => (
-                    <div key={peer.assetId} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                      <Link
-                        to={`/assets/${encodeURIComponent(peer.assetId)}?portfolioId=${encodeURIComponent(portfolioId ?? '')}`}
-                        style={{ fontSize: '0.8125rem', color: colors.accent, textDecoration: 'none' }}
-                      >
-                        {peer.ticker}
-                      </Link>
-                      <span style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
-                        {peer.subsector ?? peer.sector ?? '—'}
-                      </span>
-                    </div>
-                  ))}
+                  {(() => {
+                    const selfScore =
+                      typeof (radarItem as { marketScore?: number } | null)?.marketScore === 'number'
+                        ? (radarItem as { marketScore: number }).marketScore
+                        : null;
+                    const ranked = sectorPeers
+                      .map((peer) => ({ peer, score: peerScoreById.get(peer.assetId) ?? null }))
+                      .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+                    const total = ranked.length + 1;
+                    const selfRank =
+                      selfScore == null
+                        ? null
+                        : 1 + ranked.filter((entry) => (entry.score ?? -1) > selfScore).length;
+                    return (
+                      <>
+                        {total >= 3 && selfRank != null && (
+                          <div style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
+                            {selfRank}º de {total} no setor
+                          </div>
+                        )}
+                        {ranked.map(({ peer, score }) => (
+                          <div key={peer.assetId} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                            <Link
+                              to={`/assets/${encodeURIComponent(peer.assetId)}?portfolioId=${encodeURIComponent(portfolioId ?? '')}`}
+                              style={{ fontSize: '0.8125rem', color: colors.accent, textDecoration: 'none' }}
+                            >
+                              {peer.ticker}
+                            </Link>
+                            <span style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
+                              {peer.subsector ?? peer.sector ?? '—'}
+                            </span>
+                            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: colors.textPrimary }}>
+                              {score == null ? '—' : score.toFixed(1)}
+                            </span>
+                          </div>
+                        ))}
+                      </>
+                    );
+                  })()}
                 </div>
               )}
             </Card>

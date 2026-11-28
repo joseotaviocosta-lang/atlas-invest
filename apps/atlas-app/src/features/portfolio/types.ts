@@ -571,6 +571,7 @@ export interface OpportunityRadarItemDto {
   portfolioQuantity: string;
   marketValue: string;
   score: number;
+  marketScore?: number | null;
   confidence: 'HIGH' | 'MEDIUM' | 'LOW' | 'INSUFFICIENT_DATA';
   components: OpportunityScoreComponentsDto;
   positives: string[];

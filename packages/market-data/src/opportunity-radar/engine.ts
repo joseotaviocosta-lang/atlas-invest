@@ -13,6 +13,7 @@ import { assessOpportunityConfidence } from './confidence';
 import { generateExplainabilitySynthesis } from './explainability';
 import { filterEffectiveNews } from './news-scorer';
 import { detectReinvestmentChains, calculateDividendEligibility } from './calendar-scorer';
+import { calculateMarketScore } from './market-score';
 
 export const OPPORTUNITY_RADAR_DISCLAIMER =
   'Radar informativo baseado nos dados disponíveis. Não executa ordens e não garante desempenho futuro.';
@@ -189,6 +190,7 @@ export class OpportunityRadarEngine {
           portfolioQuantity: input.quantity,
           marketValue: input.marketValue,
           score,
+          marketScore: calculateMarketScore(components),
           confidence,
           components: Object.freeze(components),
           positives: Object.freeze(positives),

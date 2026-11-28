@@ -81,7 +81,9 @@ export function sortRadarItems(
   if (sort === 'CHANGE') {
     return copy.sort((a, b) => (b.dailyChangePercent ?? -Infinity) - (a.dailyChangePercent ?? -Infinity));
   }
-  return copy.sort((a, b) => b.score - a.score || a.ticker.localeCompare(b.ticker));
+  const comparable = (item: OpportunityRadarItemDto): number =>
+    typeof item.marketScore === 'number' ? item.marketScore : item.score;
+  return copy.sort((a, b) => comparable(b) - comparable(a) || a.ticker.localeCompare(b.ticker));
 }
 
 export function radarItemForAsset(

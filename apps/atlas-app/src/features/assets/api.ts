@@ -27,6 +27,8 @@ export interface RadarHistoryPointDto {
   analyzedAt: string;
   score: number;
   confidence: string;
+  scope?: string;
+  marketScore?: number | null;
   rankPosition: number | null;
   modelVersion: string;
 }
@@ -38,12 +40,16 @@ export interface RadarHistoryResponseDto {
     analyzedAt: string;
     score: number;
     confidence: string;
+    scope?: string;
+    marketScore?: number | null;
     rankPosition: number | null;
   } | null;
   previous: {
     analyzedAt: string;
     score: number;
     confidence: string;
+    scope?: string;
+    marketScore?: number | null;
     rankPosition: number | null;
   } | null;
   deltaPoints: number | null;

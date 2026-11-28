@@ -206,6 +206,8 @@ export interface OpportunityRadarItem {
   portfolioQuantity: string;
   marketValue: string;
   score: number; // 0..100
+  /** Comparable market score (excludes portfolioFit). */
+  marketScore?: number | null;
   confidence: OpportunityConfidence;
   components: OpportunityScoreComponents;
   positives: readonly string[];

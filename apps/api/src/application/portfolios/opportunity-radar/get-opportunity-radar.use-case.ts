@@ -742,6 +742,9 @@ export class GetOpportunityRadarUseCase {
           analyzedAt,
           score: item.score.toFixed(2),
           confidence: item.confidence,
+          scope: 'OWNED',
+          marketScore:
+            typeof item.marketScore === 'number' ? item.marketScore.toFixed(2) : null,
           rankPosition: rankByAsset.get(item.assetId) ?? null,
           modelVersion: result.modelVersion,
           factors: item.components as unknown as Record<string, unknown>,
@@ -766,11 +769,13 @@ export class GetOpportunityRadarUseCase {
       analyzedAt: string;
       score: number;
       confidence: string;
+      scope: string;
+      marketScore: number | null;
       rankPosition: number | null;
       modelVersion: string;
     }>;
-    current: { analyzedAt: string; score: number; confidence: string; rankPosition: number | null } | null;
-    previous: { analyzedAt: string; score: number; confidence: string; rankPosition: number | null } | null;
+    current: { analyzedAt: string; score: number; confidence: string; scope: string; marketScore: number | null; rankPosition: number | null } | null;
+    previous: { analyzedAt: string; score: number; confidence: string; scope: string; marketScore: number | null; rankPosition: number | null } | null;
     deltaPoints: number | null;
     direction: 'UP' | 'DOWN' | 'FLAT' | null;
     sufficientHistory: boolean;
@@ -795,6 +800,8 @@ export class GetOpportunityRadarUseCase {
       analyzedAt: row.analyzedAt,
       score: Number(row.score),
       confidence: row.confidence,
+      scope: row.scope,
+      marketScore: row.marketScore == null ? null : Number(row.marketScore),
       rankPosition: row.rankPosition,
       modelVersion: row.modelVersion,
     }));
@@ -810,6 +817,8 @@ export class GetOpportunityRadarUseCase {
             analyzedAt: current.analyzedAt,
             score: current.score,
             confidence: current.confidence,
+            scope: current.scope,
+            marketScore: current.marketScore,
             rankPosition: current.rankPosition,
           }
         : null,
@@ -818,6 +827,8 @@ export class GetOpportunityRadarUseCase {
             analyzedAt: previous.analyzedAt,
             score: previous.score,
             confidence: previous.confidence,
+            scope: previous.scope,
+            marketScore: previous.marketScore,
             rankPosition: previous.rankPosition,
           }
         : null,
