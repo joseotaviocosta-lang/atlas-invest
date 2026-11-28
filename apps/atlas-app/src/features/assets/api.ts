@@ -106,6 +106,10 @@ export interface IngestionResultDto {
   failed: number;
   providerCalls: number;
   durationMs: number;
+  outcomes: Array<{ symbol: string; status: string; reason: string | null; coverage: string | null }>;
+  failureReasons: Record<string, number>;
+  batchMode: 'BATCH' | 'SINGLE_FALLBACK';
+  providerError: string | null;
 }
 export const assetsApi = {
   async listWatchlist(): Promise<{ data: WatchlistItemDto[] }> {

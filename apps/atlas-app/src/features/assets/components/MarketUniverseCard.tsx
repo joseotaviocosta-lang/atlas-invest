@@ -15,6 +15,19 @@ import type { IngestionResultDto } from '../api';
  * position, transaction or any financial fact.
  */
 
+const FAILURE_LABELS: Record<string, string> = {
+  SYMBOL_NOT_RETURNED: 'símbolo não retornado',
+  QUOTE_MISSING: 'sem cotação',
+  PROVIDER_UNAUTHORIZED: 'não autorizado',
+  PROVIDER_RATE_LIMITED: 'limite do provedor',
+  PROVIDER_UNAVAILABLE: 'provedor indisponível',
+  PROVIDER_TIMEOUT: 'tempo esgotado',
+  PERSISTENCE_ERROR: 'falha ao salvar',
+  INVALID_PROVIDER_PAYLOAD: 'resposta inválida do provedor',
+  BUDGET_EXHAUSTED: 'orçamento de chamadas',
+  UNKNOWN_ERROR: 'erro desconhecido',
+};
+
 function formatTimestamp(value: string | null | undefined): string {
   if (!value) return '—';
   const date = new Date(value);
@@ -167,9 +180,28 @@ export const MarketUniverseCard: React.FC = () => {
           <Badge variant="neutral">{result.quotesWritten} cotações</Badge>
           {result.skipped > 0 && <Badge variant="warning">{result.skipped} ignorados</Badge>}
           {result.failed > 0 && <Badge variant="negative">{result.failed} falhas</Badge>}
+          {Object.entries(result.failureReasons ?? {})
+            .filter(([, count]) => count > 0)
+            .map(([reason, count]) => (
+              <span key={reason} title={reason} style={{ fontSize: '0.6875rem', color: colors.warning }}>
+                {count}× {FAILURE_LABELS[reason] ?? reason}
+              </span>
+            ))}
           <span style={{ fontSize: '0.6875rem', color: colors.textMuted }}>
             {result.providerCalls} chamadas · {(result.durationMs / 1000).toFixed(1)}s
+            {result.batchMode === 'SINGLE_FALLBACK' ? ' · modo individual (lote recusado)' : ''}
           </span>
+        </div>
+      )}
+
+      {result?.providerError === 'PROVIDER_UNAUTHORIZED' && (
+        <div style={{ marginTop: '8px', display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <span style={{ fontSize: '0.75rem', color: colors.negative }}>
+            O provedor recusou a chave configurada.
+          </span>
+          <Link to="/settings" style={{ fontSize: '0.75rem', fontWeight: 600, color: colors.accent }}>
+            Configurar BRAPI
+          </Link>
         </div>
       )}
 

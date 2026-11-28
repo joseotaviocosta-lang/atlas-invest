@@ -160,7 +160,88 @@ describe('API: APP-24C-HOTFIX-01 market catalog (test DB only)', () => {
     expect(await prisma.marketInstrumentRecord.count()).toBe(2);
   });
 
-  it('maps a provider 401 to a typed auth error', async () => {
+  it('persists partial batches and records SYMBOL_NOT_RETURNED', async () => {
+    const service = app.get(MarketIngestionService);
+    brapi.fetchImpl.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.includes('/quote/list')) {
+        return new Response(
+          JSON.stringify({
+            stocks: [
+              { stock: 'AAA3', name: 'AAA', sector: 'Finance' },
+              { stock: 'BBB3', name: 'BBB', sector: 'Finance' },
+              { stock: 'CCC3', name: 'CCC', sector: 'Finance' },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      const symbols = decodeURIComponent(url.split('/quote/')[1]!.split('?')[0]!).split(',');
+      const results = symbols
+        .filter((symbol) => symbol !== 'CCC3')
+        .map((symbol) => ({
+          symbol,
+          regularMarketPrice: 10,
+          historicalDataPrice: Array.from({ length: 61 }, (_, index) => ({
+            date: Math.floor(new Date('2026-09-01T00:00:00.000Z').getTime() / 1000) + index * 86400,
+            close: 10 + index * 0.01,
+          })),
+        }));
+      return new Response(JSON.stringify({ results }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    const result = await service.refresh({ limit: 3 });
+    expect(result.insertedAssets).toBe(2);
+    expect(result.failed).toBe(1);
+    expect(result.failureReasons.SYMBOL_NOT_RETURNED).toBe(1);
+    expect(result.outcomes.find((outcome) => outcome.symbol === 'CCC3')?.reason).toBe(
+      'SYMBOL_NOT_RETURNED',
+    );
+    expect(await prisma.marketInstrumentRecord.count()).toBe(2);
+  });
+
+  it('falls back to single-symbol calls when the provider refuses batches', async () => {
+    const service = app.get(MarketIngestionService);
+    brapi.fetchImpl.mockImplementation(async (url: string) => {
+      if (url.includes('/quote/list')) {
+        return new Response(
+          JSON.stringify({
+            stocks: [
+              { stock: 'AAA3', name: 'AAA', sector: 'Finance' },
+              { stock: 'BBB3', name: 'BBB', sector: 'Finance' },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      const symbols = decodeURIComponent(url.split('/quote/')[1]!.split('?')[0]!).split(',');
+      if (symbols.length > 1) return new Response('unauthorized', { status: 401 });
+      return new Response(
+        JSON.stringify({
+          results: [
+            {
+              symbol: symbols[0],
+              regularMarketPrice: 10,
+              historicalDataPrice: Array.from({ length: 61 }, (_, index) => ({
+                date:
+                  Math.floor(new Date('2026-09-01T00:00:00.000Z').getTime() / 1000) + index * 86400,
+                close: 10 + index * 0.01,
+              })),
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    const result = await service.refresh({ limit: 2 });
+    expect(result.batchMode).toBe('SINGLE_FALLBACK');
+    expect(result.insertedAssets).toBe(2);
+    expect(result.providerCalls).toBeLessThanOrEqual(6);
+    expect(result.failed).toBe(0);
+  });
+
+  it('maps a provider 401 on the list call to a typed auth error', async () => {
     const previous = brapi.fetchImpl.getMockImplementation();
     brapi.fetchImpl.mockImplementation(async () => new Response('unauthorized', { status: 401 }));
     try {

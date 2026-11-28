@@ -11,11 +11,11 @@ import type {
 } from '@atlas/database';
 
 /**
- * APP-24C — bounded market catalog ingestion core (no Nest DI).
+ * APP-24C-HOTFIX-02 — bounded market catalog ingestion core.
  *
- * Exists as a standalone function so the operational seed script and the HTTP
- * service run the exact same logic. Source: BRAPI quote list + batched quotes
- * with 3-month history.
+ * Adds per-symbol outcomes, typed failure reasons and a bounded single-symbol
+ * fallback when the provider refuses multi-ticker batches (plan/auth).
+ * Still: no positions, no ledger, no floats for money.
  */
 
 export const MARKET_SOURCE = 'BRAPI';
@@ -26,6 +26,29 @@ export const MARKET_MAX_PROVIDER_CALLS = 6;
 export const MARKET_TIMEOUT_MS = 25_000;
 export const MARKET_HISTORY_DAYS_FOR_RADAR = 60;
 export const MARKET_QUOTE_MAX_AGE_DAYS = 5;
+
+export type IngestionReason =
+  | 'PROVIDER_UNAUTHORIZED'
+  | 'PROVIDER_RATE_LIMITED'
+  | 'PROVIDER_TIMEOUT'
+  | 'PROVIDER_UNAVAILABLE'
+  | 'SYMBOL_NOT_RETURNED'
+  | 'QUOTE_MISSING'
+  | 'INVALID_PROVIDER_PAYLOAD'
+  | 'PERSISTENCE_ERROR'
+  | 'ELIGIBILITY_DATA_INCOMPLETE'
+  | 'UNSUPPORTED_ASSET_TYPE'
+  | 'BUDGET_EXHAUSTED'
+  | 'UNKNOWN_ERROR';
+
+export type IngestionOutcomeStatus = 'INSERTED' | 'UPDATED' | 'SKIPPED' | 'FAILED';
+
+export interface IngestionItemOutcome {
+  symbol: string;
+  status: IngestionOutcomeStatus;
+  reason: IngestionReason | null;
+  coverage: 'NONE' | 'PARTIAL' | 'SUFFICIENT_FOR_RADAR' | null;
+}
 
 export interface IngestionResult {
   mode: 'DRY_RUN' | 'LIVE';
@@ -40,6 +63,10 @@ export interface IngestionResult {
   durationMs: number;
   candidates: Array<{ ticker: string; name: string; sector: string | null }>;
   plannedProviderCalls: number;
+  outcomes: IngestionItemOutcome[];
+  failureReasons: Partial<Record<IngestionReason, number>>;
+  batchMode: 'BATCH' | 'SINGLE_FALLBACK';
+  providerError: IngestionReason | null;
   run: IngestionRunRow | null;
 }
 
@@ -55,10 +82,8 @@ export interface IngestionDeps {
 interface BrapiListItem {
   stock?: string;
   name?: string;
-  close?: number;
   sector?: string;
   subsector?: string;
-  type?: string;
 }
 
 interface BrapiQuoteResult {
@@ -69,6 +94,14 @@ interface BrapiQuoteResult {
 
 interface BrapiQuoteResponse {
   results?: BrapiQuoteResult[];
+  error?: unknown;
+  message?: unknown;
+  code?: unknown;
+}
+
+interface QuotePoint {
+  tradingDate: string;
+  close: number;
 }
 
 function isoDateFromUnixSeconds(seconds: number): string {
@@ -100,6 +133,63 @@ export function coverageFor(params: {
     : 'PARTIAL';
 }
 
+function isAuthReason(reason: IngestionReason | null): boolean {
+  return (
+    reason === 'PROVIDER_UNAUTHORIZED' ||
+    reason === 'PROVIDER_RATE_LIMITED' ||
+    reason === 'PROVIDER_TIMEOUT' ||
+    reason === 'PROVIDER_UNAVAILABLE'
+  );
+}
+
+function reasonFromError(error: unknown): IngestionReason {
+  if (error instanceof HttpException) {
+    const response = error.getResponse();
+    const code =
+      typeof response === 'object' && response !== null
+        ? (response as { code?: unknown }).code
+        : null;
+    if (typeof code === 'string') {
+      switch (code) {
+        case 'MARKET_INGESTION.PROVIDER_UNAUTHORIZED':
+          return 'PROVIDER_UNAUTHORIZED';
+        case 'MARKET_INGESTION.PROVIDER_RATE_LIMITED':
+          return 'PROVIDER_RATE_LIMITED';
+        case 'MARKET_INGESTION.PROVIDER_TIMEOUT':
+          return 'PROVIDER_TIMEOUT';
+        case 'MARKET_INGESTION.PROVIDER_UNAVAILABLE':
+          return 'PROVIDER_UNAVAILABLE';
+        case 'MARKET_INGESTION.TOKEN_NOT_CONFIGURED':
+          return 'PROVIDER_UNAUTHORIZED';
+        default:
+          break;
+      }
+    }
+  }
+  return 'UNKNOWN_ERROR';
+}
+
+export function normalizeQuoteResult(quote: BrapiQuoteResult | undefined): {
+  points: QuotePoint[];
+  reason: IngestionReason | null;
+} {
+  if (!quote) return { points: [], reason: 'SYMBOL_NOT_RETURNED' };
+  const points = (quote.historicalDataPrice ?? [])
+    .filter(
+      (point): point is { date: number; close: number } =>
+        typeof point.date === 'number' &&
+        typeof point.close === 'number' &&
+        Number.isFinite(point.close) &&
+        point.close > 0,
+    )
+    .map((point) => ({ tradingDate: isoDateFromUnixSeconds(point.date), close: point.close }));
+  if (typeof quote.regularMarketPrice === 'number' && quote.regularMarketPrice > 0) {
+    points.push({ tradingDate: '', close: quote.regularMarketPrice });
+  }
+  if (points.length === 0) return { points: [], reason: 'QUOTE_MISSING' };
+  return { points, reason: null };
+}
+
 export async function runMarketIngestion(
   deps: IngestionDeps,
   params: { limit?: number; dryRun?: boolean } = {},
@@ -117,11 +207,20 @@ export async function runMarketIngestion(
   const limit = Math.min(Math.max(params.limit ?? 20, 1), MARKET_MAX_LIMIT);
   const dryRun = Boolean(params.dryRun);
   let providerCalls = 0;
+  let firstProviderStatus: number | null = null;
 
-  const fetchJson = async <T>(path: string): Promise<T> => {
+  const log = (message: string): void => deps.logger?.log(message);
+  const warn = (message: string): void => deps.logger?.warn(message);
+
+  const fetchJson = async <T>(
+    path: string,
+    kind: 'LIST' | 'QUOTE_BATCH' | 'QUOTE_SINGLE',
+    symbolCount: number,
+  ): Promise<T> => {
     let lastError: unknown;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       providerCalls += 1;
+      const callStarted = Date.now();
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), MARKET_TIMEOUT_MS);
       try {
@@ -129,8 +228,11 @@ export async function runMarketIngestion(
           signal: controller.signal,
           headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         });
-        if (response.status === 401) {
-          // Fail fast: retrying without credentials cannot succeed.
+        if (firstProviderStatus == null) firstProviderStatus = response.status;
+        log(
+          `provider call kind=${kind} status=${response.status} symbols=${symbolCount} durationMs=${Date.now() - callStarted}`,
+        );
+        if (response.status === 401 || response.status === 403) {
           throw new UnprocessableEntityException({
             message: token
               ? 'The configured BRAPI token was rejected by the provider.'
@@ -142,19 +244,13 @@ export async function runMarketIngestion(
         }
         if (response.status === 429) {
           throw new HttpException(
-            {
-              message: 'BRAPI rate limit reached.',
-              code: 'MARKET_INGESTION.PROVIDER_RATE_LIMITED',
-            },
+            { message: 'BRAPI rate limit reached.', code: 'MARKET_INGESTION.PROVIDER_RATE_LIMITED' },
             HttpStatus.TOO_MANY_REQUESTS,
           );
         }
         if (!response.ok) {
           throw new HttpException(
-            {
-              message: `BRAPI responded ${response.status}`,
-              code: 'MARKET_INGESTION.PROVIDER_UNAVAILABLE',
-            },
+            { message: `BRAPI responded ${response.status}`, code: 'MARKET_INGESTION.PROVIDER_UNAVAILABLE' },
             HttpStatus.BAD_GATEWAY,
           );
         }
@@ -168,28 +264,33 @@ export async function runMarketIngestion(
       }
     }
     const timedOut = lastError instanceof Error && lastError.name === 'AbortError';
+    warn(
+      `provider call failed kind=${kind} timeout=${timedOut} error=${lastError instanceof Error ? lastError.message.slice(0, 80) : 'unknown'}`,
+    );
     throw new HttpException(
       {
-        message: timedOut
-          ? 'BRAPI request timed out.'
-          : `BRAPI unavailable: ${lastError instanceof Error ? lastError.message : 'unknown error'}`,
-        code: timedOut
-          ? 'MARKET_INGESTION.PROVIDER_TIMEOUT'
-          : 'MARKET_INGESTION.PROVIDER_UNAVAILABLE',
+        message: timedOut ? 'BRAPI request timed out.' : 'BRAPI unavailable.',
+        code: timedOut ? 'MARKET_INGESTION.PROVIDER_TIMEOUT' : 'MARKET_INGESTION.PROVIDER_UNAVAILABLE',
       },
       timedOut ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.SERVICE_UNAVAILABLE,
     );
   };
 
-  deps.logger?.log(
-    `catalog ingestion start tokenPresent=${Boolean(token)} limit=${limit} dryRun=${dryRun}`,
-  );
+  log(`catalog ingestion start tokenPresent=${Boolean(token)} limit=${limit} dryRun=${dryRun}`);
 
   const list = await fetchJson<{ stocks?: BrapiListItem[] }>(
     `/quote/list?type=stock&limit=${limit}`,
+    'LIST',
+    1,
   );
-  const discovered = Array.isArray(list.stocks) ? list.stocks.length : 0;
-  const candidates = (list.stocks ?? [])
+  if (!Array.isArray(list.stocks)) {
+    throw new UnprocessableEntityException({
+      message: 'BRAPI quote list returned an unexpected payload.',
+      code: 'MARKET_INGESTION.INVALID_PROVIDER_PAYLOAD',
+    });
+  }
+  const discovered = list.stocks.length;
+  const candidates = list.stocks
     .filter((item): item is BrapiListItem & { stock: string } => Boolean(item.stock))
     .slice(0, limit)
     .map((item) => ({
@@ -199,7 +300,64 @@ export async function runMarketIngestion(
       subsector: item.subsector ?? null,
     }));
 
-  const plannedProviderCalls = 1 + Math.ceil(candidates.length / MARKET_BATCH_SIZE);
+  const outcomes: IngestionItemOutcome[] = [];
+  const failureReasons: Partial<Record<IngestionReason, number>> = {};
+  const addFailure = (symbol: string, reason: IngestionReason): void => {
+    outcomes.push({ symbol, status: 'FAILED', reason, coverage: null });
+    failureReasons[reason] = (failureReasons[reason] ?? 0) + 1;
+  };
+  const addSkipped = (symbol: string, reason: IngestionReason): void => {
+    outcomes.push({ symbol, status: 'SKIPPED', reason, coverage: null });
+  };
+
+  const persistCandidate = async (candidate: (typeof candidates)[number], pointsInput: QuotePoint[]) => {
+    const points = pointsInput.filter((point) => point.tradingDate.length > 0);
+    const lastQuoteDate = points.length > 0 ? points[points.length - 1]!.tradingDate : today;
+    const historyDays = points.length;
+    const coverageState = coverageFor({ historyDays, lastQuoteDate, today });
+    try {
+      const { assetId, inserted } = await repository.upsertInstrument({
+        ticker: candidate.ticker,
+        exchange: 'BVMF',
+        assetType: 'STOCK',
+        name: candidate.name,
+        currency: 'BRL',
+        sector: candidate.sector,
+        subsector: candidate.subsector,
+        status: 'ACTIVE',
+        coverageState,
+        historyDays,
+        lastQuoteDate,
+        source: MARKET_SOURCE,
+        sourceVersion: MARKET_SOURCE_VERSION,
+        seenAt: startedAt,
+      });
+      if (points.length > 0) {
+        await repository.recordQuotes(
+          points.map((point) => ({
+            assetId,
+            tradingDate: point.tradingDate,
+            close: point.close.toFixed(6),
+            provider: MARKET_SOURCE,
+            providerSymbol: candidate.ticker,
+          })),
+        );
+      }
+      outcomes.push({
+        symbol: candidate.ticker,
+        status: inserted ? 'INSERTED' : 'UPDATED',
+        reason: coverageState === 'SUFFICIENT_FOR_RADAR' ? null : 'ELIGIBILITY_DATA_INCOMPLETE',
+        coverage: coverageState,
+      });
+      return points.length;
+    } catch (error) {
+      warn(
+        `persist failed symbol=${candidate.ticker} error=${error instanceof Error ? error.message.slice(0, 80) : 'unknown'}`,
+      );
+      addFailure(candidate.ticker, 'PERSISTENCE_ERROR');
+      return 0;
+    }
+  };
 
   if (dryRun) {
     const run = await repository.appendRun({
@@ -231,7 +389,16 @@ export async function runMarketIngestion(
       providerCalls,
       durationMs: Date.now() - startedMs,
       candidates,
-      plannedProviderCalls,
+      plannedProviderCalls: 1 + Math.ceil(candidates.length / MARKET_BATCH_SIZE),
+      outcomes: candidates.map((candidate) => ({
+        symbol: candidate.ticker,
+        status: 'SKIPPED' as const,
+        reason: null,
+        coverage: null,
+      })),
+      failureReasons: {},
+      batchMode: 'BATCH',
+      providerError: null,
       run,
     };
   }
@@ -240,100 +407,82 @@ export async function runMarketIngestion(
   let updatedAssets = 0;
   let quotesWritten = 0;
   let skipped = discovered - candidates.length;
-  let failed = 0;
-  const errors: string[] = [];
+  let batchMode: 'BATCH' | 'SINGLE_FALLBACK' = 'BATCH';
+  let index = 0;
+  let lastProviderReason: IngestionReason | null = null;
 
-  for (const batch of chunk(candidates, MARKET_BATCH_SIZE)) {
+  while (index < candidates.length) {
     if (providerCalls + 1 > MARKET_MAX_PROVIDER_CALLS) {
-      skipped += batch.length;
-      errors.push('PROVIDER_CALL_BUDGET_EXHAUSTED');
+      for (const candidate of candidates.slice(index)) addSkipped(candidate.ticker, 'BUDGET_EXHAUSTED');
+      skipped += candidates.length - index;
       break;
     }
-    const symbols = batch.map((item) => encodeURIComponent(item.ticker)).join(',');
-    let quotes: BrapiQuoteResult[] = [];
+
+    const batch = candidates.slice(index, index + (batchMode === 'SINGLE_FALLBACK' ? 1 : MARKET_BATCH_SIZE));
+    const path =
+      batchMode === 'SINGLE_FALLBACK'
+        ? `/quote/${encodeURIComponent(batch[0]!.ticker)}?range=3mo&interval=1d`
+        : `/quote/${batch.map((item) => encodeURIComponent(item.ticker)).join(',')}?range=3mo&interval=1d`;
+
+    let results: BrapiQuoteResult[] = [];
     try {
       const response = await fetchJson<BrapiQuoteResponse>(
-        `/quote/${symbols}?range=3mo&interval=1d`,
+        path,
+        batchMode === 'SINGLE_FALLBACK' ? 'QUOTE_SINGLE' : 'QUOTE_BATCH',
+        batch.length,
       );
-      quotes = response.results ?? [];
-    } catch {
-      failed += batch.length;
-      errors.push(`QUOTE_BATCH_FAILED:${batch.map((item) => item.ticker).join('|')}`);
+      if (!Array.isArray(response.results)) {
+        throw new UnprocessableEntityException({
+          message: 'BRAPI quote response is not a results array.',
+          code: 'MARKET_INGESTION.INVALID_PROVIDER_PAYLOAD',
+        });
+      }
+      results = response.results;
+    } catch (error) {
+      const reason = reasonFromError(error);
+      lastProviderReason = reason;
+      if (isAuthReason(reason) && batchMode === 'BATCH' && batch.length > 1) {
+        // Provider refused the batch (plan/auth). Fall back to singles within budget.
+        warn(`batch rejected (${reason}); switching to bounded single-symbol mode`);
+        batchMode = 'SINGLE_FALLBACK';
+        continue;
+      }
+      if (isAuthReason(reason)) {
+        // Singles also rejected: this is a provider/auth failure, not item failures.
+        for (const candidate of batch) addFailure(candidate.ticker, reason);
+        const remaining = candidates.slice(index + batch.length);
+        for (const candidate of remaining) addFailure(candidate.ticker, reason);
+        index = candidates.length;
+        break;
+      }
+      for (const candidate of batch) addFailure(candidate.ticker, reason);
+      index += batch.length;
       continue;
     }
 
     for (const candidate of batch) {
-      const quote = quotes.find(
-        (result) => (result.symbol ?? '').toUpperCase() === candidate.ticker.toUpperCase(),
+      const quote = results.find(
+        (result) => (result.symbol ?? '').trim().toUpperCase() === candidate.ticker.toUpperCase(),
       );
-      if (!quote) {
-        failed += 1;
-        errors.push(`NO_QUOTE:${candidate.ticker}`);
+      const normalized = normalizeQuoteResult(quote);
+      if (normalized.reason) {
+        addFailure(candidate.ticker, normalized.reason);
         continue;
       }
-
-      const points = (quote.historicalDataPrice ?? [])
-        .filter(
-          (point): point is { date: number; close: number } =>
-            typeof point.date === 'number' &&
-            typeof point.close === 'number' &&
-            Number.isFinite(point.close) &&
-            point.close > 0,
-        )
-        .map((point) => ({ tradingDate: isoDateFromUnixSeconds(point.date), close: point.close }));
-
-      const lastHistorical = points.length > 0 ? points[points.length - 1]! : null;
-      const marketPrice =
-        typeof quote.regularMarketPrice === 'number' && quote.regularMarketPrice > 0
-          ? quote.regularMarketPrice
-          : null;
-      if (marketPrice != null && (!lastHistorical || lastHistorical.tradingDate < today)) {
-        points.push({ tradingDate: today, close: marketPrice });
+      const lastPoint = normalized.points.filter((point) => point.tradingDate.length > 0).at(-1);
+      if (!lastPoint || lastPoint.tradingDate < today) {
+        normalized.points.push({ tradingDate: today, close: lastPoint?.close ?? normalized.points.at(-1)!.close });
       }
-
-      const historyDays = points.length;
-      const lastQuoteDate = points.length > 0 ? points[points.length - 1]!.tradingDate : null;
-      const coverageState = coverageFor({ historyDays, lastQuoteDate, today });
-
-      try {
-        const { assetId, inserted } = await repository.upsertInstrument({
-          ticker: candidate.ticker,
-          exchange: 'BVMF',
-          assetType: 'STOCK',
-          name: candidate.name,
-          currency: 'BRL',
-          sector: candidate.sector,
-          subsector: candidate.subsector,
-          status: 'ACTIVE',
-          coverageState,
-          historyDays,
-          lastQuoteDate,
-          source: MARKET_SOURCE,
-          sourceVersion: MARKET_SOURCE_VERSION,
-          seenAt: startedAt,
-        });
-        if (inserted) insertedAssets += 1;
-        else updatedAssets += 1;
-
-        if (points.length > 0) {
-          quotesWritten += await repository.recordQuotes(
-            points.map((point) => ({
-              assetId,
-              tradingDate: point.tradingDate,
-              close: point.close.toFixed(6),
-              provider: MARKET_SOURCE,
-              providerSymbol: candidate.ticker,
-            })),
-          );
-        }
-      } catch (error) {
-        failed += 1;
-        errors.push(
-          `PERSIST_FAILED:${candidate.ticker}:${error instanceof Error ? error.message.slice(0, 80) : 'unknown'}`,
-        );
-      }
+      const written = await persistCandidate(candidate, normalized.points);
+      quotesWritten += written;
+      const outcome = outcomes[outcomes.length - 1]!;
+      if (outcome.status === 'INSERTED') insertedAssets += 1;
+      if (outcome.status === 'UPDATED') updatedAssets += 1;
     }
+    index += batch.length;
   }
+
+  const failed = outcomes.filter((outcome) => outcome.status === 'FAILED').length;
 
   const run = await repository.appendRun({
     source: MARKET_SOURCE,
@@ -350,11 +499,19 @@ export async function runMarketIngestion(
     durationMs: Date.now() - startedMs,
     startedAt,
     completedAt: new Date(),
-    errorSummary: errors.length > 0 ? errors.slice(0, 8).join('; ').slice(0, 1000) : null,
+    errorSummary:
+      failed > 0
+        ? JSON.stringify({
+            failureReasons,
+            outcomes: outcomes.filter((o) => o.status === 'FAILED').slice(0, 20),
+            batchMode,
+            firstProviderStatus,
+          }).slice(0, 1000)
+        : null,
   });
 
-  deps.logger?.log(
-    `catalog ingestion: discovered=${discovered} requested=${candidates.length} inserted=${insertedAssets} updated=${updatedAssets} quotes=${quotesWritten} skipped=${skipped} failed=${failed} calls=${providerCalls}`,
+  log(
+    `catalog ingestion: discovered=${discovered} requested=${candidates.length} inserted=${insertedAssets} updated=${updatedAssets} quotes=${quotesWritten} skipped=${skipped} failed=${failed} calls=${providerCalls} mode=${batchMode} reasons=${JSON.stringify(failureReasons)}`,
   );
 
   return {
@@ -369,7 +526,12 @@ export async function runMarketIngestion(
     providerCalls,
     durationMs: run.durationMs,
     candidates,
-    plannedProviderCalls,
+    plannedProviderCalls: 1 + Math.ceil(candidates.length / MARKET_BATCH_SIZE),
+    outcomes,
+    failureReasons,
+    batchMode,
+    providerError:
+      insertedAssets + updatedAssets === 0 && failed > 0 ? lastProviderReason : null,
     run,
   };
 }
