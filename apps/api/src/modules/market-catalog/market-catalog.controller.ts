@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   Post,
   Query,
@@ -38,7 +39,11 @@ const RefreshSchema = z
 @ApiBearerAuth()
 @Controller('api/v1')
 export class MarketCatalogController {
-  constructor(private readonly ingestionService: MarketIngestionService) {}
+  constructor(
+    // Explicit token: the esbuild bundle emits no constructor metadata.
+    @Inject(MarketIngestionService)
+    private readonly ingestionService: MarketIngestionService,
+  ) {}
 
   @Get('market-instruments/summary')
   @ApiOperation({ summary: 'Catalog coverage summary (cataloged / quoted / eligible)' })

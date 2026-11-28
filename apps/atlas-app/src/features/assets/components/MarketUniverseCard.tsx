@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { colors, borderRadius } from '@atlas/ui';
 import { Badge, Button, Card } from '../../../components/ui';
 import {
@@ -26,16 +27,39 @@ export const MarketUniverseCard: React.FC = () => {
   const refresh = useRefreshMarketUniverse();
   const [result, setResult] = useState<IngestionResultDto | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [authIssue, setAuthIssue] = useState(false);
 
   const summary = data?.data ?? null;
 
   const handleRefresh = async (): Promise<void> => {
     setError(null);
+    setAuthIssue(false);
     try {
       const response = await refresh.mutateAsync({ limit: 20 });
       setResult(response.data);
       void refetch();
     } catch (refreshError) {
+      const shape = (refreshError ?? {}) as { code?: unknown; statusCode?: unknown };
+      const code = typeof shape.code === 'string' ? shape.code : null;
+      if (
+        code === 'MARKET_INGESTION.TOKEN_NOT_CONFIGURED' ||
+        code === 'MARKET_INGESTION.PROVIDER_UNAUTHORIZED'
+      ) {
+        setAuthIssue(true);
+        setError('A chave da BRAPI não está configurada ou não foi aceita.');
+        return;
+      }
+      if (code === 'MARKET_INGESTION.PROVIDER_RATE_LIMITED') {
+        setError('O provedor de mercado limitou as requisições. Aguarde e tente novamente.');
+        return;
+      }
+      if (
+        code === 'MARKET_INGESTION.PROVIDER_UNAVAILABLE' ||
+        code === 'MARKET_INGESTION.PROVIDER_TIMEOUT'
+      ) {
+        setError('O provedor de mercado está indisponível no momento.');
+        return;
+      }
       setError(
         refreshError instanceof Error
           ? refreshError.message
@@ -150,8 +174,26 @@ export const MarketUniverseCard: React.FC = () => {
       )}
 
       {error && (
-        <div role="alert" style={{ marginTop: '8px', fontSize: '0.75rem', color: colors.negative }}>
-          {error}
+        <div
+          role="alert"
+          style={{
+            marginTop: '8px',
+            display: 'flex',
+            gap: '10px',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span style={{ fontSize: '0.75rem', color: colors.negative }}>{error}</span>
+          {authIssue && (
+            <Link
+              to="/settings"
+              data-testid="market-universe-configure-link"
+              style={{ fontSize: '0.75rem', fontWeight: 600, color: colors.accent }}
+            >
+              Configurar BRAPI
+            </Link>
+          )}
         </div>
       )}
     </Card>

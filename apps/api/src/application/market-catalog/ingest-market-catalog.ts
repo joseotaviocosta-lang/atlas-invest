@@ -1,6 +1,7 @@
 import {
-  BadGatewayException,
-  ServiceUnavailableException,
+  HttpException,
+  HttpStatus,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import type {
   IMarketInstrumentRepository,
@@ -128,25 +129,61 @@ export async function runMarketIngestion(
           signal: controller.signal,
           headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         });
-        if (!response.ok) {
-          throw new BadGatewayException({
-            message: `BRAPI responded ${response.status}`,
-            code: 'MARKET_INGESTION.PROVIDER_ERROR',
+        if (response.status === 401) {
+          // Fail fast: retrying without credentials cannot succeed.
+          throw new UnprocessableEntityException({
+            message: token
+              ? 'The configured BRAPI token was rejected by the provider.'
+              : 'No BRAPI token is configured for market data quotes.',
+            code: token
+              ? 'MARKET_INGESTION.PROVIDER_UNAUTHORIZED'
+              : 'MARKET_INGESTION.TOKEN_NOT_CONFIGURED',
           });
+        }
+        if (response.status === 429) {
+          throw new HttpException(
+            {
+              message: 'BRAPI rate limit reached.',
+              code: 'MARKET_INGESTION.PROVIDER_RATE_LIMITED',
+            },
+            HttpStatus.TOO_MANY_REQUESTS,
+          );
+        }
+        if (!response.ok) {
+          throw new HttpException(
+            {
+              message: `BRAPI responded ${response.status}`,
+              code: 'MARKET_INGESTION.PROVIDER_UNAVAILABLE',
+            },
+            HttpStatus.BAD_GATEWAY,
+          );
         }
         return (await response.json()) as T;
       } catch (error) {
+        if (error instanceof HttpException) throw error;
         lastError = error;
         if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 400));
       } finally {
         clearTimeout(timer);
       }
     }
-    throw new ServiceUnavailableException({
-      message: `BRAPI unavailable: ${lastError instanceof Error ? lastError.message : 'unknown error'}`,
-      code: 'MARKET_INGESTION.PROVIDER_UNAVAILABLE',
-    });
+    const timedOut = lastError instanceof Error && lastError.name === 'AbortError';
+    throw new HttpException(
+      {
+        message: timedOut
+          ? 'BRAPI request timed out.'
+          : `BRAPI unavailable: ${lastError instanceof Error ? lastError.message : 'unknown error'}`,
+        code: timedOut
+          ? 'MARKET_INGESTION.PROVIDER_TIMEOUT'
+          : 'MARKET_INGESTION.PROVIDER_UNAVAILABLE',
+      },
+      timedOut ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.SERVICE_UNAVAILABLE,
+    );
   };
+
+  deps.logger?.log(
+    `catalog ingestion start tokenPresent=${Boolean(token)} limit=${limit} dryRun=${dryRun}`,
+  );
 
   const list = await fetchJson<{ stocks?: BrapiListItem[] }>(
     `/quote/list?type=stock&limit=${limit}`,

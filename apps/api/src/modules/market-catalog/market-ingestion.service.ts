@@ -31,7 +31,8 @@ export class MarketIngestionService {
 
   async refresh(params: { limit?: number; dryRun?: boolean } = {}): Promise<IngestionResult> {
     const now = Date.now();
-    if (!params.dryRun && this.lastRunAt > 0 && now - this.lastRunAt < 30_000) {
+    const cooldownMs = Number(process.env.MARKET_INGESTION_COOLDOWN_MS ?? 30_000);
+    if (!params.dryRun && this.lastRunAt > 0 && now - this.lastRunAt < cooldownMs) {
       throw new ServiceUnavailableException({
         message: 'Ingestion cooldown active (30s). Try again shortly.',
         code: 'MARKET_INGESTION.COOLDOWN',
