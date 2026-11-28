@@ -2026,6 +2026,10 @@ model MarketInstrumentRecord {
   sourceVersion  String   @map("source_version") @db.VarChar(40)
   firstSeenAt    DateTime @map("first_seen_at") @db.Timestamptz(6)
   lastSeenAt     DateTime @map("last_seen_at") @db.Timestamptz(6)
+  lastAttemptAt  DateTime? @map("last_attempt_at") @db.Timestamptz(6)
+  lastSuccessAt  DateTime? @map("last_success_at") @db.Timestamptz(6)
+  lastFailureReason String? @map("last_failure_reason") @db.VarChar(40)
+  attemptCount   Int      @default(0) @map("attempt_count")
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
@@ -2058,4 +2062,15 @@ model MarketIngestionRunRecord {
 
   @@index([startedAt], map: "market_ingestion_run_started_idx")
   @@map("market_ingestion_runs")
+}
+
+/// APP-24C-R1 - provider capability cache (e.g. batch quote support).
+model MarketProviderCapabilityRecord {
+  provider            String   @id @db.VarChar(40)
+  batchQuoteSupported Boolean  @map("batch_quote_supported")
+  detectedAt          DateTime @map("detected_at") @db.Timestamptz(6)
+  lastValidatedAt     DateTime @map("last_validated_at") @db.Timestamptz(6)
+  details             String?  @db.VarChar(500)
+
+  @@map("market_provider_capabilities")
 }

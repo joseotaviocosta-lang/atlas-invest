@@ -156,7 +156,8 @@ describe('API: APP-24C-HOTFIX-01 market catalog (test DB only)', () => {
       .send({ limit: 2 })
       .expect(200);
     expect(second.body.data.insertedAssets).toBe(0);
-    expect(second.body.data.updatedAssets).toBe(2);
+    expect(second.body.data.skippedFresh).toBe(2);
+    expect(second.body.data.providerCalls).toBe(1);
     expect(await prisma.marketInstrumentRecord.count()).toBe(2);
   });
 
@@ -198,7 +199,7 @@ describe('API: APP-24C-HOTFIX-01 market catalog (test DB only)', () => {
     expect(result.outcomes.find((outcome) => outcome.symbol === 'CCC3')?.reason).toBe(
       'SYMBOL_NOT_RETURNED',
     );
-    expect(await prisma.marketInstrumentRecord.count()).toBe(2);
+    expect(await prisma.marketInstrumentRecord.count()).toBe(3);
   });
 
   it('falls back to single-symbol calls when the provider refuses batches', async () => {
@@ -235,7 +236,8 @@ describe('API: APP-24C-HOTFIX-01 market catalog (test DB only)', () => {
       );
     });
     const result = await service.refresh({ limit: 2 });
-    expect(result.batchMode).toBe('SINGLE_FALLBACK');
+    expect(result.batchMode).toBe('SINGLE');
+    expect(result.capability).toBe('SINGLE_ONLY');
     expect(result.insertedAssets).toBe(2);
     expect(result.providerCalls).toBeLessThanOrEqual(6);
     expect(result.failed).toBe(0);

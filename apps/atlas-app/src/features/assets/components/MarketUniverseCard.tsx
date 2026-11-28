@@ -99,7 +99,7 @@ export const MarketUniverseCard: React.FC = () => {
           disabled={refresh.isPending}
           data-testid="market-universe-refresh"
         >
-          {refresh.isPending ? 'Atualizando universo…' : 'Atualizar universo'}
+          {refresh.isPending ? 'Atualizando universo…' : 'Atualizar universo (até 5 novos)'}
         </Button>
       </div>
 
@@ -149,6 +149,12 @@ export const MarketUniverseCard: React.FC = () => {
               {summary.sectorCoveragePercent}%
             </div>
           </div>
+          <div>
+            <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Pendentes</div>
+            <div style={{ fontSize: '1.125rem', fontWeight: 700, color: colors.textSecondary }}>
+              {summary.pending ?? 0}
+            </div>
+          </div>
           <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
             <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Última ingestão</div>
             <div style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
@@ -187,9 +193,12 @@ export const MarketUniverseCard: React.FC = () => {
                 {count}× {FAILURE_LABELS[reason] ?? reason}
               </span>
             ))}
+          {result.skippedFresh > 0 && <Badge variant="neutral">{result.skippedFresh} já atualizados</Badge>}
+          {result.retryableFailures > 0 && <Badge variant="warning">{result.retryableFailures} retryable</Badge>}
           <span style={{ fontSize: '0.6875rem', color: colors.textMuted }}>
             {result.providerCalls} chamadas · {(result.durationMs / 1000).toFixed(1)}s
-            {result.batchMode === 'SINGLE_FALLBACK' ? ' · modo individual (lote recusado)' : ''}
+            {result.batchMode === 'SINGLE' ? ' · modo individual (lote recusado)' : ''}
+            {result.capability === 'SINGLE_ONLY' ? ' · plano sem lote' : ''}
           </span>
         </div>
       )}

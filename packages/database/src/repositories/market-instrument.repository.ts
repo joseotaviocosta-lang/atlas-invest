@@ -40,6 +40,10 @@ export interface MarketInstrumentRow {
   sourceVersion: string;
   firstSeenAt: string;
   lastSeenAt: string;
+  lastAttemptAt: string | null;
+  lastSuccessAt: string | null;
+  lastFailureReason: string | null;
+  attemptCount: number;
   latestQuote: { close: string; date: string; provider: string } | null;
 }
 
@@ -86,6 +90,8 @@ export interface MarketCatalogSummary {
   eligibleForRadar: number;
   byAssetType: Record<string, number>;
   sectorCoveragePercent: number;
+  pending: number;
+  retryable: number;
   lastRun: IngestionRunRow | null;
 }
 
@@ -99,6 +105,20 @@ export interface IMarketInstrumentRepository {
   summary(): Promise<MarketCatalogSummary>;
   appendRun(input: IngestionRunInput): Promise<IngestionRunRow>;
   latestRun(): Promise<IngestionRunRow | null>;
+  findByTickers(tickers: readonly string[]): Promise<Map<string, MarketInstrumentRow>>;
+  markAttempt(input: {
+    ticker: string;
+    attemptedAt: Date;
+    success: boolean;
+    reason: string | null;
+  }): Promise<void>;
+  getCapability(provider: string): Promise<{ batchQuoteSupported: boolean; lastValidatedAt: string } | null>;
+  setCapability(input: {
+    provider: string;
+    batchQuoteSupported: boolean;
+    detectedAt: Date;
+    details: string | null;
+  }): Promise<void>;
 }
 
 function toIsoDate(value: Date | null): string | null {
@@ -210,6 +230,10 @@ export class MarketInstrumentRepository implements IMarketInstrumentRepository {
     sourceVersion: string;
     firstSeenAt: Date;
     lastSeenAt: Date;
+    lastAttemptAt: Date | null;
+    lastSuccessAt: Date | null;
+    lastFailureReason: string | null;
+    attemptCount: number;
     asset: { name: string; currency: string };
   }): MarketInstrumentRow {
     return {
@@ -229,6 +253,10 @@ export class MarketInstrumentRepository implements IMarketInstrumentRepository {
       sourceVersion: row.sourceVersion,
       firstSeenAt: row.firstSeenAt.toISOString(),
       lastSeenAt: row.lastSeenAt.toISOString(),
+      lastAttemptAt: row.lastAttemptAt ? row.lastAttemptAt.toISOString() : null,
+      lastSuccessAt: row.lastSuccessAt ? row.lastSuccessAt.toISOString() : null,
+      lastFailureReason: row.lastFailureReason,
+      attemptCount: row.attemptCount,
       latestQuote: null,
     };
   }
@@ -276,12 +304,19 @@ export class MarketInstrumentRepository implements IMarketInstrumentRepository {
   }
 
   async summary(): Promise<MarketCatalogSummary> {
-    const [cataloged, withQuote, eligible, typeGroups, withSector, lastRun] = await Promise.all([
+    const retryableReasons = ['PROVIDER_RATE_LIMITED', 'PROVIDER_UNAVAILABLE', 'PROVIDER_TIMEOUT', 'BUDGET_EXHAUSTED'];
+    const [cataloged, withQuote, eligible, typeGroups, withSector, pending, retryable, lastRun] = await Promise.all([
       this.prisma.marketInstrumentRecord.count(),
       this.prisma.marketInstrumentRecord.count({ where: { lastQuoteDate: { not: null } } }),
       this.prisma.marketInstrumentRecord.count({ where: { coverageState: 'SUFFICIENT_FOR_RADAR' } }),
       this.prisma.marketInstrumentRecord.groupBy({ by: ['assetType'], _count: { _all: true } }),
       this.prisma.marketInstrumentRecord.count({ where: { sector: { not: null } } }),
+      this.prisma.marketInstrumentRecord.count({
+        where: { coverageState: { not: 'SUFFICIENT_FOR_RADAR' } },
+      }),
+      this.prisma.marketInstrumentRecord.count({
+        where: { lastFailureReason: { in: retryableReasons } },
+      }),
       this.latestRun(),
     ]);
     return {
@@ -290,6 +325,8 @@ export class MarketInstrumentRepository implements IMarketInstrumentRepository {
       eligibleForRadar: eligible,
       byAssetType: Object.fromEntries(typeGroups.map((group) => [group.assetType, group._count._all])),
       sectorCoveragePercent: cataloged === 0 ? 0 : Math.round((withSector / cataloged) * 100),
+      pending,
+      retryable,
       lastRun,
     };
   }
@@ -353,6 +390,74 @@ export class MarketInstrumentRepository implements IMarketInstrumentRepository {
       completedAt: row.completedAt.toISOString(),
       errorSummary: row.errorSummary,
     };
+  }
+
+  async findByTickers(tickers: readonly string[]): Promise<Map<string, MarketInstrumentRow>> {
+    if (tickers.length === 0) return new Map();
+    const rows = await this.prisma.marketInstrumentRecord.findMany({
+      where: { ticker: { in: [...tickers] }, exchange: 'BVMF' },
+      include: { asset: { select: { name: true, currency: true } } },
+    });
+    return new Map(rows.map((row) => [row.ticker, this.mapRow(row)]));
+  }
+
+  async markAttempt(input: {
+    ticker: string;
+    attemptedAt: Date;
+    success: boolean;
+    reason: string | null;
+  }): Promise<void> {
+    const row = await this.prisma.marketInstrumentRecord.findFirst({
+      where: { ticker: input.ticker, exchange: 'BVMF' },
+      select: { assetId: true },
+    });
+    if (!row) return;
+    await this.prisma.marketInstrumentRecord.update({
+      where: { assetId: row.assetId },
+      data: {
+        lastAttemptAt: input.attemptedAt,
+        attemptCount: { increment: 1 },
+        lastSuccessAt: input.success ? input.attemptedAt : undefined,
+        lastFailureReason: input.success ? null : input.reason,
+      },
+    });
+  }
+
+  async getCapability(
+    provider: string,
+  ): Promise<{ batchQuoteSupported: boolean; lastValidatedAt: string } | null> {
+    const row = await this.prisma.marketProviderCapabilityRecord.findUnique({
+      where: { provider },
+    });
+    return row
+      ? {
+          batchQuoteSupported: row.batchQuoteSupported,
+          lastValidatedAt: row.lastValidatedAt.toISOString(),
+        }
+      : null;
+  }
+
+  async setCapability(input: {
+    provider: string;
+    batchQuoteSupported: boolean;
+    detectedAt: Date;
+    details: string | null;
+  }): Promise<void> {
+    await this.prisma.marketProviderCapabilityRecord.upsert({
+      where: { provider: input.provider },
+      create: {
+        provider: input.provider,
+        batchQuoteSupported: input.batchQuoteSupported,
+        detectedAt: input.detectedAt,
+        lastValidatedAt: input.detectedAt,
+        details: input.details,
+      },
+      update: {
+        batchQuoteSupported: input.batchQuoteSupported,
+        lastValidatedAt: input.detectedAt,
+        details: input.details,
+      },
+    });
   }
 
   async latestRun(): Promise<IngestionRunRow | null> {

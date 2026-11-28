@@ -21,6 +21,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { ZodValidationPipe, UUIDParamPipe } from '../../common/pipes';
+import { CurrentPrincipal, AuthenticatedPrincipal } from '../../auth';
 import { MarketIngestionService } from './market-ingestion.service';
 
 /**
@@ -90,7 +91,8 @@ export class MarketCatalogController {
   async refresh(
     @Body(new ZodValidationPipe(RefreshSchema))
     body: { limit?: number; dryRun?: boolean },
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
-    return { data: await this.ingestionService.refresh(body) };
+    return { data: await this.ingestionService.refresh({ ...body, userId: principal.userId }) };
   }
 }

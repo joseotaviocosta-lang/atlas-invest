@@ -58,6 +58,8 @@ export interface MarketCatalogSummaryDto {
   eligibleForRadar: number;
   byAssetType: Record<string, number>;
   sectorCoveragePercent: number;
+  pending: number;
+  retryable: number;
   lastRun: {
     id: string;
     source: string;
@@ -108,8 +110,13 @@ export interface IngestionResultDto {
   durationMs: number;
   outcomes: Array<{ symbol: string; status: string; reason: string | null; coverage: string | null }>;
   failureReasons: Record<string, number>;
-  batchMode: 'BATCH' | 'SINGLE_FALLBACK';
+  batchMode: 'BATCH' | 'SINGLE';
   providerError: string | null;
+  attempted: number;
+  skippedFresh: number;
+  retryableFailures: number;
+  terminalFailures: number;
+  capability: 'BATCH_SUPPORTED' | 'SINGLE_ONLY' | 'UNKNOWN';
 }
 export const assetsApi = {
   async listWatchlist(): Promise<{ data: WatchlistItemDto[] }> {
