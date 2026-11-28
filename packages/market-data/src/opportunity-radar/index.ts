@@ -13,6 +13,7 @@ export * from './trend-scorer';
 export * from './news-scorer';
 export * from './calendar-scorer';
 export * from './equity-scorer';
+export * from './market-score';
 export * from './fii-scorer';
 export * from './explainability';
 export * from './engine';

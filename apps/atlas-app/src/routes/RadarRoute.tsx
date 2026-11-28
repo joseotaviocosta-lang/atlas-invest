@@ -92,6 +92,7 @@ const RadarCard: React.FC<{
   onToggleWatch: () => void;
 }> = ({ item, portfolioId, inPortfolio, watched, onToggleWatch }) => {
   const components = explainRadarItem(item).slice(0, 3);
+  const isExternal = (item as { source?: string }).source === 'EXTERNAL';
   return (
     <Card
       data-testid={`radar-card-${item.ticker}`}
@@ -164,7 +165,7 @@ const RadarCard: React.FC<{
       {/* 3 — signal */}
       <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
         <span style={{ fontSize: '0.8125rem', fontWeight: 700, color: colors.textPrimary }}>
-          Score {item.score.toFixed(1)}
+          {isExternal ? 'Score de mercado' : 'Score'} {item.score.toFixed(1)}
         </span>
         <Badge variant={confidenceVariant(item.confidence)}>{radarConfidenceLabel(item.confidence)}</Badge>
         {item.dataFreshness !== 'FRESH' && (
@@ -185,7 +186,14 @@ const RadarCard: React.FC<{
           : '—'}
       </div>
 
+      {isExternal && (
+        <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>
+          Contexto de carteira indisponível (ativo fora da carteira).
+        </div>
+      )}
+
       {/* 5 — one positive + one attention point */}
+      {!isExternal && (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
         {(item.positives ?? []).slice(0, 2).map((positive) => (
           <div key={positive} style={{ fontSize: '0.75rem', color: colors.positive }}>
@@ -198,6 +206,7 @@ const RadarCard: React.FC<{
           </div>
         ))}
       </div>
+      )}
 
       {/* footer */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
@@ -260,7 +269,11 @@ export const RadarRoute: React.FC = () => {
   const outsideHighlights = useMemo(
     () =>
       allItems
-        .filter((item) => !owned.has(item.assetId) && isRadarHighlight(item))
+        .filter(
+          (item) =>
+            !owned.has(item.assetId) &&
+            (isRadarHighlight(item) || (item as { source?: string }).source === 'EXTERNAL'),
+        )
         .sort((a, b) => b.score - a.score)
         .slice(0, 3),
     [allItems, owned],

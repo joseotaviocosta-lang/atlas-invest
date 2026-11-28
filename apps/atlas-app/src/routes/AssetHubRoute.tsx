@@ -16,6 +16,7 @@ import {
 } from '../features/assets/view-model';
 import {
   useMarketInstrument,
+  useMarketInstruments,
   useRadarHistory,
   useToggleWatchlist,
   useWatchlist,
@@ -117,9 +118,9 @@ export const AssetHubRoute: React.FC = () => {
   const { data: historyRes, isLoading: historyLoading, isError: historyError } =
     useRadarHistory(portfolioId, assetId);
   const { data: catalogRes } = useMarketInstrument(assetId);
+  const { data: catalogListRes } = useMarketInstruments();
   const catalog = catalogRes?.data ?? null;
-  const watched = watchedAssetIds(watchlistRes?.data);
-  const history = historyRes?.data ?? null;
+
 
   const position = useMemo(() => positionForAsset(valuationRes?.data, assetId), [valuationRes?.data, assetId]);
   const radarItem = useMemo(
@@ -127,6 +128,23 @@ export const AssetHubRoute: React.FC = () => {
     [radar, assetId, position?.ticker],
   );
   const ticker = radarItem?.ticker ?? position?.ticker ?? catalog?.ticker ?? null;
+  const sector =
+    catalog?.sector ??
+    (radarItem as { sector?: string | null } | null)?.sector ??
+    null;
+  const sectorPeers = (catalogListRes?.data ?? [])
+    .filter(
+      (instrument) =>
+        instrument.assetId !== assetId &&
+        instrument.status === 'ACTIVE' &&
+        instrument.coverageState === 'SUFFICIENT_FOR_RADAR' &&
+        sector != null &&
+        instrument.sector === sector,
+    )
+    .slice(0, 4);
+  const watched = watchedAssetIds(watchlistRes?.data);
+  const history = historyRes?.data ?? null;
+
   const peers = useMemo(
     () =>
       allRankedRadarItems(radar)
@@ -275,7 +293,8 @@ export const AssetHubRoute: React.FC = () => {
               {radarItem ? (
                 <>
                   <div style={{ fontSize: '1.25rem', fontWeight: 700, color: colors.textPrimary }}>
-                    Score {radarItem.score.toFixed(1)}
+                    {(radarItem as { source?: string }).source === 'EXTERNAL' ? 'Score de mercado' : 'Score'}{' '}
+                    {radarItem.score.toFixed(1)}
                   </div>
                   <div style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
                     {radarConfidenceLabel(radarItem.confidence)} · {formatTimestamp(radarItem.updatedAt)}
@@ -353,6 +372,33 @@ export const AssetHubRoute: React.FC = () => {
               </>
             )}
           </Card>
+
+          {sector && (
+            <Card style={{ display: 'flex', flexDirection: 'column', gap: '8px' }} data-testid="asset-hub-sector-peers">
+              <SectionTitle>Pares do setor</SectionTitle>
+              {sectorPeers.length === 0 ? (
+                <div style={{ fontSize: '0.8125rem', color: colors.textSecondary }}>
+                  Sem pares suficientes neste setor para comparação.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  {sectorPeers.map((peer) => (
+                    <div key={peer.assetId} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                      <Link
+                        to={`/assets/${encodeURIComponent(peer.assetId)}?portfolioId=${encodeURIComponent(portfolioId ?? '')}`}
+                        style={{ fontSize: '0.8125rem', color: colors.accent, textDecoration: 'none' }}
+                      >
+                        {peer.ticker}
+                      </Link>
+                      <span style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
+                        {peer.subsector ?? peer.sector ?? '—'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          )}
 
           {peers.length > 0 && (
             <Card style={{ display: 'flex', flexDirection: 'column', gap: '8px' }} data-testid="asset-hub-peers">

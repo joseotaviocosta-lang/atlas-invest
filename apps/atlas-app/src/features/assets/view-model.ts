@@ -29,7 +29,12 @@ export function allRankedRadarItems(
   if (!radar) return [];
   const seen = new Set<string>();
   const result: OpportunityRadarItemDto[] = [];
-  for (const item of [...(radar.items ?? []), ...(radar.stockItems ?? []), ...(radar.fiiItems ?? [])]) {
+  for (const item of [
+    ...(radar.items ?? []),
+    ...(radar.stockItems ?? []),
+    ...(radar.fiiItems ?? []),
+    ...(radar.externalItems ?? []),
+  ]) {
     const key = item.assetId || item.ticker;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -90,6 +95,7 @@ export function radarItemForAsset(
     ...(radar.stockItems ?? []),
     ...(radar.fiiItems ?? []),
     ...(radar.allEvaluatedItems ?? []),
+    ...(radar.externalItems ?? []),
   ];
   if (assetId) {
     const byId = candidates.find((item) => item.assetId === assetId);
@@ -165,8 +171,8 @@ export function summarizeRadar(
   }
   const items = allRankedRadarItems(radar);
   return {
-    analyzed: radar.totalEligible ?? items.length,
-    ranked: radar.totalRanked ?? items.length,
+    analyzed: (radar.totalEligible ?? items.length) + (radar.externalItems?.length ?? 0),
+    ranked: (radar.totalRanked ?? items.length) + (radar.externalItems?.length ?? 0),
     highlights: items.filter(isRadarHighlight).length,
     coveragePercent: radar.overallCoveragePercent ?? null,
     updatedAt: radar.updatedAt ?? null,

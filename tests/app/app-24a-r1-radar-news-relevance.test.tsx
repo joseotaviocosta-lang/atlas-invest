@@ -234,6 +234,7 @@ describe('APP-24A-R1 — Radar controls and discovery', () => {
     } as never);
     vi.spyOn(assetHooks, 'useRefreshMarketUniverse').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
     vi.spyOn(assetHooks, 'useMarketInstrument').mockReturnValue({ data: { data: null }, isLoading: false } as never);
+    vi.spyOn(assetHooks, 'useMarketInstruments').mockReturnValue({ data: { data: [] }, isLoading: false } as never);
     vi.spyOn(assetHooks, 'useRadarHistory').mockReturnValue({
       data: {
         data: {

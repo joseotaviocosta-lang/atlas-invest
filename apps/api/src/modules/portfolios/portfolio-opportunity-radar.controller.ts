@@ -2,6 +2,7 @@ import { Controller, Get, Post, Body, HttpCode, HttpStatus, Inject, Param, Query
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { GetOpportunityRadarUseCase } from '../../application/portfolios/opportunity-radar/get-opportunity-radar.use-case';
+import { GetExternalRadarUseCase } from '../../application/portfolios/opportunity-radar/get-external-radar.use-case';
 import { UUIDParamPipe } from '../../common/pipes';
 import { AuthenticatedPrincipal, CurrentPrincipal } from '../../auth';
 
@@ -143,7 +144,26 @@ export class PortfolioOpportunityRadarController {
   constructor(
     @Inject(GetOpportunityRadarUseCase)
     private readonly radarUseCase: GetOpportunityRadarUseCase,
+    @Inject(GetExternalRadarUseCase)
+    private readonly externalRadarUseCase: GetExternalRadarUseCase,
   ) {}
+
+  private async withExternal<T extends object>(
+    portfolioId: string,
+    userId: string,
+    radar: T,
+  ): Promise<T & { externalItems: unknown[]; externalCoverage: unknown }> {
+    const external = await this.externalRadarUseCase.execute({ portfolioId, userId });
+    return {
+      ...radar,
+      externalItems: external.items,
+      externalCoverage: {
+        eligible: external.eligibleCount,
+        analyzed: external.analyzedCount,
+        limited: external.coverageLimited,
+      },
+    };
+  }
 
   @Get()
   @HttpCode(HttpStatus.OK)
@@ -168,7 +188,7 @@ export class PortfolioOpportunityRadarController {
       forceRefresh: false,
       enableDividendCalendarStrategy,
     });
-    return { data };
+    return { data: await this.withExternal(portfolioId, principal.userId, data) };
   }
 
   @Get('history')
@@ -430,6 +450,6 @@ export class PortfolioOpportunityRadarController {
       enableDividendCalendarStrategy,
       persistSnapshot: true,
     });
-    return { data };
+    return { data: await this.withExternal(portfolioId, principal.userId, data) };
   }
 }

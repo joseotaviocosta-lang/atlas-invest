@@ -584,6 +584,16 @@ export interface OpportunityRadarItemDto {
   updatedAt: string;
 }
 
+export interface ExternalRadarItemDto extends OpportunityRadarItemDto {
+  marketScore: number;
+  portfolioFit: null;
+  source: 'EXTERNAL';
+  sector: string | null;
+  subsector: string | null;
+  coverageState: string;
+  quoteDate: string | null;
+}
+
 export interface OpportunityRadarResponseDto {
   portfolioId: string;
   analysisDate: string;
@@ -605,6 +615,8 @@ export interface OpportunityRadarResponseDto {
   allRecentPaidSources?: FiiCashSourceEventDto[];
   dividendCalendarStrategyEnabled?: boolean;
   lowConfidenceItems?: OpportunityRadarItemDto[];
+  externalItems?: ExternalRadarItemDto[];
+  externalCoverage?: { eligible: number; analyzed: number; limited: boolean };
   /** Full evaluated universe (all confidences) for honest empty-state semantics. */
   allEvaluatedItems?: OpportunityRadarItemDto[];
   overallCoveragePercent?: number;

@@ -81,3 +81,12 @@ export function useRefreshMarketUniverse() {
     },
   });
 }
+
+export function useMarketInstruments(query?: string) {
+  return useQuery<{ data: import('./api').MarketInstrumentDto[] }>({
+    queryKey: ['market-instruments', query ?? 'all'],
+    queryFn: () => assetsApi.listMarketInstruments(query, 100),
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+}
