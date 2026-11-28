@@ -8,6 +8,7 @@ import { HistoricalContributionInsightsSection } from '../features/portfolio/com
 import { MonthlyProgressTimelineSection } from '../features/portfolio/components/MonthlyProgressTimelineSection';
 import { PositionsTable } from '../features/portfolio/components/PositionsTable';
 import { TodayHeroCards } from '../features/portfolio/components/TodayHeroCards';
+import { DailyBriefing } from '../features/briefing/DailyBriefing';
 import { TodayQuickActions } from '../features/portfolio/components/TodayQuickActions';
 import { TodayPortfolioHealth } from '../features/portfolio/components/TodayPortfolioHealth';
 import { TodayContributionSummary } from '../features/portfolio/components/TodayContributionSummary';
@@ -263,6 +264,7 @@ export const TodayRoute: React.FC = () => {
         <Tabs items={TODAY_TABS} activeId={activeTab} onChange={handleTabChange} testId="today-tabs" />
 
         <TabPanel id="resumo" activeId={activeTab} forceMount={visitedTabs.resumo}>
+          <DailyBriefing />
           <TodayHeroCards
             valuation={effectiveValuation}
             portfolioId={selectedPortfolioId}
