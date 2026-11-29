@@ -15,6 +15,7 @@ import * as radarHook from '../../apps/atlas-app/src/features/portfolio/useOppor
 import * as newsHook from '../../apps/atlas-app/src/features/portfolio/usePortfolioNews';
 import * as provider from '../../apps/atlas-app/src/providers/PortfolioProvider';
 import * as assetHooks from '../../apps/atlas-app/src/features/assets/hooks';
+import * as attentionApi from '../../apps/atlas-app/src/features/attention/api';
 
 const PORTFOLIO_ID = '00000000-0000-4000-8000-000000000002';
 
@@ -104,6 +105,7 @@ function mockAll(options: { radarError?: boolean; externalItems?: unknown[]; new
     isLoading: false, isError: Boolean(options.newsError), refetch: vi.fn(), isFetching: false,
   } as never);
   vi.spyOn(assetHooks, 'useWatchlist').mockReturnValue({ data: { data: [] }, refetch: vi.fn() } as never);
+  vi.spyOn(attentionApi, 'useAttentionSignals').mockReturnValue({ data: { data: [] } } as never);
   vi.spyOn(assetHooks, 'useToggleWatchlist').mockReturnValue({ mutate: vi.fn() } as never);
   vi.spyOn(assetHooks, 'useMarketCatalogSummary').mockReturnValue({
     data: { data: { cataloged: 11, withQuote: 5, eligibleForRadar: 5, byAssetType: { STOCK: 11 }, sectorCoveragePercent: 100, pending: 6, retryable: 0, lastRun: null } },
