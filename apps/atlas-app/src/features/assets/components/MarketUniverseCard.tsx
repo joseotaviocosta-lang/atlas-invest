@@ -2,10 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { colors, borderRadius } from '@atlas/ui';
 import { Badge, Button, Card } from '../../../components/ui';
-import {
-  useMarketCatalogSummary,
-  useRefreshMarketUniverse,
-} from '../hooks';
+import { useMarketCatalogSummary, useRefreshMarketUniverse } from '../hooks';
 import type { IngestionResultDto } from '../api';
 
 /**
@@ -83,13 +80,15 @@ export const MarketUniverseCard: React.FC = () => {
 
   return (
     <Card data-testid="market-universe-card" style={{ padding: '1rem 1.25rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+      <div
+        style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}
+      >
         <div>
           <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: colors.textPrimary }}>
-            Universo de mercado
+            Cobertura do mercado
           </div>
           <div style={{ fontSize: '0.75rem', color: colors.textSecondary }}>
-            Ativos que o Atlas conhece (sem criar posição). Fonte: BRAPI.
+            Ativos externos que o Atlas conhece (sem criar posição). Fonte: BRAPI.
           </div>
         </div>
         <Button
@@ -97,9 +96,12 @@ export const MarketUniverseCard: React.FC = () => {
           size="sm"
           onClick={() => void handleRefresh()}
           disabled={refresh.isPending}
+          title="Busca até 5 novos instrumentos externos por execução (1 chamada de lista + cotações), sem criar posições."
           data-testid="market-universe-refresh"
         >
-          {refresh.isPending ? 'Atualizando universo…' : 'Atualizar universo (até 5 novos)'}
+          {refresh.isPending
+            ? 'Atualizando cobertura…'
+            : 'Atualizar cobertura do mercado (até 5 novos)'}
         </Button>
       </div>
 
@@ -117,7 +119,15 @@ export const MarketUniverseCard: React.FC = () => {
           </Button>
         </div>
       ) : summary ? (
-        <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', marginTop: '10px', alignItems: 'center' }}>
+        <div
+          style={{
+            display: 'flex',
+            gap: '20px',
+            flexWrap: 'wrap',
+            marginTop: '10px',
+            alignItems: 'center',
+          }}
+        >
           <div>
             <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Catalogados</div>
             <div style={{ fontSize: '1.125rem', fontWeight: 700, color: colors.textPrimary }}>
@@ -143,16 +153,25 @@ export const MarketUniverseCard: React.FC = () => {
               {summary.eligibleForRadar}
             </div>
           </div>
-          <div>
-            <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Setor preenchido</div>
+          <div data-testid="market-universe-sectors-with-peers">
+            <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>
+              Setores com 2+ ativos
+            </div>
             <div style={{ fontSize: '1.125rem', fontWeight: 700, color: colors.textPrimary }}>
-              {summary.sectorCoveragePercent}%
+              {summary.sectorsWithPeers ?? 0}
+              <span style={{ fontSize: '0.75rem', fontWeight: 500, color: colors.textMuted }}>
+                {' '}
+                de {summary.sectorsTotal ?? 0}
+              </span>
             </div>
           </div>
           <div>
             <div style={{ fontSize: '0.6875rem', color: colors.textMuted }}>Pendentes</div>
             <div style={{ fontSize: '1.125rem', fontWeight: 700, color: colors.textSecondary }}>
               {summary.pending ?? 0}
+            </div>
+            <div style={{ fontSize: '0.625rem', color: colors.textMuted }}>
+              {summary.neverAttempted ?? 0} nunca tentados
             </div>
           </div>
           <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
@@ -162,6 +181,10 @@ export const MarketUniverseCard: React.FC = () => {
                 ? `${formatTimestamp(summary.lastRun.completedAt)} · ${summary.lastRun.mode}`
                 : 'Nenhuma execução'}
             </div>
+          </div>
+          <div style={{ flexBasis: '100%', fontSize: '0.6875rem', color: colors.textMuted }}>
+            Metadados de setor preenchidos em <strong>{summary.sectorCoveragePercent}%</strong> dos
+            instrumentos — completude de metadados não significa cobertura de pares.
           </div>
         </div>
       ) : null}
@@ -181,23 +204,48 @@ export const MarketUniverseCard: React.FC = () => {
             border: `1px solid ${colors.border}`,
           }}
         >
-          <Badge variant="positive">+{result.insertedAssets} adicionados</Badge>
-          <Badge variant="neutral">{result.updatedAssets} atualizados</Badge>
-          <Badge variant="neutral">{result.quotesWritten} cotações</Badge>
-          {result.skipped > 0 && <Badge variant="warning">{result.skipped} ignorados</Badge>}
+          <Badge variant="positive">+{result.newCataloged} catalogados</Badge>
+          <Badge variant="neutral">+{result.newQuoted} com cotação</Badge>
+          <Badge variant="positive">+{result.newEligible} elegíveis</Badge>
+          {result.sectorCoverageImproved > 0 && (
+            <Badge variant="positive">
+              {result.sectorCoverageImproved} setor(es) ganharam pares
+            </Badge>
+          )}
+          {result.updatedAssets > 0 && (
+            <Badge variant="neutral">{result.updatedAssets} atualizados</Badge>
+          )}
           {result.failed > 0 && <Badge variant="negative">{result.failed} falhas</Badge>}
           {Object.entries(result.failureReasons ?? {})
             .filter(([, count]) => count > 0)
             .map(([reason, count]) => (
-              <span key={reason} title={reason} style={{ fontSize: '0.6875rem', color: colors.warning }}>
+              <span
+                key={reason}
+                title={reason}
+                style={{ fontSize: '0.6875rem', color: colors.warning }}
+              >
                 {count}× {FAILURE_LABELS[reason] ?? reason}
               </span>
             ))}
-          {result.skippedFresh > 0 && <Badge variant="neutral">{result.skippedFresh} já atualizados</Badge>}
-          {result.retryableFailures > 0 && <Badge variant="warning">{result.retryableFailures} retryable</Badge>}
+          {result.skippedFresh > 0 && (
+            <Badge variant="neutral">{result.skippedFresh} já atualizados</Badge>
+          )}
+          {result.skippedTerminal > 0 && (
+            <Badge variant="neutral">{result.skippedTerminal} definitivos</Badge>
+          )}
+          {result.skippedCooldown > 0 && (
+            <Badge variant="neutral">{result.skippedCooldown} em espera</Badge>
+          )}
+          {result.budgetSkipped > 0 && (
+            <Badge variant="neutral">{result.budgetSkipped} aguardando orçamento</Badge>
+          )}
+          {result.retryableFailures > 0 && (
+            <Badge variant="warning">{result.retryableFailures} retryable</Badge>
+          )}
           <span style={{ fontSize: '0.6875rem', color: colors.textMuted }}>
-            {result.providerCalls} chamadas · {(result.durationMs / 1000).toFixed(1)}s
-            {result.batchMode === 'SINGLE' ? ' · modo individual (lote recusado)' : ''}
+            {result.callsUsed}/{result.callsUsed + result.callsRemaining} chamadas ·{' '}
+            {(result.durationMs / 1000).toFixed(1)}s
+            {result.providerMode === 'SINGLE' ? ' · modo individual' : ' · lote'}
             {result.capability === 'SINGLE_ONLY' ? ' · plano sem lote' : ''}
           </span>
         </div>
@@ -208,7 +256,10 @@ export const MarketUniverseCard: React.FC = () => {
           <span style={{ fontSize: '0.75rem', color: colors.negative }}>
             O provedor recusou a chave configurada.
           </span>
-          <Link to="/settings" style={{ fontSize: '0.75rem', fontWeight: 600, color: colors.accent }}>
+          <Link
+            to="/settings"
+            style={{ fontSize: '0.75rem', fontWeight: 600, color: colors.accent }}
+          >
             Configurar BRAPI
           </Link>
         </div>

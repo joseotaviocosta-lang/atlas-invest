@@ -31,8 +31,20 @@ function fakeBrapi() {
       return new Response(
         JSON.stringify({
           stocks: [
-            { stock: 'EXT3', name: 'External Three', close: 10, sector: 'Finance', subsector: 'Banks' },
-            { stock: 'EXT4', name: 'External Four', close: 20, sector: 'Utilities', subsector: 'Power' },
+            {
+              stock: 'EXT3',
+              name: 'External Three',
+              close: 10,
+              sector: 'Finance',
+              subsector: 'Banks',
+            },
+            {
+              stock: 'EXT4',
+              name: 'External Four',
+              close: 20,
+              sector: 'Utilities',
+              subsector: 'Power',
+            },
           ],
         }),
         { status: 200, headers: { 'content-type': 'application/json' } },
@@ -106,6 +118,7 @@ describe('API: APP-24C-HOTFIX-01 market catalog (test DB only)', () => {
       transactions: await prisma.transaction.count(),
       reconstructions: await prisma.transferCostReconstructionRecord.count(),
       lots: await prisma.transferCostReconstructionLotRecord.count(),
+      openingPositions: await prisma.annualOpeningPositionInputRecord.count(),
     };
 
     const response = await request(app.getHttpServer())
@@ -138,10 +151,16 @@ describe('API: APP-24C-HOTFIX-01 market catalog (test DB only)', () => {
     expect(summary.body.data.cataloged).toBe(2);
     expect(summary.body.data.withQuote).toBe(2);
     expect(summary.body.data.eligibleForRadar).toBe(2);
+    // APP-24C-R2: peer utility is separate from sector metadata completeness.
+    expect(summary.body.data.sectorsTotal).toBe(2);
+    expect(summary.body.data.sectorsWithPeers).toBe(0);
+    expect(summary.body.data.neverAttempted).toBe(0);
 
     expect(await prisma.transaction.count()).toBe(before.transactions);
     expect(await prisma.transferCostReconstructionRecord.count()).toBe(before.reconstructions);
     expect(await prisma.transferCostReconstructionLotRecord.count()).toBe(before.lots);
+    // APP-24C-R2 §86-§88: catalog coverage never creates a position/holding.
+    expect(await prisma.annualOpeningPositionInputRecord.count()).toBe(before.openingPositions);
   });
 
   it('is idempotent across two runs', async () => {

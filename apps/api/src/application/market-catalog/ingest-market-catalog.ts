@@ -1,8 +1,4 @@
-import {
-  HttpException,
-  HttpStatus,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { HttpException, HttpStatus, UnprocessableEntityException } from '@nestjs/common';
 import type {
   IMarketInstrumentRepository,
   IngestionRunRow,
@@ -21,7 +17,15 @@ import type {
 
 export const MARKET_SOURCE = 'BRAPI';
 export const MARKET_SOURCE_VERSION = 'quote-list-v1';
+/** Maximum candidates a single manual refresh may attempt (hard cap). */
 export const MARKET_MAX_LIMIT = 50;
+/**
+ * Breadth of the discovery list fetched from the provider in ONE call.
+ * The provider supports up to 2,000; 200 is the same bound as the catalog read
+ * API, so every discovered peer is visible to Asset Hub without pagination.
+ * This is a discovery window, not a call-budget increase.
+ */
+export const MARKET_DISCOVERY_LIMIT = 200;
 export const MARKET_BATCH_SIZE = 10;
 export const MARKET_MAX_PROVIDER_CALLS = 6;
 export const MARKET_TIMEOUT_MS = 25_000;
@@ -29,12 +33,28 @@ export const MARKET_HISTORY_DAYS_FOR_RADAR = 60;
 export const MARKET_QUOTE_MAX_AGE_DAYS = 5;
 export const MARKET_FRESH_QUOTE_DAYS = 1;
 export const MARKET_RETRY_COOLDOWN_MS = 10 * 60 * 1000;
+/** Informational target used by the coverage card, never an eligibility rule. */
+export const MARKET_EXTERNAL_COVERAGE_TARGET = 20;
 
 const RETRYABLE: ReadonlySet<string> = new Set([
   'PROVIDER_RATE_LIMITED',
   'PROVIDER_UNAVAILABLE',
   'PROVIDER_TIMEOUT',
   'BUDGET_EXHAUSTED',
+  'PERSISTENCE_ERROR',
+  'QUOTE_MISSING',
+  'UNKNOWN_ERROR',
+]);
+
+/**
+ * A terminal failure means the catalog/symbol itself cannot succeed through
+ * this provider; it must never re-enter the normal candidate queue (APP-24C-R2
+ * §24/§57). Provider auth/rate-limit are run-level and deliberately excluded.
+ */
+const TERMINAL: ReadonlySet<string> = new Set([
+  'SYMBOL_NOT_RETURNED',
+  'UNSUPPORTED_ASSET_TYPE',
+  'INVALID_PROVIDER_PAYLOAD',
 ]);
 
 export type IngestionReason =
@@ -70,6 +90,9 @@ export interface IngestionResult {
   quotesWritten: number;
   skipped: number;
   skippedFresh: number;
+  skippedTerminal: number;
+  skippedCooldown: number;
+  budgetSkipped: number;
   retryableFailures: number;
   terminalFailures: number;
   failed: number;
@@ -83,6 +106,18 @@ export interface IngestionResult {
   capability: 'BATCH_SUPPORTED' | 'SINGLE_ONLY' | 'UNKNOWN';
   providerError: IngestionReason | null;
   run: IngestionRunRow | null;
+  // APP-24C-R2 — explicit coverage deltas (backward-compatible additions).
+  newCataloged: number;
+  newQuoted: number;
+  newEligible: number;
+  sectorCoverageImproved: number;
+  sectorsNowWithPeers: number;
+  sectorsTotal: number;
+  callsUsed: number;
+  callsRemaining: number;
+  providerMode: 'BATCH' | 'SINGLE';
+  retryableRemaining: number;
+  terminalRemaining: number;
 }
 
 export interface IngestionDeps {
@@ -100,6 +135,8 @@ interface BrapiListItem {
   name?: string;
   sector?: string;
   subsector?: string;
+  type?: string;
+  subType?: string;
 }
 
 interface BrapiQuoteResult {
@@ -130,11 +167,15 @@ export interface CandidateMeta {
   attemptCount: number;
   lastAttemptAt: string | null;
   lastFailureReason: string | null;
+  /** Real catalog sector metadata only — never inferred from the ticker. */
+  sector?: string | null;
 }
 
 export interface SelectionResult {
   selected: Candidate[];
   skippedFresh: Candidate[];
+  skippedTerminal: Candidate[];
+  skippedCooldown: Candidate[];
 }
 
 function isoDateFromUnixSeconds(seconds: number): string {
@@ -166,6 +207,10 @@ export function coverageFor(params: {
     : 'PARTIAL';
 }
 
+export function normalizeTicker(value: string): string {
+  return value.trim().toUpperCase();
+}
+
 function isFresh(meta: CandidateMeta | undefined, today: string): boolean {
   if (!meta) return false;
   if (meta.coverageState !== 'SUFFICIENT_FOR_RADAR') return false;
@@ -173,10 +218,33 @@ function isFresh(meta: CandidateMeta | undefined, today: string): boolean {
   return daysBetween(meta.lastQuoteDate, today) <= MARKET_FRESH_QUOTE_DAYS;
 }
 
+function isTerminalFailure(reason: string | null | undefined): boolean {
+  return Boolean(reason && TERMINAL.has(reason));
+}
+
+function withinCooldown(meta: CandidateMeta | undefined, now: Date): boolean {
+  if (!meta || meta.attemptCount === 0 || !meta.lastAttemptAt) return false;
+  const attempted = Date.parse(meta.lastAttemptAt);
+  if (!Number.isFinite(attempted)) return false;
+  return now.getTime() - attempted < MARKET_RETRY_COOLDOWN_MS;
+}
+
 /**
- * Deterministic priority:
- * 0 watchlist · 1 never attempted · 2 retryable (after cooldown) · 3 incomplete · 4 others.
- * Fresh sufficient assets are skipped entirely (no provider call).
+ * APP-24C-R2 deterministic candidate policy.
+ *
+ *   0 watchlist that is not fresh/sufficient
+ *   1 never attempted (sector gaps first)
+ *   2 sector with fewer than 2 eligible peers and candidate still not eligible
+ *   3 retryable failure after cooldown
+ *   4 other incomplete coverage
+ *   5 stale/incomplete eligible that only needs a quote refresh
+ *   6 remaining candidates
+ *
+ * Fresh sufficiently-covered assets never consume a provider call. Terminal
+ * failures never re-enter the queue. Any candidate still inside the attempt
+ * cooldown is deferred (no retry storm). Every tie is broken by real sector-gap
+ * (0 = sector has <2 eligible peers) and then ticker A-Z, so the same data
+ * always produces the same queue.
  */
 export function selectCandidates(
   candidates: readonly Candidate[],
@@ -188,35 +256,71 @@ export function selectCandidates(
     slots: number;
   },
 ): SelectionResult {
+  // One pass over the discovered window: count eligible peers per real sector.
+  const eligibleBySector = new Map<string, number>();
+  for (const candidate of candidates) {
+    const meta = metas.get(candidate.ticker);
+    if (meta?.coverageState !== 'SUFFICIENT_FOR_RADAR') continue;
+    const sector = candidate.sector ?? meta.sector ?? null;
+    if (!sector) continue;
+    eligibleBySector.set(sector, (eligibleBySector.get(sector) ?? 0) + 1);
+  }
+
   const scored = candidates.map((candidate) => {
     const meta = metas.get(candidate.ticker);
-    let priority = 4;
-    if (isFresh(meta, options.today)) {
-      return { candidate, priority: 99, fresh: true };
+    const sector = candidate.sector ?? meta?.sector ?? null;
+    const eligibleSectorPeers = sector ? (eligibleBySector.get(sector) ?? 0) : 1;
+    const sectorGap = eligibleSectorPeers < 2 ? 0 : 1;
+
+    if (isTerminalFailure(meta?.lastFailureReason)) {
+      return { candidate, priority: 99, sectorGap, fresh: false, terminal: true, cooldown: false };
     }
-    if (options.watchlist?.has(candidate.ticker.toUpperCase())) priority = 0;
-    else if (!meta || meta.attemptCount === 0) priority = 1;
-    else if (
-      meta.lastFailureReason &&
-      RETRYABLE.has(meta.lastFailureReason) &&
-      (!meta.lastAttemptAt ||
-        options.now.getTime() - Date.parse(meta.lastAttemptAt) >= MARKET_RETRY_COOLDOWN_MS)
-    ) {
+    if (isFresh(meta, options.today)) {
+      return { candidate, priority: 99, sectorGap, fresh: true, terminal: false, cooldown: false };
+    }
+    if (withinCooldown(meta, options.now)) {
+      return { candidate, priority: 98, sectorGap, fresh: false, terminal: false, cooldown: true };
+    }
+
+    const retryable = Boolean(meta?.lastFailureReason && RETRYABLE.has(meta.lastFailureReason));
+    const coverageIncomplete = meta?.coverageState !== 'SUFFICIENT_FOR_RADAR';
+    let priority = 6;
+    if (options.watchlist?.has(normalizeTicker(candidate.ticker))) {
+      priority = 0;
+    } else if (!meta || meta.attemptCount === 0) {
+      priority = 1;
+    } else if (coverageIncomplete && sectorGap === 0) {
       priority = 2;
-    } else if (meta.coverageState !== 'SUFFICIENT_FOR_RADAR') priority = 3;
-    return { candidate, priority, fresh: false };
+    } else if (retryable) {
+      priority = 3;
+    } else if (coverageIncomplete) {
+      priority = 4;
+    } else {
+      priority = 5;
+    }
+    return { candidate, priority, sectorGap, fresh: false, terminal: false, cooldown: false };
   });
 
   const skippedFresh = scored.filter((entry) => entry.fresh).map((entry) => entry.candidate);
+  const skippedTerminal = scored.filter((entry) => entry.terminal).map((entry) => entry.candidate);
+  const skippedCooldown = scored.filter((entry) => entry.cooldown).map((entry) => entry.candidate);
+
   const ranked = scored
-    .filter((entry) => !entry.fresh)
+    .filter((entry) => !entry.fresh && !entry.terminal && !entry.cooldown)
     .sort(
       (a, b) =>
-        a.priority - b.priority || a.candidate.ticker.localeCompare(b.candidate.ticker),
+        a.priority - b.priority ||
+        a.sectorGap - b.sectorGap ||
+        a.candidate.ticker.localeCompare(b.candidate.ticker),
     )
     .map((entry) => entry.candidate);
 
-  return { selected: ranked.slice(0, Math.max(options.slots, 0)), skippedFresh };
+  return {
+    selected: ranked.slice(0, Math.max(options.slots, 0)),
+    skippedFresh,
+    skippedTerminal,
+    skippedCooldown,
+  };
 }
 
 function reasonFromError(error: unknown): IngestionReason {
@@ -245,7 +349,12 @@ function reasonFromError(error: unknown): IngestionReason {
   return 'UNKNOWN_ERROR';
 }
 
-function isAuthReason(reason: IngestionReason | null): boolean {
+/**
+ * Provider-level failures stop the remaining queue for this run: auth failure
+ * (§63), rate limit (§64), timeout/unavailable. Remaining candidates stay
+ * pending for a later run instead of producing a retry storm.
+ */
+function isStopReason(reason: IngestionReason | null): boolean {
   return (
     reason === 'PROVIDER_UNAUTHORIZED' ||
     reason === 'PROVIDER_RATE_LIMITED' ||
@@ -289,7 +398,13 @@ export async function runMarketIngestion(
   const startedAt = deps.now ?? new Date();
   const startedMs = Date.now();
   const today = startedAt.toISOString().slice(0, 10);
-  const limit = Math.min(Math.max(params.limit ?? 20, 1), MARKET_MAX_LIMIT);
+  // `limit` now caps how many candidates a manual run may *attempt*; discovery
+  // breadth is a separate, bounded provider list window (one call either way).
+  const limit = Math.min(Math.max(params.limit ?? MARKET_MAX_LIMIT, 1), MARKET_MAX_LIMIT);
+  const discoveryLimit = Math.min(
+    Math.max(Number(process.env.MARKET_DISCOVERY_LIMIT ?? MARKET_DISCOVERY_LIMIT), 1),
+    2000,
+  );
   const dryRun = Boolean(params.dryRun);
   let providerCalls = 0;
 
@@ -327,13 +442,19 @@ export async function runMarketIngestion(
         }
         if (response.status === 429) {
           throw new HttpException(
-            { message: 'BRAPI rate limit reached.', code: 'MARKET_INGESTION.PROVIDER_RATE_LIMITED' },
+            {
+              message: 'BRAPI rate limit reached.',
+              code: 'MARKET_INGESTION.PROVIDER_RATE_LIMITED',
+            },
             HttpStatus.TOO_MANY_REQUESTS,
           );
         }
         if (!response.ok) {
           throw new HttpException(
-            { message: `BRAPI responded ${response.status}`, code: 'MARKET_INGESTION.PROVIDER_UNAVAILABLE' },
+            {
+              message: `BRAPI responded ${response.status}`,
+              code: 'MARKET_INGESTION.PROVIDER_UNAVAILABLE',
+            },
             HttpStatus.BAD_GATEWAY,
           );
         }
@@ -351,16 +472,20 @@ export async function runMarketIngestion(
     throw new HttpException(
       {
         message: timedOut ? 'BRAPI request timed out.' : 'BRAPI unavailable.',
-        code: timedOut ? 'MARKET_INGESTION.PROVIDER_TIMEOUT' : 'MARKET_INGESTION.PROVIDER_UNAVAILABLE',
+        code: timedOut
+          ? 'MARKET_INGESTION.PROVIDER_TIMEOUT'
+          : 'MARKET_INGESTION.PROVIDER_UNAVAILABLE',
       },
       timedOut ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.SERVICE_UNAVAILABLE,
     );
   };
 
-  log(`catalog ingestion start tokenPresent=${Boolean(token)} limit=${limit} dryRun=${dryRun}`);
+  log(
+    `catalog ingestion start tokenPresent=${Boolean(token)} attemptLimit=${limit} discoveryLimit=${discoveryLimit} dryRun=${dryRun}`,
+  );
 
   const list = await fetchJson<{ stocks?: BrapiListItem[] }>(
-    `/quote/list?type=stock&limit=${limit}`,
+    `/quote/list?type=stock&limit=${discoveryLimit}`,
     'LIST',
     1,
   );
@@ -372,23 +497,39 @@ export async function runMarketIngestion(
   }
 
   const discovered = list.stocks.length;
-  const candidates: Candidate[] = list.stocks
-    .filter((item): item is BrapiListItem & { stock: string } => Boolean(item.stock))
-    .slice(0, limit)
-    .map((item) => ({
-      ticker: item.stock,
+  // Keep the Radar eligibility contract: stocks/units only. FIIs, ETFs, BDRs
+  // and funds never enter the stock coverage queue through this endpoint.
+  const seenTickers = new Set<string>();
+  const candidates: Candidate[] = [];
+  for (const item of list.stocks) {
+    if (!item.stock) continue;
+    const type = (item.type ?? '').trim().toLowerCase();
+    const subType = (item.subType ?? '').trim().toLowerCase();
+    if (type && type !== 'stock') continue;
+    if (subType && subType !== 'stock' && subType !== 'unit') continue;
+    const ticker = normalizeTicker(item.stock);
+    if (!ticker || seenTickers.has(ticker)) continue;
+    seenTickers.add(ticker);
+    candidates.push({
+      ticker,
       name: item.name ?? item.stock,
-      sector: item.sector ?? null,
-      subsector: item.subsector ?? null,
-    }));
+      sector: item.sector?.trim() || null,
+      subsector: item.subsector?.trim() || null,
+    });
+  }
 
-  const metas = await repository.findByTickers(candidates.map((candidate) => candidate.ticker));
-  const capabilityRow = await repository.getCapability(MARKET_SOURCE);
+  const [metas, capabilityRow, sectorsBefore] = await Promise.all([
+    repository.findByTickers(candidates.map((candidate) => candidate.ticker)),
+    repository.getCapability(MARKET_SOURCE),
+    repository.sectorCoverage(),
+  ]);
+  const sectorsBeforeBySector = new Map(
+    sectorsBefore.map((sector) => [sector.sector, sector.eligible]),
+  );
   const batchSupported = capabilityRow?.batchQuoteSupported !== false;
   let capability: IngestionResult['capability'] =
     capabilityRow == null ? 'UNKNOWN' : batchSupported ? 'BATCH_SUPPORTED' : 'SINGLE_ONLY';
 
-  const callsLeft = MARKET_MAX_PROVIDER_CALLS - providerCalls;
   const selection = selectCandidates(
     candidates,
     new Map(
@@ -400,6 +541,7 @@ export async function runMarketIngestion(
           attemptCount: meta.attemptCount,
           lastAttemptAt: meta.lastAttemptAt,
           lastFailureReason: meta.lastFailureReason,
+          sector: meta.sector,
         },
       ]),
     ),
@@ -407,7 +549,9 @@ export async function runMarketIngestion(
       today,
       now: startedAt,
       watchlist: deps.watchlistTickers,
-      slots: batchSupported ? MARKET_BATCH_SIZE : Math.max(callsLeft, 0),
+      // The provider call budget is enforced by the run loop, not by silently
+      // truncating the queue: the remainder is reported as BUDGET_EXHAUSTED.
+      slots: batchSupported ? Math.min(limit, MARKET_BATCH_SIZE) : limit,
     },
   );
 
@@ -438,8 +582,12 @@ export async function runMarketIngestion(
         capability,
         selected: selection.selected.map((c) => c.ticker),
         skippedFresh: selection.skippedFresh.map((c) => c.ticker),
+        skippedTerminal: selection.skippedTerminal.map((c) => c.ticker),
+        skippedCooldown: selection.skippedCooldown.map((c) => c.ticker),
+        discoveryLimit,
       }).slice(0, 1000),
     });
+    const sectorsWithPeers = sectorsBefore.filter((sector) => sector.eligible >= 2).length;
     return {
       mode: 'DRY_RUN',
       discovered,
@@ -448,30 +596,62 @@ export async function runMarketIngestion(
       insertedAssets: 0,
       updatedAssets: 0,
       quotesWritten: 0,
-      skipped: discovered - candidates.length,
+      skipped:
+        discovered -
+        candidates.length +
+        selection.skippedFresh.length +
+        selection.skippedTerminal.length +
+        selection.skippedCooldown.length,
       skippedFresh: selection.skippedFresh.length,
+      skippedTerminal: selection.skippedTerminal.length,
+      skippedCooldown: selection.skippedCooldown.length,
+      budgetSkipped: 0,
       retryableFailures: 0,
       terminalFailures: 0,
       failed: 0,
       providerCalls,
       durationMs: Date.now() - startedMs,
       candidates,
-      plannedProviderCalls: 1 + Math.ceil(selection.selected.length / MARKET_BATCH_SIZE),
+      plannedProviderCalls:
+        1 +
+        (batchSupported
+          ? Math.ceil(selection.selected.length / MARKET_BATCH_SIZE)
+          : Math.min(selection.selected.length, MARKET_MAX_PROVIDER_CALLS - 1)),
       outcomes: [],
       failureReasons: {},
       batchMode: batchSupported ? 'BATCH' : 'SINGLE',
       capability,
       providerError: null,
       run,
+      newCataloged: 0,
+      newQuoted: 0,
+      newEligible: 0,
+      sectorCoverageImproved: 0,
+      sectorsNowWithPeers: sectorsWithPeers,
+      sectorsTotal: sectorsBefore.length,
+      callsUsed: providerCalls,
+      callsRemaining: Math.max(0, MARKET_MAX_PROVIDER_CALLS - providerCalls),
+      providerMode: batchSupported ? 'BATCH' : 'SINGLE',
+      retryableRemaining: [...metas.values()].filter(
+        (meta) => meta.lastFailureReason && RETRYABLE.has(meta.lastFailureReason),
+      ).length,
+      terminalRemaining: [...metas.values()].filter((meta) =>
+        isTerminalFailure(meta.lastFailureReason),
+      ).length,
     };
   }
 
-  // Ensure selected symbols have catalog rows so attempt metadata can be stored.
+  // Catalog rows are created lazily, only for candidates that will actually be
+  // attempted. Budget-exhausted candidates must not appear as catalogued: that
+  // would inflate `cataloged` with rows nobody fetched.
   const selectedMetas = new Map<string, { inserted: boolean }>();
-  for (const candidate of selection.selected) {
+  const ensured = new Set<string>();
+  const ensureCatalogRow = async (candidate: Candidate): Promise<boolean> => {
+    if (ensured.has(candidate.ticker)) return true;
+    ensured.add(candidate.ticker);
     if (metas.has(candidate.ticker)) {
       selectedMetas.set(candidate.ticker, { inserted: false });
-      continue;
+      return true;
     }
     try {
       const created = await repository.upsertInstrument({
@@ -491,18 +671,23 @@ export async function runMarketIngestion(
         seenAt: startedAt,
       });
       selectedMetas.set(candidate.ticker, { inserted: created.inserted });
+      return true;
     } catch (error) {
       warn(`ensure failed symbol=${candidate.ticker}`);
       addFailure(candidate.ticker, 'PERSISTENCE_ERROR');
+      return false;
     }
-  }
+  };
 
   let insertedAssets = 0;
   let updatedAssets = 0;
   let quotesWritten = 0;
+  let newQuoted = 0;
+  let newEligible = 0;
   let attempted = 0;
   let batchMode: 'BATCH' | 'SINGLE' = batchSupported ? 'BATCH' : 'SINGLE';
   let lastProviderReason: IngestionReason | null = null;
+  let stopReason: IngestionReason | null = null;
 
   const persistCandidate = async (
     candidate: Candidate,
@@ -512,6 +697,7 @@ export async function runMarketIngestion(
     const lastQuoteDate = points.length > 0 ? points[points.length - 1]!.tradingDate : today;
     const historyDays = points.length;
     const coverageState = coverageFor({ historyDays, lastQuoteDate, today });
+    const previous = metas.get(candidate.ticker);
     try {
       const { inserted } = await repository.upsertInstrument({
         ticker: candidate.ticker,
@@ -548,6 +734,13 @@ export async function runMarketIngestion(
       const wasInserted = inserted || selectedMetas.get(candidate.ticker)?.inserted === true;
       if (wasInserted) insertedAssets += 1;
       else updatedAssets += 1;
+      if (points.length > 0 && !previous?.lastQuoteDate) newQuoted += 1;
+      if (
+        coverageState === 'SUFFICIENT_FOR_RADAR' &&
+        previous?.coverageState !== 'SUFFICIENT_FOR_RADAR'
+      ) {
+        newEligible += 1;
+      }
       outcomes.push({
         symbol: candidate.ticker,
         status: wasInserted ? 'INSERTED' : 'UPDATED',
@@ -592,7 +785,10 @@ export async function runMarketIngestion(
     } catch (error) {
       const reason = reasonFromError(error);
       lastProviderReason = reason;
-      if (isAuthReason(reason) && batch.length > 1 && batchMode === 'BATCH') {
+      // A multi-symbol 401/403 means the plan refuses batches. Rate limits,
+      // timeouts and unavailability are provider failures, not a capability
+      // signal: they must stop the run instead of flipping the whole queue.
+      if (reason === 'PROVIDER_UNAUTHORIZED' && batch.length > 1 && batchMode === 'BATCH') {
         await repository.setCapability({
           provider: MARKET_SOURCE,
           batchQuoteSupported: false,
@@ -612,6 +808,7 @@ export async function runMarketIngestion(
           reason,
         });
       }
+      if (isStopReason(reason)) stopReason = reason;
       return;
     }
 
@@ -644,8 +841,13 @@ export async function runMarketIngestion(
 
   if (selection.selected.length > 0) {
     if (batchMode === 'BATCH') {
+      const batch = selection.selected.slice(0, MARKET_BATCH_SIZE);
       try {
-        await processBatch(selection.selected.slice(0, MARKET_BATCH_SIZE));
+        let ready = true;
+        for (const candidate of batch) {
+          if (!(await ensureCatalogRow(candidate))) ready = false;
+        }
+        if (ready) await processBatch(batch);
       } catch {
         // Batch refused: the capability was recorded; continue with singles.
         batchMode = 'SINGLE';
@@ -653,10 +855,25 @@ export async function runMarketIngestion(
     }
     if (batchMode === 'SINGLE') {
       for (const candidate of selection.selected) {
-        if (providerCalls + 1 > MARKET_MAX_PROVIDER_CALLS) {
-          outcomes.push({ symbol: candidate.ticker, status: 'SKIPPED', reason: 'BUDGET_EXHAUSTED', coverage: null });
+        if (stopReason) {
+          outcomes.push({
+            symbol: candidate.ticker,
+            status: 'SKIPPED',
+            reason: stopReason,
+            coverage: null,
+          });
           continue;
         }
+        if (providerCalls + 1 > MARKET_MAX_PROVIDER_CALLS) {
+          outcomes.push({
+            symbol: candidate.ticker,
+            status: 'SKIPPED',
+            reason: 'BUDGET_EXHAUSTED',
+            coverage: null,
+          });
+          continue;
+        }
+        if (!(await ensureCatalogRow(candidate))) continue;
         await processBatch([candidate]);
       }
     }
@@ -666,7 +883,34 @@ export async function runMarketIngestion(
   const retryableFailures = outcomes.filter(
     (outcome) => outcome.status === 'FAILED' && outcome.reason && RETRYABLE.has(outcome.reason),
   ).length;
-  const terminalFailures = failed - retryableFailures;
+  const terminalFailures = outcomes.filter(
+    (outcome) => outcome.status === 'FAILED' && isTerminalFailure(outcome.reason),
+  ).length;
+  const budgetSkipped = outcomes.filter(
+    (outcome) => outcome.status === 'SKIPPED' && outcome.reason === 'BUDGET_EXHAUSTED',
+  ).length;
+
+  const sectorsAfter = await repository.sectorCoverage();
+  const sectorsNowWithPeers = sectorsAfter.filter((sector) => sector.eligible >= 2).length;
+  let sectorCoverageImproved = 0;
+  for (const sector of sectorsAfter) {
+    const beforeEligible = sectorsBeforeBySector.get(sector.sector) ?? 0;
+    if (beforeEligible < 2 && sector.eligible >= 2) sectorCoverageImproved += 1;
+  }
+
+  const retryableTickers = new Set<string>();
+  const terminalTickers = new Set<string>();
+  for (const [ticker, meta] of metas) {
+    if (meta.lastFailureReason && RETRYABLE.has(meta.lastFailureReason))
+      retryableTickers.add(ticker);
+    if (isTerminalFailure(meta.lastFailureReason)) terminalTickers.add(ticker);
+  }
+  for (const outcome of outcomes) {
+    if (outcome.status !== 'FAILED' || !outcome.reason) continue;
+    if (RETRYABLE.has(outcome.reason)) retryableTickers.add(outcome.symbol);
+    if (isTerminalFailure(outcome.reason)) terminalTickers.add(outcome.symbol);
+  }
+  const callsRemaining = Math.max(0, MARKET_MAX_PROVIDER_CALLS - providerCalls);
 
   const run = await repository.appendRun({
     source: MARKET_SOURCE,
@@ -677,7 +921,13 @@ export async function runMarketIngestion(
     insertedAssets,
     updatedAssets,
     quotesWritten,
-    skipped: discovered - candidates.length + selection.skippedFresh.length,
+    skipped:
+      discovered -
+      candidates.length +
+      selection.skippedFresh.length +
+      selection.skippedTerminal.length +
+      selection.skippedCooldown.length +
+      budgetSkipped,
     failed,
     providerCalls,
     durationMs: Date.now() - startedMs,
@@ -688,15 +938,28 @@ export async function runMarketIngestion(
       batchMode,
       attempted,
       skippedFresh: selection.skippedFresh.map((candidate) => candidate.ticker),
+      skippedTerminal: selection.skippedTerminal.map((candidate) => candidate.ticker),
+      skippedCooldown: selection.skippedCooldown.map((candidate) => candidate.ticker),
       failureReasons,
       retryableFailures,
       terminalFailures,
-      outcomes: outcomes.filter((outcome) => outcome.status === 'FAILED').slice(0, 20),
+      newCataloged: insertedAssets,
+      newQuoted,
+      newEligible,
+      sectorCoverageImproved,
+      sectorsNowWithPeers,
+      sectorsTotal: sectorsAfter.length,
+      callsUsed: providerCalls,
+      callsRemaining,
+      stopReason,
+      draftRevision: 'APP-24C-R2',
+      discoveryLimit,
+      outcomes: outcomes.filter((outcome) => outcome.status === 'FAILED').slice(0, 12),
     }).slice(0, 1000),
   });
 
   log(
-    `catalog ingestion: discovered=${discovered} selected=${selection.selected.length} attempted=${attempted} inserted=${insertedAssets} updated=${updatedAssets} quotes=${quotesWritten} skippedFresh=${selection.skippedFresh.length} failed=${failed} retryable=${retryableFailures} calls=${providerCalls} mode=${batchMode} capability=${capability}`,
+    `catalog ingestion: discovered=${discovered} selected=${selection.selected.length} attempted=${attempted} inserted=${insertedAssets} updated=${updatedAssets} quotes=${quotesWritten} newEligible=${newEligible} sectorsWithPeers=${sectorsNowWithPeers}/${sectorsAfter.length} improved=${sectorCoverageImproved} skippedFresh=${selection.skippedFresh.length} skippedTerminal=${selection.skippedTerminal.length} skippedCooldown=${selection.skippedCooldown.length} failed=${failed} retryable=${retryableFailures} calls=${providerCalls}/${MARKET_MAX_PROVIDER_CALLS} mode=${batchMode} capability=${capability}${stopReason ? ` stop=${stopReason}` : ''}`,
   );
 
   return {
@@ -707,21 +970,45 @@ export async function runMarketIngestion(
     insertedAssets,
     updatedAssets,
     quotesWritten,
-    skipped: discovered - candidates.length + selection.skippedFresh.length,
+    skipped:
+      discovered -
+      candidates.length +
+      selection.skippedFresh.length +
+      selection.skippedTerminal.length +
+      selection.skippedCooldown.length +
+      budgetSkipped,
     skippedFresh: selection.skippedFresh.length,
+    skippedTerminal: selection.skippedTerminal.length,
+    skippedCooldown: selection.skippedCooldown.length,
+    budgetSkipped,
     retryableFailures,
     terminalFailures,
     failed,
     providerCalls,
     durationMs: run.durationMs,
     candidates,
-    plannedProviderCalls: 1 + Math.ceil(selection.selected.length / MARKET_BATCH_SIZE),
+    plannedProviderCalls:
+      1 +
+      (batchMode === 'BATCH'
+        ? Math.ceil(selection.selected.length / MARKET_BATCH_SIZE)
+        : Math.min(selection.selected.length, MARKET_MAX_PROVIDER_CALLS - 1)),
     outcomes,
     failureReasons,
     batchMode,
     capability,
     providerError: insertedAssets + updatedAssets === 0 && failed > 0 ? lastProviderReason : null,
     run,
+    newCataloged: insertedAssets,
+    newQuoted,
+    newEligible,
+    sectorCoverageImproved,
+    sectorsNowWithPeers,
+    sectorsTotal: sectorsAfter.length,
+    callsUsed: providerCalls,
+    callsRemaining,
+    providerMode: batchMode,
+    retryableRemaining: retryableTickers.size,
+    terminalRemaining: terminalTickers.size,
   };
 }
 

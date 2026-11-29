@@ -74,7 +74,8 @@ export function useMarketInstrument(assetId: string | null) {
 export function useRefreshMarketUniverse() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { limit?: number; dryRun?: boolean }) => assetsApi.refreshMarketUniverse(body),
+    mutationFn: (body: { limit?: number; dryRun?: boolean }) =>
+      assetsApi.refreshMarketUniverse(body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['market-catalog-summary'] });
       void queryClient.invalidateQueries({ queryKey: ['opportunity-radar'] });
@@ -85,7 +86,9 @@ export function useRefreshMarketUniverse() {
 export function useMarketInstruments(query?: string) {
   return useQuery<{ data: import('./api').MarketInstrumentDto[] }>({
     queryKey: ['market-instruments', query ?? 'all'],
-    queryFn: () => assetsApi.listMarketInstruments(query, 100),
+    // APP-24C-R2: the catalog read cap is 200 and equals the discovery window,
+    // so sector peers stay complete without client-side pagination.
+    queryFn: () => assetsApi.listMarketInstruments(query, 200),
     staleTime: 60 * 1000,
     refetchOnWindowFocus: false,
   });

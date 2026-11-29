@@ -124,7 +124,10 @@ export class GetExternalRadarUseCase {
     });
     const held = new Set(valuation.positions.map((position) => position.assetId));
 
-    const catalog = await this.instrumentRepository.list({ limit: 50 });
+    // APP-24C-R2 — the coverage window is bounded at 200 catalog instruments,
+    // matching the read API cap. The external ranking itself remains the
+    // bounded top-10 sample below (never an unlimited screener).
+    const catalog = await this.instrumentRepository.list({ limit: 200 });
     const eligible = catalog.filter(
       (instrument) =>
         instrument.coverageState === 'SUFFICIENT_FOR_RADAR' &&
@@ -157,7 +160,9 @@ export class GetExternalRadarUseCase {
       const quoteFreshness: 'FRESH' | 'STALE' = dayDiff <= 5 ? 'FRESH' : 'STALE';
 
       const change = (lookback: number): number | null =>
-        closes.length > lookback ? changePercent(current, closes[closes.length - 1 - lookback]!) : null;
+        closes.length > lookback
+          ? changePercent(current, closes[closes.length - 1 - lookback]!)
+          : null;
       const window = closes.slice(-252);
       const high = Math.max(...window);
       const low = Math.min(...window);

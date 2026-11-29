@@ -89,20 +89,39 @@ export interface MarketCatalogSummary {
   withQuote: number;
   eligibleForRadar: number;
   byAssetType: Record<string, number>;
+  /** Metadata completeness: instruments with a provider sector / cataloged. */
   sectorCoveragePercent: number;
+  /** Utility: sectors with at least two eligible instruments (APP-24C-R2). */
+  sectorsTotal: number;
+  sectorsWithPeers: number;
   pending: number;
   retryable: number;
+  neverAttempted: number;
+  terminal: number;
   lastRun: IngestionRunRow | null;
+}
+
+export interface MarketSectorCoverage {
+  sector: string;
+  total: number;
+  eligible: number;
 }
 
 export interface IMarketInstrumentRepository {
   upsertInstrument(input: UpsertInstrumentInput): Promise<{ assetId: string; inserted: boolean }>;
   recordQuotes(
-    rows: ReadonlyArray<{ assetId: string; tradingDate: string; close: string; provider: string; providerSymbol: string }>,
+    rows: ReadonlyArray<{
+      assetId: string;
+      tradingDate: string;
+      close: string;
+      provider: string;
+      providerSymbol: string;
+    }>,
   ): Promise<number>;
   list(params: { query?: string; limit?: number }): Promise<MarketInstrumentRow[]>;
   findByAssetId(assetId: string): Promise<MarketInstrumentRow | null>;
   summary(): Promise<MarketCatalogSummary>;
+  sectorCoverage(): Promise<MarketSectorCoverage[]>;
   appendRun(input: IngestionRunInput): Promise<IngestionRunRow>;
   latestRun(): Promise<IngestionRunRow | null>;
   findByTickers(tickers: readonly string[]): Promise<Map<string, MarketInstrumentRow>>;
@@ -112,7 +131,9 @@ export interface IMarketInstrumentRepository {
     success: boolean;
     reason: string | null;
   }): Promise<void>;
-  getCapability(provider: string): Promise<{ batchQuoteSupported: boolean; lastValidatedAt: string } | null>;
+  getCapability(
+    provider: string,
+  ): Promise<{ batchQuoteSupported: boolean; lastValidatedAt: string } | null>;
   setCapability(input: {
     provider: string;
     batchQuoteSupported: boolean;
@@ -167,7 +188,9 @@ export class MarketInstrumentRepository implements IMarketInstrumentRepository {
         status: input.status,
         coverageState: input.coverageState,
         historyDays: input.historyDays,
-        lastQuoteDate: input.lastQuoteDate ? new Date(`${input.lastQuoteDate}T00:00:00.000Z`) : null,
+        lastQuoteDate: input.lastQuoteDate
+          ? new Date(`${input.lastQuoteDate}T00:00:00.000Z`)
+          : null,
         source: input.source,
         sourceVersion: input.sourceVersion,
         firstSeenAt: input.seenAt,
@@ -180,7 +203,9 @@ export class MarketInstrumentRepository implements IMarketInstrumentRepository {
         status: input.status,
         coverageState: input.coverageState,
         historyDays: input.historyDays,
-        lastQuoteDate: input.lastQuoteDate ? new Date(`${input.lastQuoteDate}T00:00:00.000Z`) : undefined,
+        lastQuoteDate: input.lastQuoteDate
+          ? new Date(`${input.lastQuoteDate}T00:00:00.000Z`)
+          : undefined,
         source: input.source,
         sourceVersion: input.sourceVersion,
         lastSeenAt: input.seenAt,
@@ -304,11 +329,38 @@ export class MarketInstrumentRepository implements IMarketInstrumentRepository {
   }
 
   async summary(): Promise<MarketCatalogSummary> {
-    const retryableReasons = ['PROVIDER_RATE_LIMITED', 'PROVIDER_UNAVAILABLE', 'PROVIDER_TIMEOUT', 'BUDGET_EXHAUSTED'];
-    const [cataloged, withQuote, eligible, typeGroups, withSector, pending, retryable, lastRun] = await Promise.all([
+    const retryableReasons = [
+      'PROVIDER_RATE_LIMITED',
+      'PROVIDER_UNAVAILABLE',
+      'PROVIDER_TIMEOUT',
+      'BUDGET_EXHAUSTED',
+      'PERSISTENCE_ERROR',
+      'QUOTE_MISSING',
+      'UNKNOWN_ERROR',
+    ];
+    const terminalReasons = [
+      'SYMBOL_NOT_RETURNED',
+      'UNSUPPORTED_ASSET_TYPE',
+      'INVALID_PROVIDER_PAYLOAD',
+    ];
+    const [
+      cataloged,
+      withQuote,
+      eligible,
+      typeGroups,
+      withSector,
+      pending,
+      retryable,
+      neverAttempted,
+      terminal,
+      sectors,
+      lastRun,
+    ] = await Promise.all([
       this.prisma.marketInstrumentRecord.count(),
       this.prisma.marketInstrumentRecord.count({ where: { lastQuoteDate: { not: null } } }),
-      this.prisma.marketInstrumentRecord.count({ where: { coverageState: 'SUFFICIENT_FOR_RADAR' } }),
+      this.prisma.marketInstrumentRecord.count({
+        where: { coverageState: 'SUFFICIENT_FOR_RADAR' },
+      }),
       this.prisma.marketInstrumentRecord.groupBy({ by: ['assetType'], _count: { _all: true } }),
       this.prisma.marketInstrumentRecord.count({ where: { sector: { not: null } } }),
       this.prisma.marketInstrumentRecord.count({
@@ -317,18 +369,64 @@ export class MarketInstrumentRepository implements IMarketInstrumentRepository {
       this.prisma.marketInstrumentRecord.count({
         where: { lastFailureReason: { in: retryableReasons } },
       }),
+      this.prisma.marketInstrumentRecord.count({ where: { attemptCount: 0 } }),
+      this.prisma.marketInstrumentRecord.count({
+        where: { lastFailureReason: { in: terminalReasons } },
+      }),
+      this.sectorCoverage(),
       this.latestRun(),
     ]);
     return {
       cataloged,
       withQuote,
       eligibleForRadar: eligible,
-      byAssetType: Object.fromEntries(typeGroups.map((group) => [group.assetType, group._count._all])),
+      byAssetType: Object.fromEntries(
+        typeGroups.map((group) => [group.assetType, group._count._all]),
+      ),
+      // Metadata completeness stays explicitly separate from peer utility.
       sectorCoveragePercent: cataloged === 0 ? 0 : Math.round((withSector / cataloged) * 100),
+      sectorsTotal: sectors.length,
+      sectorsWithPeers: sectors.filter((sector) => sector.eligible >= 2).length,
       pending,
       retryable,
+      neverAttempted,
+      terminal,
       lastRun,
     };
+  }
+
+  /**
+   * Sector utility over the whole catalog, computed server-side in two
+   * aggregate queries (no N+1). A sector "has peers" when at least two
+   * instruments in it are SUFFICIENT_FOR_RADAR.
+   */
+  async sectorCoverage(): Promise<MarketSectorCoverage[]> {
+    const [totalGroups, eligibleGroups] = await Promise.all([
+      this.prisma.marketInstrumentRecord.groupBy({
+        by: ['sector'],
+        where: { sector: { not: null } },
+        _count: { _all: true },
+      }),
+      this.prisma.marketInstrumentRecord.groupBy({
+        by: ['sector'],
+        where: { sector: { not: null }, coverageState: 'SUFFICIENT_FOR_RADAR' },
+        _count: { _all: true },
+      }),
+    ]);
+    const eligibleBySector = new Map<string, number>();
+    for (const group of eligibleGroups) {
+      if (group.sector) eligibleBySector.set(group.sector, group._count._all);
+    }
+    const rows: MarketSectorCoverage[] = [];
+    for (const group of totalGroups) {
+      if (!group.sector) continue;
+      rows.push({
+        sector: group.sector,
+        total: group._count._all,
+        eligible: eligibleBySector.get(group.sector) ?? 0,
+      });
+    }
+    return rows.sort((a, b) => a.sector.localeCompare(b.sector));
   }
 
   async appendRun(input: IngestionRunInput): Promise<IngestionRunRow> {

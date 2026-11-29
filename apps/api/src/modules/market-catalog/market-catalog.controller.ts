@@ -80,9 +80,9 @@ export class MarketCatalogController {
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   @ApiOperation({
-    summary: 'Bounded catalog ingestion from the market provider (dry-run supported)',
+    summary: 'Bounded external coverage refresh from the market provider (dry-run supported)',
     description:
-      'Hard budget per run: <=50 instruments, 10 tickers per provider call, <=6 calls, 1 retry, 25s timeout. Never creates positions.',
+      'Discovers a bounded list (<=200 listed instruments, one call) and attempts at most 50 candidates. Hard budget per run: <=6 provider calls, 10 tickers per batch call, 1 retry, 25s timeout. Fresh assets are skipped; terminal symbols are not retried. Never creates positions or ledger rows.',
   })
   @ApiBody({ schema: { type: 'object' } })
   @ApiResponse({ status: 200, description: 'Ingestion result (counts + run log)' })

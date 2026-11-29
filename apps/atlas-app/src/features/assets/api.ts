@@ -64,8 +64,12 @@ export interface MarketCatalogSummaryDto {
   eligibleForRadar: number;
   byAssetType: Record<string, number>;
   sectorCoveragePercent: number;
+  sectorsTotal: number;
+  sectorsWithPeers: number;
   pending: number;
   retryable: number;
+  neverAttempted: number;
+  terminal: number;
   lastRun: {
     id: string;
     source: string;
@@ -114,15 +118,34 @@ export interface IngestionResultDto {
   failed: number;
   providerCalls: number;
   durationMs: number;
-  outcomes: Array<{ symbol: string; status: string; reason: string | null; coverage: string | null }>;
+  outcomes: Array<{
+    symbol: string;
+    status: string;
+    reason: string | null;
+    coverage: string | null;
+  }>;
   failureReasons: Record<string, number>;
   batchMode: 'BATCH' | 'SINGLE';
   providerError: string | null;
   attempted: number;
   skippedFresh: number;
+  skippedTerminal: number;
+  skippedCooldown: number;
+  budgetSkipped: number;
   retryableFailures: number;
   terminalFailures: number;
   capability: 'BATCH_SUPPORTED' | 'SINGLE_ONLY' | 'UNKNOWN';
+  newCataloged: number;
+  newQuoted: number;
+  newEligible: number;
+  sectorCoverageImproved: number;
+  sectorsNowWithPeers: number;
+  sectorsTotal: number;
+  callsUsed: number;
+  callsRemaining: number;
+  providerMode: 'BATCH' | 'SINGLE';
+  retryableRemaining: number;
+  terminalRemaining: number;
 }
 export const assetsApi = {
   async listWatchlist(): Promise<{ data: WatchlistItemDto[] }> {
@@ -158,7 +181,10 @@ export const assetsApi = {
     );
   },
 
-  async refreshMarketUniverse(body: { limit?: number; dryRun?: boolean }): Promise<{ data: IngestionResultDto }> {
+  async refreshMarketUniverse(body: {
+    limit?: number;
+    dryRun?: boolean;
+  }): Promise<{ data: IngestionResultDto }> {
     return apiClient.post<{ data: IngestionResultDto }>('/api/v1/market-ingestion/refresh', body);
   },
 
