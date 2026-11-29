@@ -60,3 +60,4 @@ export * from './documentary-evidence.repository';
 export * from './radar-snapshot.repository';
 export * from './market-instrument.repository';
 export * from './attention-signal.repository';
+export * from './attention-preference.repository';

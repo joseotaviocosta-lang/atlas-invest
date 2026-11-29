@@ -46,13 +46,18 @@ export interface AttentionSignalQuery {
   unread?: boolean;
   assetId?: string;
   type?: string;
+  excludeAssetIds?: readonly string[];
+  excludeTypes?: readonly string[];
   limit?: number;
 }
 
 export interface IAttentionSignalRepository {
   appendMany(inputs: readonly AttentionSignalInput[]): Promise<number>;
   list(query: AttentionSignalQuery): Promise<AttentionSignalRow[]>;
-  countUnread(userId: string, portfolioId?: string): Promise<number>;
+  countUnread(
+    userId: string,
+    options?: { portfolioId?: string; excludeAssetIds?: readonly string[]; excludeTypes?: readonly string[] },
+  ): Promise<number>;
   markSeen(id: string, userId: string, at: Date): Promise<boolean>;
   dismiss(id: string, userId: string, at: Date): Promise<boolean>;
   listRecentForAssets(
@@ -134,6 +139,12 @@ export class AttentionSignalRepository implements IAttentionSignalRepository {
         ...(query.portfolioId ? { portfolioId: query.portfolioId } : {}),
         ...(query.assetId ? { assetId: query.assetId } : {}),
         ...(query.type ? { type: query.type } : {}),
+        ...(query.excludeAssetIds && query.excludeAssetIds.length > 0
+          ? { assetId: { notIn: [...query.excludeAssetIds] } }
+          : {}),
+        ...(query.excludeTypes && query.excludeTypes.length > 0
+          ? { type: { notIn: [...query.excludeTypes] } }
+          : {}),
         ...(query.unread ? { seenAt: null, dismissedAt: null } : {}),
         dismissedAt: null,
       },
@@ -143,13 +154,22 @@ export class AttentionSignalRepository implements IAttentionSignalRepository {
     return rows.map((row) => this.map(row));
   }
 
-  async countUnread(userId: string, portfolioId?: string): Promise<number> {
+  async countUnread(
+    userId: string,
+    options: { portfolioId?: string; excludeAssetIds?: readonly string[]; excludeTypes?: readonly string[] } = {},
+  ): Promise<number> {
     return this.prisma.attentionSignalRecord.count({
       where: {
         userId,
         seenAt: null,
         dismissedAt: null,
-        ...(portfolioId ? { portfolioId } : {}),
+        ...(options.portfolioId ? { portfolioId: options.portfolioId } : {}),
+        ...(options.excludeAssetIds && options.excludeAssetIds.length > 0
+          ? { assetId: { notIn: [...options.excludeAssetIds] } }
+          : {}),
+        ...(options.excludeTypes && options.excludeTypes.length > 0
+          ? { type: { notIn: [...options.excludeTypes] } }
+          : {}),
       },
     });
   }

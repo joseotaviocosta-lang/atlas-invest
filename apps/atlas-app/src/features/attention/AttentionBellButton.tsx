@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { colors, borderRadius } from '@atlas/ui';
 import {
   useAttentionCount,
@@ -106,6 +106,15 @@ export const AttentionBellButton: React.FC = () => {
         >
           <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: colors.textPrimary, marginBottom: '6px' }}>
             Sinais de atenção
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '4px' }}>
+            <Link
+              to="/settings"
+              onClick={() => setOpen(false)}
+              style={{ fontSize: '0.6875rem', color: colors.accent, textDecoration: 'none' }}
+            >
+              Configurar alertas
+            </Link>
           </div>
           {isLoading ? (
             <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>Carregando…</div>

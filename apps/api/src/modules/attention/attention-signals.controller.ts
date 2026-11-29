@@ -1,9 +1,20 @@
-import { Controller, Get, HttpCode, HttpStatus, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { CurrentPrincipal, AuthenticatedPrincipal } from '../../auth';
-import { UUIDParamPipe } from '../../common/pipes';
+import { UUIDParamPipe, ZodValidationPipe } from '../../common/pipes';
 import { AttentionSignalService } from '../../application/attention/attention-signal.service';
+
+const PreferencesSchema = z
+  .object({
+    scoreChangeEnabled: z.boolean(),
+    highlightEnabled: z.boolean(),
+    importantNewsEnabled: z.boolean(),
+    externalDiscoveryEnabled: z.boolean(),
+    watchlistPriorityEnabled: z.boolean(),
+    scoreSensitivity: z.enum(['CONSERVATIVE', 'STANDARD', 'SENSITIVE']),
+  })
+  .strict();
 
 const ListQuerySchema = z
   .object({
@@ -41,6 +52,48 @@ export class AttentionSignalsController {
       limit: parsed.limit,
     });
     return { data };
+  }
+
+  @Get('preferences')
+  @ApiOperation({ summary: 'Get attention preferences' })
+  async getPreferences(@CurrentPrincipal() principal: AuthenticatedPrincipal) {
+    const [prefs, mutedAssetIds] = await Promise.all([
+      this.service.getPreferences(principal.userId),
+      this.service.listMutedAssetIds(principal.userId),
+    ]);
+    return { data: { ...prefs, mutedAssetIds } };
+  }
+
+  @Put('preferences')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update attention preferences (idempotent)' })
+  async updatePreferences(
+    @Body(new ZodValidationPipe(PreferencesSchema)) body: z.infer<typeof PreferencesSchema>,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    return { data: await this.service.updatePreferences(principal.userId, body) };
+  }
+
+  @Post('preferences/mute/:assetId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Mute attention signals for one asset' })
+  async mute(
+    @Param('assetId', UUIDParamPipe) assetId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    await this.service.muteAsset(principal.userId, assetId);
+    return { data: { assetId, muted: true } };
+  }
+
+  @Delete('preferences/mute/:assetId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Unmute attention signals for one asset' })
+  async unmute(
+    @Param('assetId', UUIDParamPipe) assetId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    await this.service.unmuteAsset(principal.userId, assetId);
+    return { data: { assetId, muted: false } };
   }
 
   @Get('count')

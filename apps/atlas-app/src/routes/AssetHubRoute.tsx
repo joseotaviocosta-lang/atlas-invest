@@ -7,6 +7,7 @@ import { usePortfolioValuation } from '../features/portfolio/hooks';
 import { useOpportunityRadar } from '../features/portfolio/useOpportunityRadar';
 import { usePortfolioNews } from '../features/portfolio/usePortfolioNews';
 import { useOpenExternalLink } from '../lib/useOpenExternalLink';
+import { useAttentionPreferences, useMuteAttentionAsset } from '../features/attention/api';
 import {
   allRankedRadarItems,
   explainRadarItem,
@@ -114,6 +115,8 @@ export const AssetHubRoute: React.FC = () => {
   const { data: newsRes, isLoading: newsLoading, isError: newsError, refetch: refetchNews } =
     usePortfolioNews(portfolioId);
   const { data: watchlistRes } = useWatchlist();
+  const { data: attentionPrefsRes } = useAttentionPreferences();
+  const muteAttention = useMuteAttentionAsset();
   const toggleWatch = useToggleWatchlist();
   const { data: historyRes, isLoading: historyLoading, isError: historyError } =
     useRadarHistory(portfolioId, assetId);
@@ -238,6 +241,31 @@ export const AssetHubRoute: React.FC = () => {
                     }}
                   >
                     {watched.has(assetId) ? '★ Acompanhando' : '☆ Acompanhar'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      muteAttention.mutate({
+                        assetId,
+                        muted: Boolean(attentionPrefsRes?.data?.mutedAssetIds?.includes(assetId)),
+                      })
+                    }
+                    data-testid="asset-attention-mute"
+                    style={{
+                      minHeight: '32px',
+                      padding: '0 10px',
+                      borderRadius: `${borderRadius.full}px`,
+                      border: `1px solid ${colors.border}`,
+                      backgroundColor: 'transparent',
+                      color: colors.textSecondary,
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {attentionPrefsRes?.data?.mutedAssetIds?.includes(assetId)
+                      ? 'Alertas silenciados'
+                      : 'Silenciar alertas'}
                   </button>
                 </div>
                 <div style={{ fontSize: '0.9375rem', color: colors.textSecondary, marginTop: '2px' }}>{name}</div>

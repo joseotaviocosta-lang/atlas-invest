@@ -249,6 +249,7 @@ export class GetExternalRadarUseCase {
           items.map((item) => item.assetId),
           analyzedAt,
         );
+        const scoreThreshold = await this.attentionSignals.sensitivityThreshold(params.userId);
         const signals = this.attentionSignals.buildInputs({
           userId: params.userId,
           portfolioId: params.portfolioId,
@@ -257,6 +258,7 @@ export class GetExternalRadarUseCase {
           items: items as never,
           previousByAsset: previous,
           scope: 'EXTERNAL',
+          scoreThreshold,
         });
         await this.attentionSignals.persist(signals);
         await this.snapshotRepository.appendMany(

@@ -1,11 +1,20 @@
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import type {
+  AttentionPreferences,
   AttentionSignalInput,
   AttentionSignalRow,
+  IAssetRepository,
+  IAttentionPreferenceRepository,
   IAttentionSignalRepository,
+  IWatchlistRepository,
   RadarSnapshotRow,
 } from '@atlas/database';
-import { ATTENTION_SIGNAL_REPOSITORY } from '../../database/tokens';
+import {
+  ASSET_REPOSITORY,
+  ATTENTION_PREFERENCE_REPOSITORY,
+  ATTENTION_SIGNAL_REPOSITORY,
+  WATCHLIST_REPOSITORY,
+} from '../../database/tokens';
 
 /**
  * APP-24D — attention signal generation rules (server-side, deterministic).
@@ -47,6 +56,7 @@ export function scoreSignalsFor(
   item: RadarLikeItem,
   previous: RadarSnapshotRow | undefined,
   modelVersion: string,
+  threshold = SCORE_CHANGE_THRESHOLD,
 ): ScoreSignal[] {
   if (!previous || previous.modelVersion !== modelVersion) return [];
   const signals: ScoreSignal[] = [];
@@ -54,7 +64,7 @@ export function scoreSignalsFor(
   const previousScore = previous.marketScore == null ? null : Number(previous.marketScore);
   if (currentScore != null && previousScore != null) {
     const delta = Math.round((currentScore - previousScore) * 10) / 10;
-    if (Math.abs(delta) >= SCORE_CHANGE_THRESHOLD) {
+    if (Math.abs(delta) >= threshold) {
       const direction = delta > 0 ? 'subiu' : 'caiu';
       signals.push({
         type: 'RADAR_SCORE_CHANGE',
@@ -116,7 +126,61 @@ export class AttentionSignalService {
     @Optional()
     @Inject(ATTENTION_SIGNAL_REPOSITORY)
     private readonly repository?: IAttentionSignalRepository,
+    @Optional()
+    @Inject(ATTENTION_PREFERENCE_REPOSITORY)
+    private readonly preferences?: IAttentionPreferenceRepository,
+    @Optional()
+    @Inject(WATCHLIST_REPOSITORY)
+    private readonly watchlist?: IWatchlistRepository,
+    @Optional()
+    @Inject(ASSET_REPOSITORY)
+    private readonly assets?: IAssetRepository,
   ) {}
+
+  async getPreferences(userId: string): Promise<AttentionPreferences> {
+    return this.preferences
+      ? this.preferences.get(userId)
+      : {
+          scoreChangeEnabled: true,
+          highlightEnabled: true,
+          importantNewsEnabled: true,
+          externalDiscoveryEnabled: true,
+          watchlistPriorityEnabled: true,
+          scoreSensitivity: 'STANDARD',
+        };
+  }
+
+  async updatePreferences(userId: string, prefs: AttentionPreferences): Promise<AttentionPreferences> {
+    if (!this.preferences) return prefs;
+    return this.preferences.upsert(userId, prefs);
+  }
+
+  async muteAsset(userId: string, assetId: string): Promise<void> {
+    if (this.assets) {
+      const asset = await this.assets.findById(assetId);
+      if (!asset) {
+        throw new NotFoundException({ message: 'Asset not found', code: 'ATTENTION.ASSET_NOT_FOUND' });
+      }
+    }
+    if (this.preferences) await this.preferences.mute(userId, assetId);
+  }
+
+  async unmuteAsset(userId: string, assetId: string): Promise<void> {
+    if (this.preferences) await this.preferences.unmute(userId, assetId);
+  }
+
+  async listMutedAssetIds(userId: string): Promise<string[]> {
+    return this.preferences ? this.preferences.listMutedAssetIds(userId) : [];
+  }
+
+  async sensitivityThreshold(userId: string): Promise<number> {
+    const prefs = await this.getPreferences(userId);
+    return prefs.scoreSensitivity === 'CONSERVATIVE'
+      ? 10
+      : prefs.scoreSensitivity === 'SENSITIVE'
+        ? 3
+        : 5;
+  }
 
   buildInputs(params: {
     userId: string;
@@ -126,12 +190,13 @@ export class AttentionSignalService {
     items: readonly RadarLikeItem[];
     previousByAsset: ReadonlyMap<string, RadarSnapshotRow>;
     scope: 'OWNED' | 'EXTERNAL';
+    scoreThreshold?: number;
   }): AttentionSignalInput[] {
     const inputs: AttentionSignalInput[] = [];
     const analysisKey = params.analyzedAt.toISOString();
     for (const item of params.items) {
       const previous = params.previousByAsset.get(item.assetId);
-      for (const signal of scoreSignalsFor(item, previous, params.modelVersion)) {
+      for (const signal of scoreSignalsFor(item, previous, params.modelVersion, params.scoreThreshold)) {
         inputs.push({
           userId: params.userId,
           portfolioId: params.portfolioId,
@@ -186,6 +251,27 @@ export class AttentionSignalService {
     return inputs;
   }
 
+  private async deliveryFilters(userId: string): Promise<{
+    excludeAssetIds: string[];
+    excludeTypes: string[];
+    watchedAssetIds: Set<string>;
+    prefs: AttentionPreferences;
+  }> {
+    const prefs = await this.getPreferences(userId);
+    const muted = this.preferences ? await this.preferences.listMutedAssetIds(userId) : [];
+    const watched = this.watchlist
+      ? new Set((await this.watchlist.listByUser(userId)).map((item) => item.assetId))
+      : new Set<string>();
+    const excludeTypes: string[] = [];
+    if (!prefs.scoreChangeEnabled) excludeTypes.push('RADAR_SCORE_CHANGE');
+    if (!prefs.highlightEnabled) {
+      excludeTypes.push('RADAR_ENTERED_HIGHLIGHT', 'RADAR_LEFT_HIGHLIGHT');
+    }
+    if (!prefs.importantNewsEnabled) excludeTypes.push('IMPORTANT_NEWS');
+    if (!prefs.externalDiscoveryEnabled) excludeTypes.push('EXTERNAL_DISCOVERY');
+    return { excludeAssetIds: muted, excludeTypes, watchedAssetIds: watched, prefs };
+  }
+
   async list(params: {
     userId: string;
     portfolioId?: string;
@@ -195,12 +281,28 @@ export class AttentionSignalService {
     limit?: number;
   }): Promise<AttentionSignalRow[]> {
     if (!this.repository) return [];
-    return this.repository.list(params);
+    const filters = await this.deliveryFilters(params.userId);
+    const rows = await this.repository.list({
+      ...params,
+      excludeAssetIds: filters.excludeAssetIds,
+      excludeTypes: filters.excludeTypes,
+    });
+    if (!filters.prefs.watchlistPriorityEnabled || filters.watchedAssetIds.size === 0) return rows;
+    return rows.map((row) =>
+      row.assetId && filters.watchedAssetIds.has(row.assetId)
+        ? { ...row, severity: row.severity === 'ATTENTION' ? 'HIGH_ATTENTION' : row.severity }
+        : row,
+    );
   }
 
   async countUnread(userId: string, portfolioId?: string): Promise<number> {
     if (!this.repository) return 0;
-    return this.repository.countUnread(userId, portfolioId);
+    const filters = await this.deliveryFilters(userId);
+    return this.repository.countUnread(userId, {
+      portfolioId,
+      excludeAssetIds: filters.excludeAssetIds,
+      excludeTypes: filters.excludeTypes,
+    });
   }
 
   async markSeen(id: string, userId: string): Promise<void> {

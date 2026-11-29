@@ -747,6 +747,7 @@ export class GetOpportunityRadarUseCase {
             candidates.map((item) => item.assetId),
             analyzedAt,
           );
+          const scoreThreshold = await this.attentionSignals.sensitivityThreshold(userId);
           const signals = this.attentionSignals.buildInputs({
             userId,
             portfolioId,
@@ -755,6 +756,7 @@ export class GetOpportunityRadarUseCase {
             items: candidates as never,
             previousByAsset: previous,
             scope: 'OWNED',
+            scoreThreshold,
           });
           await this.attentionSignals.persist(signals);
         } catch {

@@ -23,6 +23,8 @@ model User {
 
 
   portfolios               Portfolio[]
+  attentionPreferences     AttentionPreferenceRecord?
+  attentionMutes           AttentionAssetMuteRecord[]
   attentionSignals         AttentionSignalRecord[]
   sessions                 Session[]
   passwordResetTokens      PasswordResetToken[]
@@ -192,6 +194,7 @@ model Asset {
   documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[]
   radarSnapshots              RadarSnapshotRecord[]
   attentionSignals            AttentionSignalRecord[]
+  attentionMutes              AttentionAssetMuteRecord[]
   marketInstrument            MarketInstrumentRecord?
 
   @@unique([ticker, exchange])
@@ -2109,4 +2112,35 @@ model AttentionSignalRecord {
   @@index([createdAt], map: "attention_signal_created_idx")
   @@index([assetId], map: "attention_signal_asset_idx")
   @@map("attention_signals")
+}
+
+/// APP-24D-R1 - per-user attention delivery preferences.
+model AttentionPreferenceRecord {
+  userId                    String   @id @map("user_id") @db.Uuid
+  scoreChangeEnabled        Boolean  @default(true) @map("score_change_enabled")
+  highlightEnabled          Boolean  @default(true) @map("highlight_enabled")
+  importantNewsEnabled      Boolean  @default(true) @map("important_news_enabled")
+  externalDiscoveryEnabled  Boolean  @default(true) @map("external_discovery_enabled")
+  watchlistPriorityEnabled  Boolean  @default(true) @map("watchlist_priority_enabled")
+  scoreSensitivity          String   @default("STANDARD") @map("score_sensitivity") @db.VarChar(16)
+  updatedAt                 DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("attention_preferences")
+}
+
+/// APP-24D-R1 - assets the user does not want to be alerted about.
+model AttentionAssetMuteRecord {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  assetId   String   @map("asset_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, assetId], map: "attention_asset_mute_uniq")
+  @@index([userId], map: "attention_asset_mute_user_idx")
+  @@map("attention_asset_mutes")
 }

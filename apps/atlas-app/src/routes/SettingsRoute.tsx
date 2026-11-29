@@ -8,6 +8,7 @@ import { getRuntimeConfig } from '../config/runtime';
 import { NotificationSettingsSection, useNotifications } from '../features/notifications';
 import { exportDiagnostics } from '../lib/diagnostics';
 import { MarketDataProviderCard } from '../features/market/components/MarketDataProviderCard';
+import { AttentionPreferencesCard } from '../features/attention/AttentionPreferencesCard';
 import { LocalBackupCard, RestoreReadinessCard } from '../features/backup';
 
 export type SettingsTab = 'ALL' | 'profile' | 'market' | 'backup' | 'notifications' | 'diagnostics' | 'system';
@@ -292,6 +293,7 @@ export const SettingsRoute: React.FC = () => {
       {showMarket && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.lg}px` }}>
           <MarketDataProviderCard />
+            <AttentionPreferencesCard />
         </div>
       )}
 

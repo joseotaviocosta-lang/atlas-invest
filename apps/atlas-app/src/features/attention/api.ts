@@ -3,6 +3,17 @@ import { apiClient } from '../../lib/api';
 
 /** APP-24D — attention signals client (read + interaction state). */
 
+export type ScoreSensitivity = 'CONSERVATIVE' | 'STANDARD' | 'SENSITIVE';
+export interface AttentionPreferencesDto {
+  scoreChangeEnabled: boolean;
+  highlightEnabled: boolean;
+  importantNewsEnabled: boolean;
+  externalDiscoveryEnabled: boolean;
+  watchlistPriorityEnabled: boolean;
+  scoreSensitivity: ScoreSensitivity;
+  mutedAssetIds: string[];
+}
+
 export interface AttentionSignalDto {
   id: string;
   assetId: string | null;
@@ -32,6 +43,23 @@ export const attentionApi = {
     return apiClient.post<{ data: { id: string; seen: boolean } }>(
       `/api/v1/attention-signals/${encodeURIComponent(id)}/seen`,
       {},
+    );
+  },
+  async getPreferences() {
+    return apiClient.get<{ data: AttentionPreferencesDto }>('/api/v1/attention-signals/preferences');
+  },
+  async updatePreferences(body: Omit<AttentionPreferencesDto, 'mutedAssetIds'>) {
+    return apiClient.put<{ data: AttentionPreferencesDto }>('/api/v1/attention-signals/preferences', body);
+  },
+  async mute(assetId: string) {
+    return apiClient.post<{ data: { assetId: string; muted: boolean } }>(
+      `/api/v1/attention-signals/preferences/mute/${encodeURIComponent(assetId)}`,
+      {},
+    );
+  },
+  async unmute(assetId: string) {
+    return apiClient.delete<{ data: { assetId: string; muted: boolean } }>(
+      `/api/v1/attention-signals/preferences/mute/${encodeURIComponent(assetId)}`,
     );
   },
   async dismiss(id: string) {
@@ -76,4 +104,35 @@ export function useMarkAttentionSeen() {
 export function useDismissAttention() {
   const invalidate = useAttentionInvalidation();
   return useMutation({ mutationFn: (id: string) => attentionApi.dismiss(id), onSuccess: invalidate });
+}
+
+export function useAttentionPreferences() {
+  return useQuery({
+    queryKey: ['attention-preferences'],
+    queryFn: () => attentionApi.getPreferences(),
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useUpdateAttentionPreferences() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Omit<AttentionPreferencesDto, 'mutedAssetIds'>) => attentionApi.updatePreferences(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['attention-preferences'] });
+    },
+  });
+}
+
+export function useMuteAttentionAsset() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { assetId: string; muted: boolean }) =>
+      input.muted ? attentionApi.unmute(input.assetId) : attentionApi.mute(input.assetId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['attention-preferences'] });
+      void queryClient.invalidateQueries({ queryKey: ['attention-signals'] });
+      void queryClient.invalidateQueries({ queryKey: ['attention-signals-count'] });
+    },
+  });
 }
