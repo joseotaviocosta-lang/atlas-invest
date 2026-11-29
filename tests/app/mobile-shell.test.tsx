@@ -229,9 +229,9 @@ describe('Atlas Android Foundation & Mobile Shell (APP-9)', () => {
         </AuthProvider>
       );
 
-      expect(html).toContain('Patrim');
-      expect(html).toContain('PETR4');
-      expect(html).toContain('positions-mobile-list');
+      expect(html).toContain('Resumo do dia');
+      expect(html).toContain('Ver Carteira');
+      expect(html).not.toContain('positions-mobile-list');
     });
   });
 
