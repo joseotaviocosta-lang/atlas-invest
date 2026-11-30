@@ -23,7 +23,7 @@ import {
   summarizeRadar,
 } from '../features/assets/view-model';
 import {
-  activePresetId,
+  getActivePresetIds,
   allScreenerItems,
   applyScreenerPreset,
   buildSectorByAssetId,
@@ -382,7 +382,7 @@ export const RadarRoute: React.FC = () => {
     [sourceItems, screener, context],
   );
   const summary = summarizeRadar(radar);
-  const activePreset = activePresetId(screener);
+  const activePresets = useMemo(() => new Set(getActivePresetIds(screener)), [screener]);
   const sectorOptions = useMemo(() => {
     const sectors = new Set<string>();
     for (const row of catalogRows) {
@@ -556,7 +556,7 @@ export const RadarRoute: React.FC = () => {
           {SCREENER_PRESETS.map((preset) => (
             <Button
               key={preset.id}
-              variant={activePreset === preset.id ? 'primary' : 'outline'}
+              variant={activePresets.has(preset.id) ? 'primary' : 'outline'}
               size="sm"
               onClick={() => applyPreset(preset.id)}
               data-testid={`radar-preset-${preset.id.toLowerCase()}`}

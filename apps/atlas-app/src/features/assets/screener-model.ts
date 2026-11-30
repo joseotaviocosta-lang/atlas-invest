@@ -233,23 +233,36 @@ export function applyScreenerPreset(id: ScreenerPresetId): ScreenerState {
   return { ...DEFAULT_SCREENER_STATE, ...(preset?.patch ?? {}) };
 }
 
-export function activePresetId(state: ScreenerState): ScreenerPresetId | null {
-  if (state.query.trim().length > 0) return null;
-  const match = SCREENER_PRESETS.find((preset) => {
-    const candidate = { ...DEFAULT_SCREENER_STATE, ...preset.patch };
-    return (
-      candidate.scope === state.scope &&
-      candidate.sort === state.sort &&
-      candidate.sector === state.sector &&
-      candidate.confidence === state.confidence &&
-      candidate.minMarketScore === state.minMarketScore &&
-      candidate.highlightOnly === state.highlightOnly &&
-      candidate.freshness === state.freshness &&
-      candidate.recentChange === state.recentChange &&
-      candidate.hasPeers === state.hasPeers
-    );
-  });
-  return match?.id ?? null;
+/**
+ * APP-24B-R3-HOTFIX-01 — active state is semantic, never exact full-state
+ * equality. An advanced filter refines a preset; it must not make the preset
+ * look disabled while its essential criterion is still active.
+ *
+ * The preset dimensions are independent: scope presets (Fora da carteira /
+ * Acompanhando), sort presets (Maior score / Momentum) and the recent-change
+ * preset may be active at the same time.
+ */
+export function isPresetActive(id: ScreenerPresetId, state: ScreenerState): boolean {
+  switch (id) {
+    case 'TOP_SCORE':
+      return state.sort === 'MARKET_SCORE_DESC';
+    case 'MOMENTUM':
+      return state.sort === 'MOMENTUM_DESC';
+    case 'RECENT_CHANGE':
+      return state.recentChange !== 'ALL' || state.sort === 'RECENT_CHANGE_DESC';
+    case 'WATCHING':
+      return state.scope === 'WATCHING';
+    case 'EXTERNAL':
+      return state.scope === 'UNOWNED';
+    default:
+      return false;
+  }
+}
+
+export function getActivePresetIds(state: ScreenerState): ScreenerPresetId[] {
+  return SCREENER_PRESETS.filter((preset) => isPresetActive(preset.id, state)).map(
+    (preset) => preset.id,
+  );
 }
 
 export interface SectorCatalogRow {

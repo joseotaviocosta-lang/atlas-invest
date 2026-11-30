@@ -7,13 +7,14 @@ import type {
   OpportunityRadarResponseDto,
 } from '../../apps/atlas-app/src/features/portfolio/types';
 import {
-  activePresetId,
   allScreenerItems,
   applyScreenerPreset,
   buildSectorByAssetId,
   buildSectorEligibleCounts,
   DEFAULT_SCREENER_STATE,
   filterScreenerItems,
+  getActivePresetIds,
+  isPresetActive,
   isScreenerActive,
   parseScreenerState,
   screenerStateToParams,
@@ -316,12 +317,18 @@ describe('APP-24B-R3 advanced screeners', () => {
     const externalPreset = applyScreenerPreset('EXTERNAL');
     expect(externalPreset.scope).toBe('UNOWNED');
     expect(externalPreset.sort).toBe('MARKET_SCORE_DESC');
-    expect(activePresetId(externalPreset)).toBe('EXTERNAL');
+    expect(isPresetActive('EXTERNAL', externalPreset)).toBe(true);
+    expect(isPresetActive('TOP_SCORE', externalPreset)).toBe(true);
+    expect(isPresetActive('MOMENTUM', externalPreset)).toBe(false);
+    expect(getActivePresetIds(externalPreset)).toEqual(['TOP_SCORE', 'EXTERNAL']);
 
     const recentPreset = applyScreenerPreset('RECENT_CHANGE');
     expect(recentPreset.sort).toBe('RECENT_CHANGE_DESC');
     expect(recentPreset.recentChange).toBe('WITH_HISTORY');
-    expect(activePresetId(recentPreset)).toBe('RECENT_CHANGE');
+    expect(isPresetActive('RECENT_CHANGE', recentPreset)).toBe(true);
+    expect(isPresetActive('TOP_SCORE', recentPreset)).toBe(false);
+    expect(isPresetActive('MOMENTUM', recentPreset)).toBe(false);
+    expect(getActivePresetIds(recentPreset)).toEqual(['RECENT_CHANGE']);
   });
 
   it('builds the screener universe from every eligible external item plus owned items', () => {
