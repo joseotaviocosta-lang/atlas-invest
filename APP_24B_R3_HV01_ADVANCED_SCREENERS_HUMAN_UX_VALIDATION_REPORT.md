@@ -286,3 +286,139 @@ Para fechar, o owner precisa apenas de **quatro ações** no build instalado:
 Com esses quatro confirmados e as screenshots, `APP_24B_R3_HUMAN_UX_VALIDATED` e `APP_24B_R3_COMPLETE` podem ser emitidos.
 
 Depois: **`APP-24E-R2 — BRIEFING PERSONALIZATION`**; alternativas `APP-24B-R4` (saved screeners) ou `APP-24C-R2-HV02` quando o provider liberar. Sem avanço automático.
+
+---
+
+# FINAL CLOSURE ADDENDUM — 2026-11-30T14:30-03:00
+
+## A. Prior Human Validation Summary
+
+Preservados: external scope, sector, minimum score, combined filters, result count, relative price, recent change, watchlist empty state, filter reset, zero provider (screeners), zero position, zero financial mutation, UX B.
+
+## B. Momentum Human Test
+
+**NOT EXECUTED.** The R3 trace contains no `sort=MOMENTUM_DESC` after 16:44Z. The Momentum preset/ordering was not selected in the installed app.
+
+## C. Momentum Ordering Evidence
+
+None from the human session. The pure test covers `components.momentum DESC` with nulls last and ticker tiebreak; visual confirmation remains pending.
+
+## D. Peer Coverage Filter Human Test
+
+**NOT EXECUTED.** No `peers=WITH` (or equivalent) appears in the URL trace. The advanced panel's peer filter was not selected.
+
+## E. Peer Coverage Evidence
+
+The owner DB currently has 3 sectors with 2+ eligible (Finance 7, Retail 2, Utilities 2); the filter is deterministic. No human visual proof of the filtered list exists.
+
+## F. External Asset Selected
+
+**NONE.** No `/assets/<assetId>` route was recorded after the R3 install; no external card was opened from the screener.
+
+## G. Asset Hub Navigation
+
+**NOT EXECUTED.** No Hub route; the canonical link exists and the technical tests cover it, but the human click did not occur.
+
+## H. External Position Safety
+
+Still true by DB: all pending external instruments (AALR3, ALLD3, ALPA4, AMBP3, ANIM3, AUAU3, AZEV3) have **0 transactions**; `annual_opening_position_inputs = 0`. No position was created.
+
+## I. Back Navigation
+
+**NOT EXECUTED** (no Hub visit).
+
+## J. URL Before Refresh
+
+The last screener URL sequence observed was:
+
+```
+/radar?sort=RELATIVE_PRICE_DESC&recent=UP
+/radar?scope=WATCHING
+```
+
+No explicit external+sector+minScore combination was captured immediately before a refresh.
+
+## K. Browser Refresh Evidence
+
+**NOT EXECUTED.** No `CLIENT_INITIAL_ROUTE_RESOLVED`, new session start or reload event appears after the R3 install. The route trace stops at `?scope=WATCHING`.
+
+## L. URL State After Refresh
+
+**NOT EVIDENCED.**
+
+## M. Result Equivalence
+
+**NOT EVIDENCED.**
+
+## N. Provider Boundary
+
+During the screener session (16:37–16:44Z), only GETs: Radar, watchlist, market-instruments, summary, news. No `POST /market-ingestion/refresh` or `POST /opportunity-radar/refresh` was caused by a filter/preset/sort.
+
+Separate explicit coverage actions occurred at:
+- **16:30:29Z** (AUAU3; rate-limited; catalog 20→21);
+- **17:20:02Z** (AZEV3; rate-limited; catalog 21→22).
+
+Both were explicit clicks on the coverage card, not screeners. They are the only market-provider POSTs.
+
+## O. Snapshot / Signal Stability
+
+Snapshots **400**, last **08:39**; attention signals **264**, last **08:39**. The screener session created none.
+
+## P. Catalog Stability
+
+`cataloged 22 · quoted 15 · eligible 15`. The +2 versus the previous 20 came exclusively from the two explicit coverage actions (AUAU3, AZEV3); no screener changed the catalog.
+
+## Q. Financial Invariants
+
+`transactions 172 · reconstructions 1 · lots 3` — unchanged.
+
+## R. Final UX Classification
+
+**B — FUNCTIONAL_BUT_DENSE**, preserved. No new evidence worsens it; the final four gates were not exercised.
+
+## S. UX Density Debt
+
+`APP_24B_R3_UX_DENSITY_DEBT_ACCEPTED` preserved.
+
+## T. Bugs Found
+
+None. The four missing items are **unexecuted human steps**, not implementation failures.
+
+## U. Source Changes
+
+**NONE.**
+
+## V. Git Diff
+
+Documentation only.
+
+## W. Commit
+
+This addendum only.
+
+## X. Push
+
+**`NOT_EXECUTED`.**
+
+## Y. Final Verdicts
+
+Preserved: all previously emitted human verdicts.
+
+Still pending — not failed:
+
+`APP_24B_R3_MOMENTUM_SCREENER_HUMAN_VALIDATED`  
+`APP_24B_R3_PEER_COVERAGE_FILTER_HUMAN_VALIDATED`  
+`APP_24B_R3_ASSET_HUB_NAVIGATION_HUMAN_VALIDATED`  
+`APP_24B_R3_URL_FILTER_STATE_HUMAN_VALIDATED`  
+`APP_24B_R3_HUMAN_UX_VALIDATED`  
+`APP_24B_R3_COMPLETE`
+
+> ### `APP_24B_R3_HV01_CLOSURE_PENDING_FOUR_GATES`
+
+The only way to close is the owner executing, in the installed app:
+1. Momentum;
+2. Pares setoriais = Com pares;
+3. open an external Hub and go back;
+4. apply external+sector+minScore, refresh the page, confirm the same URL/filters/results.
+
+No provider buttons during those four checks.
