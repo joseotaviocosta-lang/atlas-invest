@@ -12,8 +12,7 @@ import { AttentionPreferencesCard } from '../features/attention/AttentionPrefere
 import { BriefingPreferencesCard } from '../features/briefing/BriefingPreferencesCard';
 import { LocalBackupCard, RestoreReadinessCard } from '../features/backup';
 
-export type SettingsTab =
-  'ALL' | 'profile' | 'market' | 'briefing' | 'backup' | 'notifications' | 'diagnostics' | 'system';
+export type SettingsTab = 'ALL' | 'profile' | 'market' | 'briefing' | 'backup' | 'notifications' | 'diagnostics' | 'system';
 
 export const SettingsRoute: React.FC = () => {
   const { user, logout, runtimeMode, clearLocalData } = useAuth();
@@ -178,7 +177,7 @@ export const SettingsRoute: React.FC = () => {
                     textOverflow: 'ellipsis',
                   }}
                 >
-                  {isLocalOwner ? 'Owner' : user?.name || 'Investidor Atlas'}
+                  {isLocalOwner ? 'Owner' : (user?.name || 'Investidor Atlas')}
                 </h2>
                 <div
                   style={{
@@ -189,9 +188,7 @@ export const SettingsRoute: React.FC = () => {
                     textOverflow: 'ellipsis',
                   }}
                 >
-                  {isLocalOwner
-                    ? 'Perfil: Owner (Desktop Local)'
-                    : user?.email || 'investidor@atlas.com.br'}
+                  {isLocalOwner ? 'Perfil: Owner (Desktop Local)' : (user?.email || 'investidor@atlas.com.br')}
                 </div>
                 <div style={{ marginTop: `${spacing.xs}px` }}>
                   {isLocalOwner ? (
@@ -210,48 +207,30 @@ export const SettingsRoute: React.FC = () => {
       {showSystem && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.lg}px` }}>
           <Card>
-            <h3
-              style={{
-                fontSize: '0.9375rem',
-                fontWeight: 600,
-                color: colors.textPrimary,
-                margin: `0 0 ${spacing.md}px 0`,
-              }}
-            >
+            <h3 style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary, margin: `0 0 ${spacing.md}px 0` }}>
               Ambiente e Plataforma
             </h3>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                gap: `${spacing.md}px`,
-                fontSize: '0.8125rem',
-              }}
-            >
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: `${spacing.md}px`, fontSize: '0.8125rem' }}>
               <div>
-                <div style={{ color: colors.textSecondary, marginBottom: '2px' }}>
-                  Versão do App
+                <div style={{ color: colors.textSecondary, marginBottom: '2px' }}>Versão do App</div>
+                <div style={{ fontWeight: 600, color: colors.textPrimary }}>
+                  v{config.version}
                 </div>
-                <div style={{ fontWeight: 600, color: colors.textPrimary }}>v{config.version}</div>
               </div>
               <div>
                 <div style={{ color: colors.textSecondary, marginBottom: '2px' }}>Build SHA</div>
-                <div
-                  style={{ fontWeight: 600, color: colors.textPrimary, fontFamily: 'monospace' }}
-                >
+                <div style={{ fontWeight: 600, color: colors.textPrimary, fontFamily: 'monospace' }}>
                   {config.commitSha}
                 </div>
               </div>
               <div>
-                <div style={{ color: colors.textSecondary, marginBottom: '2px' }}>
-                  Data do Build
+                <div style={{ color: colors.textSecondary, marginBottom: '2px' }}>Data do Build</div>
+                <div style={{ fontWeight: 600, color: colors.textPrimary }}>
+                  {config.buildDate}
                 </div>
-                <div style={{ fontWeight: 600, color: colors.textPrimary }}>{config.buildDate}</div>
               </div>
               <div>
-                <div style={{ color: colors.textSecondary, marginBottom: '2px' }}>
-                  Modo de Operação
-                </div>
+                <div style={{ color: colors.textSecondary, marginBottom: '2px' }}>Modo de Operação</div>
                 <div style={{ fontWeight: 600, color: colors.textPrimary }}>
                   {isLocalOwner ? 'Desktop Local (Owner)' : 'Autenticado Remoto'}
                 </div>
@@ -259,43 +238,27 @@ export const SettingsRoute: React.FC = () => {
               <div>
                 <div style={{ color: colors.textSecondary, marginBottom: '2px' }}>Plataforma</div>
                 <div style={{ fontWeight: 600, color: colors.textPrimary }}>
-                  {isAndroid
-                    ? 'Android (ARM64)'
-                    : config.isTauri
-                      ? 'Windows Desktop (Tauri 2)'
-                      : 'Web / Harness'}
+                  {isAndroid ? 'Android (ARM64)' : config.isTauri ? 'Windows Desktop (Tauri 2)' : 'Web / Harness'}
                 </div>
               </div>
               <div>
                 <div style={{ color: colors.textSecondary, marginBottom: '2px' }}>Runtime</div>
-                <div style={{ fontWeight: 600, color: colors.textPrimary }}>
-                  Tauri 2 Unified App
-                </div>
+                <div style={{ fontWeight: 600, color: colors.textPrimary }}>Tauri 2 Unified App</div>
               </div>
               <div>
                 <div style={{ color: colors.textSecondary, marginBottom: '2px' }}>Ambiente</div>
-                <div
-                  style={{
-                    fontWeight: 600,
-                    color: colors.textPrimary,
-                    textTransform: 'capitalize',
-                  }}
-                >
+                <div style={{ fontWeight: 600, color: colors.textPrimary, textTransform: 'capitalize' }}>
                   {config.environment} ({config.buildType})
                 </div>
               </div>
               <div>
-                <div style={{ color: colors.textSecondary, marginBottom: '2px' }}>
-                  Backend de Dados
-                </div>
+                <div style={{ color: colors.textSecondary, marginBottom: '2px' }}>Backend de Dados</div>
                 <div style={{ fontWeight: 600, color: colors.textPrimary, wordBreak: 'break-all' }}>
                   {config.dataBackendLabel}
                 </div>
               </div>
               <div>
-                <div style={{ color: colors.textSecondary, marginBottom: '2px' }}>
-                  Banco de Dados Local
-                </div>
+                <div style={{ color: colors.textSecondary, marginBottom: '2px' }}>Banco de Dados Local</div>
                 <div style={{ fontWeight: 600, color: colors.textPrimary }}>
                   atlas_local (Porta 5434)
                 </div>
@@ -304,26 +267,12 @@ export const SettingsRoute: React.FC = () => {
           </Card>
 
           <Card>
-            <h3
-              style={{
-                fontSize: '0.9375rem',
-                fontWeight: 600,
-                color: colors.textPrimary,
-                margin: `0 0 ${spacing.xs}px 0`,
-              }}
-            >
+            <h3 style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary, margin: `0 0 ${spacing.xs}px 0` }}>
               Estratégia de Atualização &amp; Manutenção Local
             </h3>
-            <p
-              style={{
-                margin: `0 0 ${spacing.sm}px 0`,
-                fontSize: '0.8125rem',
-                color: colors.textSecondary,
-                lineHeight: 1.5,
-              }}
-            >
-              O Atlas opera em regime local-first com banco de dados isolado. Atualizações de versão
-              aplicam apenas pacotes validados com integridade de schema e migrações idempotentes.
+            <p style={{ margin: `0 0 ${spacing.sm}px 0`, fontSize: '0.8125rem', color: colors.textSecondary, lineHeight: 1.5 }}>
+              O Atlas opera em regime local-first com banco de dados isolado. Atualizações de versão aplicam apenas pacotes
+              validados com integridade de schema e migrações idempotentes.
             </p>
             <div
               style={{
@@ -336,9 +285,8 @@ export const SettingsRoute: React.FC = () => {
                 lineHeight: 1.5,
               }}
             >
-              <strong style={{ color: colors.textPrimary }}>Prática Recomendada:</strong> Antes de
-              aplicar novos pacotes ou executáveis, gere um backup local pelo módulo de Backup (aba
-              Backup) para garantir prontidão de restauração fail-safe.
+              <strong style={{ color: colors.textPrimary }}>Prática Recomendada:</strong> Antes de aplicar novos pacotes ou executáveis,
+              gere um backup local pelo módulo de Backup (aba Backup) para garantir prontidão de restauração fail-safe.
             </div>
           </Card>
         </div>
@@ -348,7 +296,7 @@ export const SettingsRoute: React.FC = () => {
       {showMarket && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.lg}px` }}>
           <MarketDataProviderCard />
-          <AttentionPreferencesCard />
+            <AttentionPreferencesCard />
         </div>
       )}
 
@@ -379,37 +327,14 @@ export const SettingsRoute: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.lg}px` }}>
           <Card>
             <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
-              <h3
-                style={{
-                  fontSize: '0.9375rem',
-                  fontWeight: 600,
-                  color: colors.textPrimary,
-                  margin: 0,
-                }}
-              >
+              <h3 style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary, margin: 0 }}>
                 Diagnóstico e Suporte Técnico
               </h3>
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: '0.8125rem',
-                  color: colors.textSecondary,
-                  lineHeight: 1.5,
-                }}
-              >
-                Gera um relatório técnico seguro para diagnóstico em caso de instabilidade. O pacote
-                é estritamente sanitizado contra tokens, senhas, CPF ou dados bancários/financeiros
-                completos.
+              <p style={{ margin: 0, fontSize: '0.8125rem', color: colors.textSecondary, lineHeight: 1.5 }}>
+                Gera um relatório técnico seguro para diagnóstico em caso de instabilidade. O pacote é estritamente
+                sanitizado contra tokens, senhas, CPF ou dados bancários/financeiros completos.
               </p>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: `${spacing.sm}px`,
-                  marginTop: `${spacing.xs}px`,
-                  flexWrap: 'wrap',
-                }}
-              >
+              <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`, marginTop: `${spacing.xs}px`, flexWrap: 'wrap' }}>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -428,55 +353,32 @@ export const SettingsRoute: React.FC = () => {
           </Card>
 
           <Card>
-            <h3
-              style={{
-                fontSize: '0.9375rem',
-                fontWeight: 600,
-                color: colors.textPrimary,
-                margin: `0 0 ${spacing.sm}px 0`,
-              }}
-            >
+            <h3 style={{ fontSize: '0.9375rem', fontWeight: 600, color: colors.textPrimary, margin: `0 0 ${spacing.sm}px 0` }}>
               Segurança e Armazenamento Local
             </h3>
-            <ul
-              style={{
-                margin: 0,
-                paddingLeft: '20px',
-                fontSize: '0.8125rem',
-                color: colors.textSecondary,
-                lineHeight: 1.6,
-              }}
-            >
+            <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '0.8125rem', color: colors.textSecondary, lineHeight: 1.6 }}>
               {isLocalOwner ? (
                 <>
                   <li>
-                    <strong style={{ color: colors.textPrimary }}>Modo de Operação:</strong> Desktop
-                    Local para uso pessoal exclusivo do Owner (Zero tráfego de autenticação remota).
+                    <strong style={{ color: colors.textPrimary }}>Modo de Operação:</strong> Desktop Local para uso pessoal exclusivo do Owner (Zero tráfego de autenticação remota).
                   </li>
                   <li>
-                    <strong style={{ color: colors.textPrimary }}>Armazenamento Seguro:</strong> Sem
-                    credenciais ou tokens remotos armazenados no Credential Manager.
+                    <strong style={{ color: colors.textPrimary }}>Armazenamento Seguro:</strong> Sem credenciais ou tokens remotos armazenados no Credential Manager.
                   </li>
                   <li>
-                    <strong style={{ color: colors.textPrimary }}>Isolamento de Cache:</strong>{' '}
-                    Namespace exclusivo <code>atlas.cache.v1.local-owner</code>.
+                    <strong style={{ color: colors.textPrimary }}>Isolamento de Cache:</strong> Namespace exclusivo <code>atlas.cache.v1.local-owner</code>.
                   </li>
                 </>
               ) : (
                 <>
                   <li>
-                    <strong style={{ color: colors.textPrimary }}>Access Token (JWT):</strong>{' '}
-                    Mantido estritamente em memória volátil (Zero persistência em disco).
+                    <strong style={{ color: colors.textPrimary }}>Access Token (JWT):</strong> Mantido estritamente em memória volátil (Zero persistência em disco).
                   </li>
                   <li>
-                    <strong style={{ color: colors.textPrimary }}>
-                      Segurança de Armazenamento:
-                    </strong>{' '}
-                    Proibido uso de localStorage ou texto plano para refresh tokens.
+                    <strong style={{ color: colors.textPrimary }}>Segurança de Armazenamento:</strong> Proibido uso de localStorage ou texto plano para refresh tokens.
                   </li>
                   <li>
-                    <strong style={{ color: colors.textPrimary }}>Permissões Mínimas:</strong>{' '}
-                    Operação restrita a tráfego de rede (INTERNET).
+                    <strong style={{ color: colors.textPrimary }}>Permissões Mínimas:</strong> Operação restrita a tráfego de rede (INTERNET).
                   </li>
                 </>
               )}
@@ -484,32 +386,12 @@ export const SettingsRoute: React.FC = () => {
 
             {/* Local Data Management */}
             {isLocalOwner && (
-              <div
-                style={{
-                  marginTop: `${spacing.md}px`,
-                  paddingTop: `${spacing.md}px`,
-                  borderTop: `1px solid ${colors.border}`,
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: '0.8125rem',
-                    fontWeight: 600,
-                    color: colors.textPrimary,
-                    marginBottom: `${spacing.xs}px`,
-                  }}
-                >
+              <div style={{ marginTop: `${spacing.md}px`, paddingTop: `${spacing.md}px`, borderTop: `1px solid ${colors.border}` }}>
+                <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.textPrimary, marginBottom: `${spacing.xs}px` }}>
                   Gerenciamento de Dados Locais
                 </div>
-                <p
-                  style={{
-                    margin: `0 0 ${spacing.sm}px 0`,
-                    fontSize: '0.75rem',
-                    color: colors.textSecondary,
-                  }}
-                >
-                  Permite limpar o cache de consultas e leituras offline. Não afeta a base de dados
-                  PostgreSQL.
+                <p style={{ margin: `0 0 ${spacing.sm}px 0`, fontSize: '0.75rem', color: colors.textSecondary }}>
+                  Permite limpar o cache de consultas e leituras offline. Não afeta a base de dados PostgreSQL.
                 </p>
                 {!isConfirmingClear ? (
                   <Button
@@ -540,13 +422,7 @@ export const SettingsRoute: React.FC = () => {
                   </div>
                 )}
                 {clearStatus && (
-                  <div
-                    style={{
-                      marginTop: `${spacing.xs}px`,
-                      fontSize: '0.75rem',
-                      color: colors.accent,
-                    }}
-                  >
+                  <div style={{ marginTop: `${spacing.xs}px`, fontSize: '0.75rem', color: colors.accent }}>
                     {clearStatus}
                   </div>
                 )}
