@@ -646,6 +646,8 @@ export async function runMarketIngestion(
   // would inflate `cataloged` with rows nobody fetched.
   const selectedMetas = new Map<string, { inserted: boolean }>();
   const ensured = new Set<string>();
+  // Rows actually created in the catalog, even when the quote call later fails.
+  const catalogCreated = new Set<string>();
   const ensureCatalogRow = async (candidate: Candidate): Promise<boolean> => {
     if (ensured.has(candidate.ticker)) return true;
     ensured.add(candidate.ticker);
@@ -671,6 +673,7 @@ export async function runMarketIngestion(
         seenAt: startedAt,
       });
       selectedMetas.set(candidate.ticker, { inserted: created.inserted });
+      if (created.inserted) catalogCreated.add(candidate.ticker);
       return true;
     } catch (error) {
       warn(`ensure failed symbol=${candidate.ticker}`);
@@ -732,6 +735,7 @@ export async function runMarketIngestion(
         }
       }
       const wasInserted = inserted || selectedMetas.get(candidate.ticker)?.inserted === true;
+      if (inserted) catalogCreated.add(candidate.ticker);
       if (wasInserted) insertedAssets += 1;
       else updatedAssets += 1;
       if (points.length > 0 && !previous?.lastQuoteDate) newQuoted += 1;
@@ -943,7 +947,7 @@ export async function runMarketIngestion(
       failureReasons,
       retryableFailures,
       terminalFailures,
-      newCataloged: insertedAssets,
+      newCataloged: catalogCreated.size,
       newQuoted,
       newEligible,
       sectorCoverageImproved,
@@ -998,7 +1002,7 @@ export async function runMarketIngestion(
     capability,
     providerError: insertedAssets + updatedAssets === 0 && failed > 0 ? lastProviderReason : null,
     run,
-    newCataloged: insertedAssets,
+    newCataloged: catalogCreated.size,
     newQuoted,
     newEligible,
     sectorCoverageImproved,
