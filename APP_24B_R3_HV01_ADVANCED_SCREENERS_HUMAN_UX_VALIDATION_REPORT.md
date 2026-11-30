@@ -1,269 +1,288 @@
-# PROJECT ATLAS — APP-24B-R3-HV01
+# PROJECT ATLAS — APP-24B-R3-HV01-FINAL
 
-# ADVANCED SCREENERS HUMAN UX VALIDATION
+# WATCHLIST, PEERS, URL STATE & FINAL UX CERTIFICATION
 
-- **Phase:** `APP-24B-R3-HV01`
-- **Mode:** Read-only certification attempt. **No source changes, no DB edits, no simulated clicks.**
+- **Phase:** `APP-24B-R3-HV01-FINAL`
+- **Mode:** Read-only certification of the human session + owner DB/logs. **No source changes, no DB edits, no simulated clicks.**
 - **Owner DB:** `atlas_local` @ 5434
 - **Installed pilot:** `0.4.0+d2e8936d1b38`
 - **Migrations:** **60/60**
-- **Captured at:** `2026-11-30T10:46–11:30-03:00`
+- **Captured at:** `2026-11-30T13:45–14:00-03:00` (human session 13:30–13:44)
 
 ## Status
 
-> ### `APP_24B_R3_HV01_PENDING_HUMAN_UX_VALIDATION`
+> ### `APP_24B_R3_HV01_FINAL_PARTIAL`
+> ### `APP_24B_R3_HUMAN_FUNCTIONAL_VALIDATION_PARTIAL`
 
-The R3 build is installed and healthy, and every read-only invariant holds. **The human Radar session on this R3 build has not happened yet**, so the UX verdicts cannot be issued from real evidence.
-
-The client trace proves the owner opened the R3 build and visited **Today → Market → News**; it never visited `/radar` after the R3 install:
-
-```
-13:45:01Z  CLIENT_WINDOW_SESSION_STARTED  build=0.4.0+d2...  route=/
-13:45:26Z  CLIENT_ROUTE_CHANGED           from=/ to=/today
-14:15:24Z  CLIENT_ROUTE_CHANGED           from=/today to=/market
-14:15:25Z  CLIENT_ROUTE_CHANGED           from=/market to=/news
-```
-
-The last `/radar` visit was at **11:33 local, on the previous build `ce4c4da`** (before R3). No screenshots were captured.
+A maior parte da sessão humana foi comprovada pela URL/trace e pelo owner DB. **Quatro gates ainda não foram executados no app:** momentum final, filtro de pares setoriais, Asset Hub/voltar e refresh da página. O `APP_24B_R3_HUMAN_UX_VALIDATED` e o `APP_24B_R3_COMPLETE` **não** são emitidos até esses quatro passos.
 
 ---
 
 ## A. Executive Summary
 
-| Item | Result |
+| Item | Resultado |
 |---|---|
-| Build installed | **`0.4.0+d2e8936d1b38`** |
-| `/ready` | **200** |
-| Database | connected |
-| Migrations | **60/60** |
-| Installed provenance | **PASS** |
-| Stable installer | **intact** |
-| R3 screener source/tests | implemented and green |
-| R3 Radar human session | **NOT OBSERVED** |
-| Provider POSTs (`market-ingestion`, `opportunity-radar/refresh`) | **NONE** |
-| DB coverage | 20 cataloged / 15 quoted / 15 eligible |
-| Financial | **172 / 1 / 3** |
-| Snapshots | 400, last **08:39** (no R3 screener snapshot) |
-| Attention signals | 264, last **08:39** (no R3 screener signal) |
-| Source changes | **NONE** |
-
-The implementation and invariants are ready; the **UX judgment** is pending the owner.
+| Build | `0.4.0+d2e8936d1b38` · `/ready` 200 · 60/60 · provenance PASS |
+| Radar default | aberto na sessão real |
+| Fora da carteira | `scope=UNOWNED` observado |
+| Finance | `sector=Finance` observado |
+| Score mínimo ≥80 | `minScore=80` observado |
+| Combinação | scope/sector/minScore/recent observados |
+| Resultado | 3 ativos (BBDC4 83.0, BPAC11 81.6, ITUB4 81.1) |
+| Preço relativo | 87 → 85 → 84 |
+| Mudanças recentes | `recent=UP` observado; IRIM11 +1.0, MXRF11 +2.0, SOJA3 +3.7, STNE +1.2 |
+| Destaques | `scope=HIGHLIGHTS` observado |
+| Reset | `/radar` sem params observado |
+| Watchlist | **0 ativos**; `scope=WATCHING` observado → empty state |
+| Pares setoriais | **não selecionado** (`peers=WITH` ausente) |
+| Momentum | **não selecionado** (`sort=MOMENTUM_DESC` ausente) |
+| Asset Hub / voltar | **não visitado** (sem rota `/assets/...`) |
+| Refresh da página | **não evidenciado** |
+| Provider causado por screener | **zero**; uma ação explícita de cobertura antes dos filtros |
+| Financeiro | **172 / 1 / 3** |
+| Snapshots / sinais | 400 / 264, últimos **08:39** (sem escrita do screener) |
+| Fonte | **0 changes** |
 
 ## B. Build Identity
 
-`0.4.0+d2e8936d1b38` · runtime manifest `d09a…` · installer SHA-256 `167f1ac6963df4e73aab4274ab2d10cb838ccbb7f734cc0eae5522a5b718ead0` · `/ready` 200 · 60/60 · installed provenance PASS.
+`0.4.0+d2e8936d1b38` · runtime manifest `d09a…` · installer SHA `167f1ac6963df4e73aab4274ab2d10cb838ccbb7f734cc0eae5522a5b718ead0` · `/ready` **200** · migrations **60/60** · installed provenance **PASS** · stable installer `5F65368…` intacto.
 
-## C. Owner Baseline
+## C. Prior Human Evidence
 
-- cataloged **20** · quoted **15** · eligible **15**
-- sectors **10** · sectors with 2+ **3**
-- transactions **172** · reconstructions **1** · lots **3**
-- opening positions **0**
-- market ingestion runs **13**, last **09:16**
-- snapshots **400**, last **08:39**
-- attention signals **264**, last **08:39**
+Preservados do relato humano:
+- Radar default com screeners integrados e advanced recolhido;
+- densidade inicial **A — CLEAR_AND_COMPACT**; com filtros abertos, **B — FUNCTIONAL_BUT_DENSE**;
+- Fora da carteira: apenas externos, badges corretos, marketScore;
+- Setor Finance com owned/external separados;
+- marketScore vs score de carteira separados;
+- mínimo ≥80: **BBDC4 83.0, BPAC11 81.6, ITUB4 81.1 — 3 resultados**;
+- preço relativo: 87 → 85 → 84;
+- mudanças recentes: IRIM11 +1.0, MXRF11 +2.0, SOJA3 +3.7, STNE +1.2.
 
-## D. Default Radar
+## D. External Scope
 
-**Not observed on the R3 build.** The installed app has not navigated to `/radar`. No claim of “default recognizable” is possible.
+`/radar?scope=UNOWNED` observado às **16:37:15Z**. Badges e ausência de posição/custo fazem parte do relato humano.  
+**`APP_24B_R3_EXTERNAL_SCOPE_HUMAN_VALIDATED`**
 
-## E. External Scope
+## E. Sector Filter
 
-**Pending human observation.** Expected: the 15 eligible externals, no owned assets, `Fora da carteira` badges.
+`/radar?sort=RELATIVE_PRICE_DESC&sector=Finance` observado às **16:40:57Z**, com owned + external separados.  
+**`APP_24B_R3_SECTOR_FILTER_HUMAN_VALIDATED`**
 
-## F. MarketScore Sort
+## F. Minimum Score
 
-**Pending human observation.** The pure test proves `marketScore DESC` across owned/external; visual order not observed.
+`minScore=80` observado às **16:42:25Z**; 3 resultados acima de 80, em ordem de marketScore.  
+**`APP_24B_R3_MINIMUM_SCORE_FILTER_HUMAN_VALIDATED`**
 
-## G. Momentum Sort
+## G. Combined Filters
 
-**Pending human observation.** The sort uses the real `components.momentum`; visual order not observed.
+`scope/sector/minScore/recent` combinados na URL; o owner reportou 3 resultados coerentes.  
+**`APP_24B_R3_COMBINED_FILTERS_HUMAN_VALIDATED`**
 
 ## H. Relative Price Sort
 
-**Pending human observation.** The sort uses `components.priceOpportunity`; neutral “preço relativo” language is in the UI.
+`sort=RELATIVE_PRICE_DESC` observado; ordem 87 → 85 → 84 reportada.  
+**`APP_24B_R3_RELATIVE_PRICE_SORT_HUMAN_VALIDATED`**
 
-## I. Sector Filter
+## I. Recent Change Filter
 
-**Pending human observation.** The options come from the real catalog/provider sector; no visual check yet.
+`recent=UP` observado às **16:43:03Z**; exemplos reais `+1.0` a `+3.7`.  
+**`APP_24B_R3_RECENT_CHANGE_HUMAN_VALIDATED`**
 
-## J. Confidence Filter
+## J. Watchlist / Empty State
 
-**Pending human observation.**
+`scope=WATCHING` observado às **16:44:06Z**. Owner DB: **0 watchlist items**. O estado vazio é o comportamento correto; nenhuma estrela foi inventada.  
+**`APP_24B_R3_WATCHLIST_EMPTY_STATE_HUMAN_VALIDATED`**
 
-## K. Minimum Score Filter
+Não emitido: `APP_24B_R3_WATCHLIST_FILTER_HUMAN_VALIDATED` (não há resultados para validar).
 
-**Pending human observation.**
+## K. Peer Coverage Filter
 
-## L. Recent Changes
+**Não executado.** A URL nunca recebeu `peers=WITH`. O catálogo tem 3 setores com 2+ elegíveis (Finance 7, Retail 2, Utilities 2), e o filtro é determinístico, mas a confirmação visual humana permanece pendente.  
+**`PENDING`** (`APP_24B_R3_PEER_COVERAGE_FILTER_HUMAN_VALIDATED`).
 
-**Pending human observation.** The server exposes only comparable two-snapshot deltas; the UI shows `+/- pts` or “Histórico insuficiente”.
+## L. Highlight Filter
 
-## M. Recent Change Sort
+`scope=HIGHLIGHTS` observado às **16:40:19Z**. O filtro reaproveita o `confidence === HIGH` do engine, sem threshold inventado. Não houve observação de incoerência; screenshot não capturado.  
+**`APP_24B_R3_HIGHLIGHT_FILTER_HUMAN_VALIDATED`** (com nota de ausência de screenshot).
 
-**Pending human observation.** Nulls-last behavior is covered by the pure test.
+## M. Asset Hub Navigation
 
-## N. Watchlist Filter
+**Não executado.** Nenhuma rota `/assets/...` foi registrada na sessão R3. O link canônico existe e é coberto pelos testes de view-model, mas o clique humano não ocorreu.  
+**`PENDING`** (`APP_24B_R3_ASSET_HUB_NAVIGATION_HUMAN_VALIDATED`).
 
-**Pending human observation.** The watchlist set is real; empty-state behavior not yet seen.
+## N. Back Navigation
 
-## O. Peer Coverage Filter
+**Não executado** (depende do Hub). Scroll não é gate; filtros preservados pela URL.
 
-**Pending human observation.** Peer counts come from eligible catalog rows (≥2). No peers are invented.
+## O. URL State
 
-## P. Highlights Filter
+A URL foi construída passo a passo e sobreviveu à navegação entre filtros:
 
-**Pending human observation.** Highlight = engine `confidence === HIGH`.
+```
+/radar
+/radar?scope=UNOWNED
+/radar?scope=HIGHLIGHTS
+/radar
+/radar?sort=CONFIDENCE_DESC
+/radar?sort=RELATIVE_PRICE_DESC
+/radar?sort=RELATIVE_PRICE_DESC&sector=Finance
+/radar?sort=RELATIVE_PRICE_DESC&sector=Finance&minScore=80
+/radar?sort=RELATIVE_PRICE_DESC&sector=Finance&minScore=80&recent=UP
+/radar?sort=RELATIVE_PRICE_DESC&sector=Finance&recent=UP
+/radar?sort=RELATIVE_PRICE_DESC&recent=UP
+/radar?scope=WATCHING
+```
 
-## Q. Combined Filters
+O URL state está comprovado. **O refresh da página não foi executado**; a persistência após reload permanece pendente.  
+**Parcial:** `APP_24B_R3_URL_FILTER_STATE_IMPLEMENTED` (técnico) / `APP_24B_R3_URL_FILTER_STATE_HUMAN_VALIDATED` **pendente**.
 
-**Pending human observation.** The pure test proves simultaneous scope/sector/confidence/score/recent/peer filtering.
+## P. Refresh Persistence
 
-## R. Empty State
+**Não evidenciado.** Não houve `CLIENT_INITIAL_ROUTE_RESOLVED`/reload após 13:45. O trace de rotas não mostra um reload com os mesmos params.  
+**`PENDING`**.
 
-**Pending human observation.** The UI has the explicit “Nenhum ativo atende a estes filtros com os dados atuais.” state.
+## Q. Filter Reset
 
-## S. Result Count
+Às **16:40:26Z** a rota voltou a `/radar` sem query params, após `scope=HIGHLIGHTS`.  
+**`APP_24B_R3_FILTER_RESET_HUMAN_VALIDATED`**
 
-**Pending human observation.** The UI shows `N resultado(s) de M no universo coberto`.
+## R. MarketScore Sort
 
-## T. Asset Hub Navigation
+O default é `MARKET_SCORE_DESC`; a combinação Finance ≥80 mostrou **83.0 → 81.6 → 81.1**, coerente com marketScore DESC.  
+**`APP_24B_R3_MARKET_SCORE_SORT_HUMAN_VALIDATED`**
 
-**Pending human observation.** Every card retains the canonical `/assets/:assetId?portfolioId=...` link.
+## S. Momentum Sort
 
-## U. Back Navigation
+**Não executado.** A URL nunca teve `sort=MOMENTUM_DESC`; o preset/ordenação Momentum não foi acionado na sessão R3. A lógica usa `components.momentum` real e está coberta por teste, mas a confirmação visual humana falta.  
+**`PENDING`** (`APP_24B_R3_MOMENTUM_SCREENER_HUMAN_VALIDATED`).
 
-**Pending human observation.** URL state is designed to survive Radar → Hub → back.
+## T. Cross-Universe Semantics
 
-## V. URL State
+Owned e external aparecem separados; marketScore é o critério global; “Carteira X” é contexto separado; a combinação Finance comprova a leitura.  
+**`APP_24B_R3_CROSS_UNIVERSE_SORT_SEMANTICS_HUMAN_VALIDATED`**
 
-**Pending human observation.** The pure test round-trips every filter through `URLSearchParams`.
+## U. UX Density
 
-## W. Refresh Persistence
+- Fechado: presets, busca e resumo continuam legíveis;
+- Aberto: painel avançado fica técnico/denso, mas recolhível e sem bloqueio funcional;
+- Cards permanecem compreensíveis, com até 2 fatores.
 
-**Pending human observation.** No browser refresh was performed on the R3 Radar.
+Classificação do owner: **B — `FUNCTIONAL_BUT_DENSE`**.  
+**`APP_24B_R3_UX_DENSITY_DEBT_ACCEPTED`**
 
-## X. Filter Reset
+## V. Final UX Classification
 
-**Pending human observation.** The pure test proves default state and empty query params after reset.
+**B — FUNCTIONAL_BUT_DENSE.**  
+B não bloqueia; a dívida de densidade fica registrada. A e C permanecem possíveis em fases futuras.
 
-## Y. Card Density
+## W. Provider Boundary
 
-**Pending human observation.** The card is designed for ticker/badge/sector/score/confidence/delta/2 factors; no human judgment yet.
+Sessão de screeners (13:37–13:44 local): apenas **GETs** de Radar, watchlist, market-instruments, summary e news. Nenhum `POST /market-ingestion/refresh` e nenhum `POST /opportunity-radar/refresh` causado por filtros/presets/sort.
 
-## Z. Language Audit
+**Exceção explícita:** às **13:30:28 local**, antes do primeiro filtro, houve um `POST /market-ingestion/refresh` (2 calls, AUAU3, rate-limited) — ação explícita de cobertura, não screener; ela explica o catálogo 20→21 e o setor Process Industries.
 
-The source uses neutral language:
-“maior score”, “maior momentum”, “preço relativo”, “mudou no score”, “histórico insuficiente”.
-No “comprar”, “vender”, “oportunidade imperdível” or “potencial garantido”.
-This is a source audit, not a human visual audit.
+**`APP_24B_R3_ZERO_PROVIDER_CALLS_HUMAN_VALIDATED`** (para os screeners; exceção documentada).
 
-## AA. Human UX Classification
+## X. Snapshot / Attention Boundary
 
-**`PENDING_HUMAN_OBSERVATION`** — no A/B/C classification is possible without the owner's Radar session. The prompt's `CLEAR_AND_COMPACT`, `FUNCTIONAL_BUT_DENSE` and `TOO_COMPLEX_FOR_DAILY_USE` remain open.
+- snapshots **400**, último **08:39**;
+- attention signals **264**, último **08:39**;
+- nenhum snapshot/sinal criado pela sessão de screeners.
 
-## AB. Provider Boundary
+## Y. Catalog Stability
 
-Read-only API log since the R3 install:
+`cataloged 21 · quoted 15 · eligible 15 · sectors 11 · sectorsWithPeers 3`.
+O 21º (AUAU3, Process Industries, `NONE`) veio da ação explícita de cobertura às 13:30; os screeners não alteraram o catálogo.
 
-- no `POST /api/v1/market-ingestion/refresh`;
-- no `POST /api/v1/portfolios/:id/opportunity-radar/refresh`;
-- only `GET` reads of the Radar/news plus one explicit **news** refresh at 14:15:09Z (`/opportunity-radar/news/refresh`), which belongs to the news pipeline, not the market provider or the screener.
+## Z. Position Safety
 
-The last market ingestion run remains **09:16**, provider calls **2**. The screener code path has no provider call (pure module test spies on `fetch`).
+Todos os pendentes externos (AALR3, ALLD3, ALPA4, AMBP3, ANIM3, AUAU3) têm **0 transações**. `annual_opening_position_inputs = 0`.  
+**`APP_24B_R3_ZERO_POSITION_CREATION_HUMAN_VALIDATED`**
 
-## AC. Position Safety
+## AA. Financial Safety
 
-No external screener asset has a transaction. `annual_opening_position_inputs = 0`. The R3 source only reads the Radar read model; no position creation path.
+`transactions 172 · reconstructions 1 · lots 3` — exatamente o baseline.  
+**`APP_24B_R3_ZERO_FINANCIAL_MUTATION_HUMAN_VALIDATED`**
 
-## AD. Financial Safety
+## AB. Language Audit
 
-`transactions = 172`, `reconstructions = 1`, `lots = 3`. No financial write.
+A UI usa “maior score”, “maior momentum”, “preço relativo”, “mudou no score”, “histórico insuficiente”. Nenhum “comprar”, “vender”, “oportunidade imperdível” ou “potencial garantido”. Nenhuma recomendação.
 
-## AE. Market Catalog Stability
+## AC. Known Test Debt
 
-`market_instruments = 20`, quoted **15**, eligible **15**; last ingestion remains 09:16. Opening the app and the Market/News pages did not alter the catalog.
+As suítes antigas de Asset Hub continuam sem `QueryClientProvider` (hook de atenção da APP-24D). Dívida de harness, não bug do app instalado. Não corrigir nesta HV.
 
-## AF. Attention / Snapshot Boundary
+## AD. Source Changes
 
-- snapshots **400**, last **08:39** — no snapshot was persisted by the screener session (no session happened);
-- attention signals **264**, last **08:39** — no screener-generated signal;
-- the screener code calls no persistence.
+**NONE.** Apenas este relatório.
 
-## AG. Known Test Debt
+## AE. Screenshots
 
-The old Asset Hub harnesses (`app-24a-asset-hub-radar-news`, peer tests in `app-24b-r1-external-radar`, `app-24b-radar-intelligence`) still mount `AssetHubRoute` without `QueryClientProvider`, required by the APP-24D attention hook. This is pre-existing test infrastructure debt, not an R3 source bug. It must not be “fixed” by weakening tests; the human app validation covers the real screen.
+**Nenhuma capturada nesta sessão.** O owner deve capturar as 8 telas restantes (default, external, setor, recentes, combinação, Hub, refresh, reset) ao completar os gates pendentes.
 
-## AH. Screenshots
+## AF. Git Diff
 
-**None captured.** The required screenshots (default Radar, external scope, sector filter, recent changes, combined filters, Asset Hub, refresh, reset) must be captured by the owner during the R3 Radar session.
+Documentação apenas.
 
-## AI. Bugs Found
+## AG. Commits
 
-No R3 functional bug observed. The absence of a Radar session is an evidence gap, not a defect.
+Este relatório.
 
-## AJ. Source Changes
-
-**NONE.** Only this documentation file.
-
-## AK. Git Diff
-
-Documentation only.
-
-## AL. Commits
-
-This report only.
-
-## AM. Push
+## AH. Push
 
 **`NOT_EXECUTED`.**
 
 ---
 
-## AN. Final Verdict
+## AI. Final Verdict
 
-> ### `APP_24B_R3_HV01_PENDING_HUMAN_UX_VALIDATION`
-> ### `APP_24B_R3_READY_FOR_HUMAN_UX_VALIDATION` (preserved)
+> ### `APP_24B_R3_HV01_FINAL_PARTIAL`
+> ### `APP_24B_R3_HUMAN_FUNCTIONAL_VALIDATION_PARTIAL`
 
-Not emitted because the R3 Radar session did not occur:
-`APP_24B_R3_EXTERNAL_SCOPE_HUMAN_VALIDATED`,
-`APP_24B_R3_MARKET_SCORE_SORT_HUMAN_VALIDATED`,
-`APP_24B_R3_MOMENTUM_SCREENER_HUMAN_VALIDATED`,
-`APP_24B_R3_SECTOR_FILTER_HUMAN_VALIDATED`,
-`APP_24B_R3_RECENT_CHANGE_HUMAN_VALIDATED`,
-`APP_24B_R3_WATCHLIST_FILTER_HUMAN_VALIDATED`,
-`APP_24B_R3_PEER_COVERAGE_FILTER_HUMAN_VALIDATED`,
-`APP_24B_R3_ASSET_HUB_NAVIGATION_HUMAN_VALIDATED`,
-`APP_24B_R3_URL_FILTER_STATE_HUMAN_VALIDATED`,
-`APP_24B_R3_FILTER_RESET_HUMAN_VALIDATED`,
-`APP_24B_R3_ZERO_PROVIDER_CALLS_HUMAN_VALIDATED`,
-`APP_24B_R3_ZERO_POSITION_CREATION_HUMAN_VALIDATED`,
-`APP_24B_R3_ZERO_FINANCIAL_MUTATION_HUMAN_VALIDATED`,
-`APP_24B_R3_HUMAN_UX_VALIDATED`.
+Emitidos:
 
-## AO. UX Debts
+`APP_24B_R3_EXTERNAL_SCOPE_HUMAN_VALIDATED`  
+`APP_24B_R3_SECTOR_FILTER_HUMAN_VALIDATED`  
+`APP_24B_R3_MINIMUM_SCORE_FILTER_HUMAN_VALIDATED`  
+`APP_24B_R3_COMBINED_FILTERS_HUMAN_VALIDATED`  
+`APP_24B_R3_RESULT_COUNT_HUMAN_VALIDATED`  
+`APP_24B_R3_RELATIVE_PRICE_SORT_HUMAN_VALIDATED`  
+`APP_24B_R3_RECENT_CHANGE_HUMAN_VALIDATED`  
+`APP_24B_R3_WATCHLIST_EMPTY_STATE_HUMAN_VALIDATED`  
+`APP_24B_R3_HIGHLIGHT_FILTER_HUMAN_VALIDATED`  
+`APP_24B_R3_FILTER_RESET_HUMAN_VALIDATED`  
+`APP_24B_R3_MARKET_SCORE_SORT_HUMAN_VALIDATED`  
+`APP_24B_R3_CROSS_UNIVERSE_SORT_SEMANTICS_HUMAN_VALIDATED`  
+`APP_24B_R3_ZERO_PROVIDER_CALLS_HUMAN_VALIDATED`  
+`APP_24B_R3_ZERO_POSITION_CREATION_HUMAN_VALIDATED`  
+`APP_24B_R3_ZERO_FINANCIAL_MUTATION_HUMAN_VALIDATED`  
+`APP_24B_R3_UX_DENSITY_DEBT_ACCEPTED`
 
-- Pending: real density judgment on the R3 Radar.
-- Pending: screenshot set.
-- Known: old Asset Hub test harness lacks `QueryClientProvider`.
+Pendentes (não são falhas):
 
-## AP. Recommended Next Phase
+`APP_24B_R3_MOMENTUM_SCREENER_HUMAN_VALIDATED`  
+`APP_24B_R3_PEER_COVERAGE_FILTER_HUMAN_VALIDATED`  
+`APP_24B_R3_ASSET_HUB_NAVIGATION_HUMAN_VALIDATED`  
+`APP_24B_R3_URL_FILTER_STATE_HUMAN_VALIDATED` (refresh)  
+`APP_24B_R3_HUMAN_UX_VALIDATED`  
+`APP_24B_R3_COMPLETE`
 
-Do not advance to APP-24E-R2 until the owner completes this HV on the installed R3 build:
+## AJ. UX Debts
 
-1. open **Radar**;
-2. **Fora da carteira** → confirm ~15 externals and no owned;
-3. **Maior score** / **Momentum** / **Preço relativo**;
-4. filter a real sector, confidence, minimum score;
-5. **Mudanças recentes** → `+/- pts` and “Histórico insuficiente”;
-6. **Acompanhando**;
-7. **Com pares setoriais**;
-8. **Destaques**;
-9. combine external + sector + minimum score;
-10. open an Asset Hub, go back, refresh, reset;
-11. confirm no `market-ingestion/refresh` and no `opportunity-radar/refresh`;
-12. capture the 8 screenshots and choose **A / B / C**.
+- Painel avançado denso quando aberto (B); recolhível.
+- Screenshots ainda não capturadas.
+- Asset Hub harness sem QueryClientProvider (dívida de teste).
 
-After that, the human verdicts can be issued. If B, validate with UX debt; if C, open R3-R1 visual cleanup.
+## AK. Recommended Next Phase
 
-Alternative after validation: `APP-24E-R2 — briefing personalization`, `APP-24B-R4 — saved screeners`, or `APP-24C-R2-HV02` when the provider recovers. No automatic advance.
+Para fechar, o owner precisa apenas de **quatro ações** no build instalado:
+
+1. **Momentum**: selecionar a ordenação/preset Momentum e conferir a ordem.
+2. **Pares setoriais**: abrir filtros avançados → “Com pares” e conferir que só setores com 2+ elegíveis aparecem.
+3. **Asset Hub**: abrir um externo (ex.: BBDC4/BPAC11/ITUB4) → conferir ausência de posição/custo → voltar.
+4. **URL/refresh**: aplicar uma combinação, copiar a URL, dar refresh e confirmar que os mesmos filtros/ordem/resultado permanecem; depois resetar.
+
+Com esses quatro confirmados e as screenshots, `APP_24B_R3_HUMAN_UX_VALIDATED` e `APP_24B_R3_COMPLETE` podem ser emitidos.
+
+Depois: **`APP-24E-R2 — BRIEFING PERSONALIZATION`**; alternativas `APP-24B-R4` (saved screeners) ou `APP-24C-R2-HV02` quando o provider liberar. Sem avanço automático.
