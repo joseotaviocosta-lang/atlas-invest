@@ -24,6 +24,7 @@ import { IngestionModule } from './ingestion/ingestion.module';
 import { WatchlistModule } from './modules/watchlist/watchlist.module';
 import { MarketCatalogModule } from './modules/market-catalog/market-catalog.module';
 import { AttentionSignalsModule } from './modules/attention/attention-signals.module';
+import { BriefingModule } from './modules/briefing/briefing.module';
 import { MarketModule } from './modules/market/market.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PrivacyModule } from './modules/privacy/privacy.module';
@@ -65,6 +66,7 @@ import {
     WatchlistModule,
     MarketCatalogModule,
     AttentionSignalsModule,
+    BriefingModule,
     MarketModule,
     NotificationsModule,
     PrivacyModule,

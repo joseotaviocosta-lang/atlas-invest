@@ -24,6 +24,7 @@ model User {
 
   portfolios               Portfolio[]
   attentionPreferences     AttentionPreferenceRecord?
+  briefingPreferences      BriefingPreferenceRecord?
   attentionMutes           AttentionAssetMuteRecord[]
   attentionSignals         AttentionSignalRecord[]
   sessions                 Session[]
@@ -2128,6 +2129,25 @@ model AttentionPreferenceRecord {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("attention_preferences")
+}
+
+/// APP-24E-R2 - per-user briefing presentation preferences (Today only).
+/// Changes order, density, focus and optional block visibility. Never changes
+/// facts, scores, signals, portfolio state or financial data.
+model BriefingPreferenceRecord {
+  userId                   String   @id @map("user_id") @db.Uuid
+  density                  String   @default("STANDARD") @db.VarChar(16)
+  focus                    String   @default("BALANCED") @db.VarChar(16)
+  watchlistPriorityEnabled Boolean  @default(true) @map("watchlist_priority_enabled")
+  newsPriority             String   @default("BALANCED") @map("news_priority") @db.VarChar(16)
+  showExternalDiscoveries  Boolean  @default(true) @map("show_external_discoveries")
+  showImportantNews        Boolean  @default(true) @map("show_important_news")
+  showWatching             Boolean  @default(true) @map("show_watching")
+  updatedAt                DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("briefing_preferences")
 }
 
 /// APP-24D-R1 - assets the user does not want to be alerted about.
