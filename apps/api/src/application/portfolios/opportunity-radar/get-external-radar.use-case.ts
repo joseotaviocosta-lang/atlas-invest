@@ -70,6 +70,8 @@ export interface ExternalRadarItem {
 
 export interface ExternalRadarResult {
   items: ExternalRadarItem[];
+  /** APP-24B-R3 — every scored eligible external asset, not just the top 10. */
+  universe: ExternalRadarItem[];
   eligibleCount: number;
   analyzedCount: number;
   skippedCount: number;
@@ -138,12 +140,18 @@ export class GetExternalRadarUseCase {
 
     const today = LocalDate.from(`${now.toISOString().slice(0, 10)}`);
     const from = LocalDate.from(daysAgoIso(now, 400));
+    // APP-24B-R3: one batched range read for the whole eligible universe.
+    const rangesByAsset = await this.quoteRepository.findRangesByAssets(
+      eligible.map((instrument) => instrument.assetId),
+      from,
+      today,
+    );
 
     const items: ExternalRadarItem[] = [];
     let skipped = 0;
 
-    for (const instrument of eligible.slice(0, 10)) {
-      const rows = await this.quoteRepository.findRange(instrument.assetId, from, today);
+    for (const instrument of eligible) {
+      const rows = rangesByAsset.get(instrument.assetId) ?? [];
       if (rows.length < 2) {
         skipped += 1;
         continue;
@@ -244,14 +252,16 @@ export class GetExternalRadarUseCase {
     }
 
     items.sort((a, b) => b.marketScore - a.marketScore || a.ticker.localeCompare(b.ticker));
+    const universe = [...items];
+    const topItems = universe.slice(0, 10);
 
-    if (params.persistSnapshot && items.length > 0) {
+    if (params.persistSnapshot && topItems.length > 0) {
       const analyzedAt = new Date(now);
       analyzedAt.setUTCSeconds(0, 0);
       try {
         const previous = await this.snapshotRepository.listRecentByAssets(
           params.portfolioId,
-          items.map((item) => item.assetId),
+          topItems.map((item) => item.assetId),
           analyzedAt,
         );
         const scoreThreshold = await this.attentionSignals.sensitivityThreshold(params.userId);
@@ -260,14 +270,14 @@ export class GetExternalRadarUseCase {
           portfolioId: params.portfolioId,
           analyzedAt,
           modelVersion: 'external-market-v1',
-          items: items as never,
+          items: topItems as never,
           previousByAsset: previous,
           scope: 'EXTERNAL',
           scoreThreshold,
         });
         await this.attentionSignals.persist(signals);
         await this.snapshotRepository.appendMany(
-          items.map((item, index) => ({
+          topItems.map((item, index) => ({
             portfolioId: params.portfolioId,
             assetId: item.assetId,
             analyzedAt,
@@ -286,9 +296,10 @@ export class GetExternalRadarUseCase {
     }
 
     return {
-      items,
+      items: topItems,
+      universe,
       eligibleCount: eligible.length,
-      analyzedCount: items.length,
+      analyzedCount: universe.length,
       skippedCount: skipped,
       coverageLimited: eligible.length < 10,
     };

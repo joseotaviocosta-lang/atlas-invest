@@ -153,20 +153,54 @@ export class PortfolioOpportunityRadarController {
     userId: string,
     radar: T,
     persistSnapshot = false,
-  ): Promise<T & { externalItems: unknown[]; externalCoverage: unknown }> {
+  ): Promise<
+    T & {
+      externalItems: unknown[];
+      externalUniverse: unknown[];
+      externalCoverage: unknown;
+      latestChanges: Record<string, unknown>;
+    }
+  > {
     const external = await this.externalRadarUseCase.execute({
       portfolioId,
       userId,
       persistSnapshot,
     });
+
+    const owned = radar as {
+      items?: Array<{ assetId: string }>;
+      stockItems?: Array<{ assetId: string }>;
+      fiiItems?: Array<{ assetId: string }>;
+      lowConfidenceItems?: Array<{ assetId: string }>;
+      allEvaluatedItems?: Array<{ assetId: string }>;
+    };
+    const assetIds = new Set<string>();
+    for (const bucket of [
+      owned.items,
+      owned.stockItems,
+      owned.fiiItems,
+      owned.lowConfidenceItems,
+      owned.allEvaluatedItems,
+    ]) {
+      for (const item of bucket ?? []) assetIds.add(item.assetId);
+    }
+    for (const item of external.universe) assetIds.add(item.assetId);
+    const latestChanges = await this.radarUseCase.getLatestMarketScoreChanges({
+      portfolioId,
+      userId,
+      assetIds: [...assetIds],
+    });
+
     return {
       ...radar,
       externalItems: external.items,
+      externalUniverse: external.universe,
       externalCoverage: {
         eligible: external.eligibleCount,
         analyzed: external.analyzedCount,
         limited: external.coverageLimited,
       },
+      latestChanges: Object.fromEntries(latestChanges),
     };
   }
 

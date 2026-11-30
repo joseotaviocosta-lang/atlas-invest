@@ -146,7 +146,10 @@ export const AssetHubRoute: React.FC = () => {
     )
     .slice(0, 4);
   const peerScoreById = new Map(
-    (radar?.externalItems ?? []).map((item) => [item.assetId, item.marketScore]),
+    (radar?.externalUniverse ?? radar?.externalItems ?? []).map((item) => [
+      item.assetId,
+      item.marketScore,
+    ]),
   );
   const watched = watchedAssetIds(watchlistRes?.data);
   const history = historyRes?.data ?? null;

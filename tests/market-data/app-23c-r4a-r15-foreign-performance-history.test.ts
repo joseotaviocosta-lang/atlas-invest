@@ -263,6 +263,7 @@ describe('PROJECT ATLAS — APP-23C-R4A-R15: Foreign Performance History & Perio
       findLatest: async () => null,
       findByAssetDate: async () => null,
       findRange: async () => [],
+      findRangesByAssets: async () => new Map(),
     } as any;
 
     const mockReconciliationUseCase = {

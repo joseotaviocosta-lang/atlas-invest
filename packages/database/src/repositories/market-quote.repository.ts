@@ -167,6 +167,33 @@ export class PrismaMarketQuoteRepository implements IMarketQuoteRepository {
     return rows.map((r) => this.mapQuoteRow(r));
   }
 
+  async findRangesByAssets(
+    assetIds: readonly string[],
+    from: LocalDate,
+    to: LocalDate,
+    provider?: string,
+  ): Promise<Map<string, MarketQuoteRecordRow[]>> {
+    if (assetIds.length === 0) return new Map();
+    const fromJs = new Date(Date.UTC(from.year, from.month - 1, from.day));
+    const toJs = new Date(Date.UTC(to.year, to.month - 1, to.day));
+    const rows = await this.prisma.marketQuoteRecord.findMany({
+      where: {
+        assetId: { in: [...assetIds] },
+        tradingDate: { gte: fromJs, lte: toJs },
+        ...(provider ? { provider } : {}),
+      },
+      orderBy: [{ assetId: 'asc' }, { tradingDate: 'asc' }],
+    });
+    const grouped = new Map<string, MarketQuoteRecordRow[]>();
+    for (const row of rows) {
+      const mapped = this.mapQuoteRow(row);
+      const bucket = grouped.get(mapped.assetId);
+      if (bucket) bucket.push(mapped);
+      else grouped.set(mapped.assetId, [mapped]);
+    }
+    return grouped;
+  }
+
   async upsertQuote(input: MarketQuoteUpsertInput): Promise<{
     outcome: MarketQuoteUpsertOutcome;
     quote: MarketQuoteRecordRow;

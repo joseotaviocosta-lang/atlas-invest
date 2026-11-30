@@ -38,7 +38,21 @@ export interface RadarSnapshotRow {
 export interface IRadarSnapshotRepository {
   appendMany(inputs: readonly RadarSnapshotInput[]): Promise<number>;
   listForAsset(portfolioId: string, assetId: string, limit: number): Promise<RadarSnapshotRow[]>;
-  listRecentByAssets(portfolioId: string, assetIds: readonly string[], before: Date, take?: number): Promise<Map<string, RadarSnapshotRow>>;
+  listRecentByAssets(
+    portfolioId: string,
+    assetIds: readonly string[],
+    before: Date,
+    take?: number,
+  ): Promise<Map<string, RadarSnapshotRow>>;
+  /**
+   * APP-24B-R3 — latest two snapshots per asset in one query (window function).
+   * Never one query per asset; used by the screener delta read model.
+   */
+  listLatestPairsByAssets(
+    portfolioId: string,
+    assetIds: readonly string[],
+    before: Date,
+  ): Promise<Map<string, { latest: RadarSnapshotRow; previous: RadarSnapshotRow | null }>>;
 }
 
 export class RadarSnapshotRepository implements IRadarSnapshotRepository {
@@ -95,6 +109,67 @@ export class RadarSnapshotRepository implements IRadarSnapshotRepository {
       }
     }
     return latest;
+  }
+
+  async listLatestPairsByAssets(
+    portfolioId: string,
+    assetIds: readonly string[],
+    before: Date,
+  ): Promise<Map<string, { latest: RadarSnapshotRow; previous: RadarSnapshotRow | null }>> {
+    if (assetIds.length === 0) return new Map();
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        portfolio_id: string;
+        asset_id: string;
+        analyzed_at: Date;
+        score: Prisma.Decimal;
+        confidence: string;
+        scope: string;
+        market_score: Prisma.Decimal | null;
+        rank_position: number | null;
+        model_version: string;
+        factors: unknown;
+      }>
+    >(
+      Prisma.sql`
+        SELECT ranked.id, ranked.portfolio_id, ranked.asset_id, ranked.analyzed_at,
+               ranked.score, ranked.confidence, ranked.scope, ranked.market_score,
+               ranked.rank_position, ranked.model_version, ranked.factors
+        FROM (
+          SELECT rs.*, ROW_NUMBER() OVER (PARTITION BY rs.asset_id ORDER BY rs.analyzed_at DESC) AS rn
+          FROM radar_snapshots rs
+          WHERE rs.portfolio_id = ${portfolioId}::uuid
+            AND rs.asset_id IN (${Prisma.join(assetIds.map((id) => Prisma.sql`${id}::uuid`))})
+            AND rs.analyzed_at < ${before}
+        ) ranked
+        WHERE ranked.rn <= 2
+        ORDER BY ranked.asset_id ASC, ranked.analyzed_at DESC
+      `,
+    );
+    const pairs = new Map<
+      string,
+      { latest: RadarSnapshotRow; previous: RadarSnapshotRow | null }
+    >();
+    for (const row of rows) {
+      const mapped: RadarSnapshotRow = {
+        id: row.id,
+        portfolioId: row.portfolio_id,
+        assetId: row.asset_id,
+        analyzedAt: row.analyzed_at.toISOString(),
+        score: row.score.toString(),
+        confidence: row.confidence,
+        scope: row.scope,
+        marketScore: row.market_score ? row.market_score.toString() : null,
+        rankPosition: row.rank_position,
+        modelVersion: row.model_version,
+        factors: (row.factors as Record<string, unknown> | null) ?? null,
+      };
+      const existing = pairs.get(mapped.assetId);
+      if (!existing) pairs.set(mapped.assetId, { latest: mapped, previous: null });
+      else if (!existing.previous) existing.previous = mapped;
+    }
+    return pairs;
   }
 
   async listForAsset(

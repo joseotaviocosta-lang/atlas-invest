@@ -1528,6 +1528,16 @@ export interface IMarketQuoteRepository {
     to: LocalDate,
     provider?: string,
   ): Promise<MarketQuoteRecordRow[]>;
+  /**
+   * APP-24B-R3 — one batched range read for the Radar screener universe.
+   * Returns rows grouped by asset; never one query per asset.
+   */
+  findRangesByAssets(
+    assetIds: readonly string[],
+    from: LocalDate,
+    to: LocalDate,
+    provider?: string,
+  ): Promise<Map<string, MarketQuoteRecordRow[]>>;
   upsertQuote(input: MarketQuoteUpsertInput): Promise<{
     outcome: MarketQuoteUpsertOutcome;
     quote: MarketQuoteRecordRow;

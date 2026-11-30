@@ -172,13 +172,21 @@ export function summarizeRadar(
     return { analyzed: 0, ranked: 0, highlights: 0, coveragePercent: null, updatedAt: null, hasData: false };
   }
   const items = allRankedRadarItems(radar);
+  const external = radar.externalUniverse ?? radar.externalItems ?? [];
+  const seen = new Set<string>();
+  const forSummary = [...items, ...external].filter((item) => {
+    const key = item.assetId || item.ticker;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   return {
-    analyzed: (radar.totalEligible ?? items.length) + (radar.externalItems?.length ?? 0),
-    ranked: (radar.totalRanked ?? items.length) + (radar.externalItems?.length ?? 0),
-    highlights: items.filter(isRadarHighlight).length,
+    analyzed: (radar.totalEligible ?? items.length) + external.length,
+    ranked: (radar.totalRanked ?? items.length) + external.length,
+    highlights: forSummary.filter(isRadarHighlight).length,
     coveragePercent: radar.overallCoveragePercent ?? null,
     updatedAt: radar.updatedAt ?? null,
-    hasData: items.length > 0,
+    hasData: items.length > 0 || external.length > 0,
   };
 }
 

@@ -595,6 +595,16 @@ export interface ExternalRadarItemDto extends OpportunityRadarItemDto {
   quoteDate: string | null;
 }
 
+export interface LatestRadarChangeDto {
+  deltaPoints: number | null;
+  direction: 'UP' | 'DOWN' | 'FLAT' | null;
+  hasComparableHistory: boolean;
+  reason: 'INSUFFICIENT_HISTORY' | 'MODEL_VERSION_MISMATCH' | 'MISSING_MARKET_SCORE' | null;
+  latestAnalyzedAt: string | null;
+  previousAnalyzedAt: string | null;
+  modelVersion: string | null;
+}
+
 export interface OpportunityRadarResponseDto {
   portfolioId: string;
   analysisDate: string;
@@ -617,7 +627,11 @@ export interface OpportunityRadarResponseDto {
   dividendCalendarStrategyEnabled?: boolean;
   lowConfidenceItems?: OpportunityRadarItemDto[];
   externalItems?: ExternalRadarItemDto[];
+  /** APP-24B-R3 — every scored eligible external asset for the screeners. */
+  externalUniverse?: ExternalRadarItemDto[];
   externalCoverage?: { eligible: number; analyzed: number; limited: boolean };
+  /** APP-24B-R3 — latest market-score delta per asset, computed server-side. */
+  latestChanges?: Record<string, LatestRadarChangeDto>;
   /** Full evaluated universe (all confidences) for honest empty-state semantics. */
   allEvaluatedItems?: OpportunityRadarItemDto[];
   overallCoveragePercent?: number;

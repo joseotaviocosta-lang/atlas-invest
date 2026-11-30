@@ -82,6 +82,10 @@ import { GetPortfolioAllocationStrategyUseCase } from '../get-portfolio-allocati
 import { OpportunityRadarCacheService } from './opportunity-radar-cache.service';
 import { AttentionSignalService } from '../../attention/attention-signal.service';
 import { fetchBrapiAssetIntelligence } from './brapi-intelligence.fetcher';
+import {
+  computeLatestMarketScoreChange,
+  type LatestRadarChange,
+} from './latest-radar-change';
 import { MarketDataConfigService } from '../../../market-data/market-data-config.service';
 import { PortfolioNewsPipelineService } from './portfolio-news-pipeline.service';
 import { PortfolioNewsInboxResult } from '@atlas/market-data';
@@ -866,6 +870,31 @@ export class GetOpportunityRadarUseCase {
       sufficientHistory: points.length >= 2,
       modelVersion: current?.modelVersion ?? null,
     };
+  }
+
+  /**
+   * APP-24B-R3 — batched latest market-score delta for the screener universe.
+   * One window-function query; ownership is checked once. The delta never mixes
+   * model versions and never fabricates a value when history is insufficient.
+   */
+  async getLatestMarketScoreChanges(params: {
+    portfolioId: string;
+    userId: string;
+    assetIds: readonly string[];
+    before?: Date;
+  }): Promise<Map<string, LatestRadarChange>> {
+    await this.assertPortfolioOwner(params.portfolioId, params.userId);
+    if (!this.snapshotRepo || params.assetIds.length === 0) return new Map();
+    const pairs = await this.snapshotRepo.listLatestPairsByAssets(
+      params.portfolioId,
+      [...new Set(params.assetIds)],
+      params.before ?? new Date(),
+    );
+    const result = new Map<string, LatestRadarChange>();
+    for (const [assetId, pair] of pairs) {
+      result.set(assetId, computeLatestMarketScoreChange(pair.latest, pair.previous));
+    }
+    return result;
   }
 
   /**
