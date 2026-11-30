@@ -257,6 +257,13 @@ New suite: `tests/api/app-24c-r2-external-coverage-expansion.test.ts` — **9 te
 
 Existing `tests/api/market-catalog.test.ts` — **6 tests** green, including financial invariants and the new summary fields. New assertions also cover zero opening-position creation. `tests/database/market-instrument-persistence.test.ts` — 6 tests green.
 
+Downstream regressions also green:
+
+- `tests/api/attention-preferences.test.ts` — 10 tests;
+- `tests/database/attention-preference-persistence.test.ts` — 4 tests;
+- `tests/database/attention-signal-persistence.test.ts` — 4 tests;
+- `tests/app/app-24e-daily-briefing.test.tsx` + `tests/app/attention-rules.test.ts` — 17 tests.
+
 > The full `pnpm test:api` run still reports **pre-existing, unrelated failures in tax suites** (e.g., `tax-cost-enrichment.test.ts`, reproduced in isolation before/independently of R2). Market, catalog, watchlist and R2 suites are green. This is recorded as an external baseline issue, not an R2 regression.
 
 ## AB. Financial Safety
