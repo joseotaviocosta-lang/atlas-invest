@@ -470,7 +470,7 @@ Commit principal: `6555ee3`.
 | Commit | Descrição |
 |---|---|
 | `6555ee3` | `feat(APP-24B-R4): saved Radar screener views with per-user persistence` |
-| _(este relatório)_ | `docs(APP-24B-R4): saved screeners and user views report` |
+| `b29deb9` | `docs(APP-24B-R4): saved screeners and user views report` |
 
 ## AD. Push
 
