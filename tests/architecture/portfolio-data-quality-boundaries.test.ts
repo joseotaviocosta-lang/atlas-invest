@@ -1,4 +1,4 @@
-import * as fs from 'node:fs';
+﻿import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +9,7 @@ function readSource(relativePath: string): string {
 }
 
 /**
- * Phase 5R-E — data quality boundaries.
+ * Phase 5R-E â€” data quality boundaries.
  *
  * Quality is a derived diagnostic read model over canonical valuation,
  * allocation and integration-run reads plus batched asset metadata. No
@@ -107,8 +107,8 @@ describe('Phase 5R-E: data quality boundaries', () => {
     const migrations = fs
       .readdirSync(path.join(rootDir, 'packages/database/prisma/migrations'))
       .filter((entry) => /^\d/.test(entry));
-    expect(migrations).toHaveLength(51);
-    expect(migrations[migrations.length - 1]).toContain('add_asset_fiscal_profiles');
+    expect(migrations).toHaveLength(62);
+    expect(migrations[migrations.length - 1]).toContain('add_radar_saved_views');
   });
 
   it('no score, rating, risk, recommendation or forecast language in the stack', () => {
@@ -125,7 +125,7 @@ describe('Phase 5R-E: data quality boundaries', () => {
       'apps/mobile/src/components/portfolio/MobilePositionDataQualitySection.tsx',
     ];
     const forbidden =
-      /boa carteira|má carteira|segura|arriscada|melhor|pior|recomendamos|deveria investir|venda|compre|score|rating|health|saudável|forecast|previsão|expected return|sharpe|buy now|sell now|ideal|ótimo/i;
+      /boa carteira|mÃ¡ carteira|segura|arriscada|melhor|pior|recomendamos|deveria investir|venda|compre|score|rating|health|saudÃ¡vel|forecast|previsÃ£o|expected return|sharpe|buy now|sell now|ideal|Ã³timo/i;
     for (const file of files) {
       const content = readSource(file);
       expect(content, file).not.toMatch(forbidden);

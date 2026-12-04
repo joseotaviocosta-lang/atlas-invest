@@ -1,4 +1,4 @@
-import * as fs from 'node:fs';
+﻿import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +9,7 @@ function readSource(relativePath: string): string {
 }
 
 /**
- * Phase 5Q-K — contribution planning calendar boundaries.
+ * Phase 5Q-K â€” contribution planning calendar boundaries.
  *
  * The calendar is a read-only temporal view: it composes goal versions,
  * plans and CONFIRMED actuals per month. No plan/goal/link/transaction
@@ -84,8 +84,8 @@ describe('Phase 5Q-K: contribution planning calendar boundaries', () => {
     const migrations = fs
       .readdirSync(path.join(rootDir, 'packages/database/prisma/migrations'))
       .filter((entry) => /^\d/.test(entry));
-    expect(migrations).toHaveLength(51);
-    expect(migrations[migrations.length - 1]).toContain('add_asset_fiscal_profiles');
+    expect(migrations).toHaveLength(62);
+    expect(migrations[migrations.length - 1]).toContain('add_radar_saved_views');
   });
 
   it('no suggestion, reminder, forecast, score or automation in the calendar stack', () => {
@@ -97,7 +97,7 @@ describe('Phase 5Q-K: contribution planning calendar boundaries', () => {
       'apps/mobile/src/components/portfolio/MobileStrategySection.tsx',
     ];
     const forbidden =
-      /você deveria|deve (investir|aportar|aumentar)|recomendamos|ideal|ótimo|melhor valor|invista|lembrete|atrasado|meta perdida|previsão|mantendo (a|este)|projeção|streak|sequência|score|meta batida|parabéns|auto-|recorrência|ganhar|perder|winner|bestGoal/i;
+      /vocÃª deveria|deve (investir|aportar|aumentar)|recomendamos|ideal|Ã³timo|melhor valor|invista|lembrete|atrasado|meta perdida|previsÃ£o|mantendo (a|este)|projeÃ§Ã£o|streak|sequÃªncia|score|meta batida|parabÃ©ns|auto-|recorrÃªncia|ganhar|perder|winner|bestGoal/i;
     for (const file of files) {
       const content = readSource(file);
       expect(content, file).not.toMatch(forbidden);

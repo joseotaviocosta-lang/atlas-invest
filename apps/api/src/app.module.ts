@@ -25,6 +25,7 @@ import { WatchlistModule } from './modules/watchlist/watchlist.module';
 import { MarketCatalogModule } from './modules/market-catalog/market-catalog.module';
 import { AttentionSignalsModule } from './modules/attention/attention-signals.module';
 import { BriefingModule } from './modules/briefing/briefing.module';
+import { RadarModule } from './modules/radar/radar.module';
 import { MarketModule } from './modules/market/market.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PrivacyModule } from './modules/privacy/privacy.module';
@@ -67,6 +68,7 @@ import {
     MarketCatalogModule,
     AttentionSignalsModule,
     BriefingModule,
+    RadarModule,
     MarketModule,
     NotificationsModule,
     PrivacyModule,

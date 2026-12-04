@@ -1,4 +1,4 @@
-import * as fs from 'node:fs';
+﻿import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +9,7 @@ function readSource(relativePath: string): string {
 }
 
 /**
- * Phase 5S-D — data maintenance is navigation + existing writers only.
+ * Phase 5S-D â€” data maintenance is navigation + existing writers only.
  *
  * The maintenance layer classifies 5R-E issues; it never invents a
  * writer, never overrides a calculated result, and adds no tables.
@@ -29,8 +29,8 @@ describe('Phase 5S-D: data maintenance boundaries', () => {
     const migrations = fs
       .readdirSync(path.join(rootDir, 'packages/database/prisma/migrations'))
       .filter((entry) => /^\d/.test(entry));
-    expect(migrations).toHaveLength(51);
-    expect(migrations[migrations.length - 1]).toContain('add_asset_fiscal_profiles');
+    expect(migrations).toHaveLength(62);
+    expect(migrations[migrations.length - 1]).toContain('add_radar_saved_views');
     const compose = readSource(
       'apps/api/src/application/portfolios/portfolio-maintenance.compose.ts',
     );

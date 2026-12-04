@@ -1,4 +1,4 @@
-import * as fs from 'node:fs';
+﻿import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +9,7 @@ function readSource(relativePath: string): string {
 }
 
 /**
- * Phase 5S-C — rectification is append-only, never update/delete.
+ * Phase 5S-C â€” rectification is append-only, never update/delete.
  *
  * The original transaction is never mutated: a compensating reversal
  * plus an optional replacement are committed atomically with an audit
@@ -63,8 +63,8 @@ describe('Phase 5S-C: transaction rectification boundaries', () => {
     const migrations = fs
       .readdirSync(path.join(rootDir, 'packages/database/prisma/migrations'))
       .filter((entry) => /^\d/.test(entry));
-    expect(migrations).toHaveLength(51);
-    expect(migrations[migrations.length - 1]).toContain('add_asset_fiscal_profiles');
+    expect(migrations).toHaveLength(62);
+    expect(migrations[migrations.length - 1]).toContain('add_radar_saved_views');
     const schema = readSource('packages/database/prisma/schema.prisma');
     expect(schema).toContain('model TransactionRectificationRecord');
   });

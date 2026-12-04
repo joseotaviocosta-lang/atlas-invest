@@ -189,6 +189,22 @@ function mockAll(options: { external?: typeof externalItem[]; catalog?: ReturnTy
     },
     isLoading: false,
   } as never);
+  vi.spyOn(assetHooks, 'useSavedRadarViews').mockReturnValue({
+    data: { data: [] },
+    isLoading: false,
+  } as never);
+  vi.spyOn(assetHooks, 'useCreateSavedRadarView').mockReturnValue({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  } as never);
+  vi.spyOn(assetHooks, 'useUpdateSavedRadarView').mockReturnValue({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  } as never);
+  vi.spyOn(assetHooks, 'useDeleteSavedRadarView').mockReturnValue({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  } as never);
 }
 
 describe('APP-24B-R1 — marketScore', () => {

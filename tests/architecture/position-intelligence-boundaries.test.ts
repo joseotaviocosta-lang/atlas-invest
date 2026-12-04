@@ -1,4 +1,4 @@
-import * as fs from 'node:fs';
+﻿import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +9,7 @@ function readSource(relativePath: string): string {
 }
 
 /**
- * Phase 5R-A — position intelligence boundaries.
+ * Phase 5R-A â€” position intelligence boundaries.
  *
  * The endpoint is a read-only composition of canonical sources. No
  * transaction, plan, goal, link, strategy or scheduler writes; no B3,
@@ -72,8 +72,8 @@ describe('Phase 5R-A: position intelligence boundaries', () => {
     const migrations = fs
       .readdirSync(path.join(rootDir, 'packages/database/prisma/migrations'))
       .filter((entry) => /^\d/.test(entry));
-    expect(migrations).toHaveLength(51);
-    expect(migrations[migrations.length - 1]).toContain('add_asset_fiscal_profiles');
+    expect(migrations).toHaveLength(62);
+    expect(migrations[migrations.length - 1]).toContain('add_radar_saved_views');
   });
 
   it('no recommendation, rating, score, forecast or automation in the stack', () => {
@@ -85,7 +85,7 @@ describe('Phase 5R-A: position intelligence boundaries', () => {
       'apps/mobile/src/components/portfolio/MobileStrategySection.tsx',
     ];
     const forbidden =
-      /você deveria|deve (investir|aportar|comprar|vender)|recomendamos|ideal|ótimo|melhor valor|invista|score|rating|streak|meta batida|parabéns|forecast|previsão|mantendo (a|este)|projeção|targetPrice|fair value|good investment|bad investment|attractive|cheap|expensive|buy now|sell now|hold\b|winner|bestAsset|auto-|recorrência|ganhar|perder/i;
+      /vocÃª deveria|deve (investir|aportar|comprar|vender)|recomendamos|ideal|Ã³timo|melhor valor|invista|score|rating|streak|meta batida|parabÃ©ns|forecast|previsÃ£o|mantendo (a|este)|projeÃ§Ã£o|targetPrice|fair value|good investment|bad investment|attractive|cheap|expensive|buy now|sell now|hold\b|winner|bestAsset|auto-|recorrÃªncia|ganhar|perder/i;
     for (const file of files) {
       const content = readSource(file);
       expect(content, file).not.toMatch(forbidden);

@@ -1,4 +1,4 @@
-import * as fs from 'node:fs';
+﻿import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +9,7 @@ function readSource(relativePath: string): string {
 }
 
 /**
- * Phase 5R-D — income intelligence boundaries.
+ * Phase 5R-D â€” income intelligence boundaries.
  *
  * Income is a derived read model over canonical ledger events plus (for
  * the portfolio view) one batched asset lookup. No writes, no scheduler,
@@ -101,8 +101,8 @@ describe('Phase 5R-D: income intelligence boundaries', () => {
     const migrations = fs
       .readdirSync(path.join(rootDir, 'packages/database/prisma/migrations'))
       .filter((entry) => /^\d/.test(entry));
-    expect(migrations).toHaveLength(51);
-    expect(migrations[migrations.length - 1]).toContain('add_asset_fiscal_profiles');
+    expect(migrations).toHaveLength(62);
+    expect(migrations[migrations.length - 1]).toContain('add_radar_saved_views');
   });
 
   it('no yield, forecast, score or advice language in the stack', () => {
@@ -118,7 +118,7 @@ describe('Phase 5R-D: income intelligence boundaries', () => {
       'apps/mobile/src/components/portfolio/MobilePositionIncomeSection.tsx',
     ];
     const forbidden =
-      /melhor pagadora|pior pagadora|renda ideal|renda recomendada|diversifique|dependência excessiva|compre|venda|yield esperado|previsão|expected return|sharpe|forecast|annualiz|forward yield|fair value|score|rating|buy now|sell now|recomendamos|ideal/i;
+      /melhor pagadora|pior pagadora|renda ideal|renda recomendada|diversifique|dependÃªncia excessiva|compre|venda|yield esperado|previsÃ£o|expected return|sharpe|forecast|annualiz|forward yield|fair value|score|rating|buy now|sell now|recomendamos|ideal/i;
     for (const file of files) {
       const content = readSource(file);
       expect(content, file).not.toMatch(forbidden);

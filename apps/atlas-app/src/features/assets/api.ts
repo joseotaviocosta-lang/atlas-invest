@@ -1,4 +1,5 @@
 import { apiClient } from '../../lib/api';
+import type { ScreenerState } from './screener-model';
 
 /**
  * APP-24B — watchlist (pre-existing API) and Radar signal history.
@@ -147,6 +148,15 @@ export interface IngestionResultDto {
   retryableRemaining: number;
   terminalRemaining: number;
 }
+export interface SavedRadarViewDto {
+  id: string;
+  name: string;
+  schemaVersion: number;
+  state: ScreenerState;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export const assetsApi = {
   async listWatchlist(): Promise<{ data: WatchlistItemDto[] }> {
     return apiClient.get<{ data: WatchlistItemDto[] }>('/api/v1/watchlist');
@@ -197,6 +207,33 @@ export const assetsApi = {
       `/api/v1/portfolios/${encodeURIComponent(portfolioId)}/opportunity-radar/history?assetId=${encodeURIComponent(
         assetId,
       )}&limit=${limit}`,
+    );
+  },
+
+  async listSavedViews(): Promise<{ data: SavedRadarViewDto[] }> {
+    return apiClient.get<{ data: SavedRadarViewDto[] }>('/api/v1/radar/views');
+  },
+
+  async createSavedView(input: {
+    name: string;
+    state: ScreenerState;
+  }): Promise<{ data: SavedRadarViewDto }> {
+    return apiClient.post<{ data: SavedRadarViewDto }>('/api/v1/radar/views', input);
+  },
+
+  async updateSavedView(
+    id: string,
+    input: { name?: string; state?: ScreenerState },
+  ): Promise<{ data: SavedRadarViewDto }> {
+    return apiClient.put<{ data: SavedRadarViewDto }>(
+      `/api/v1/radar/views/${encodeURIComponent(id)}`,
+      input,
+    );
+  },
+
+  async deleteSavedView(id: string): Promise<{ data: { deleted: boolean } }> {
+    return apiClient.delete<{ data: { deleted: boolean } }>(
+      `/api/v1/radar/views/${encodeURIComponent(id)}`,
     );
   },
 };

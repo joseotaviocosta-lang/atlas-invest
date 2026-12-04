@@ -12,6 +12,7 @@ import {
   watchedAssetIds,
 } from '../features/assets/hooks';
 import { MarketUniverseCard } from '../features/assets/components/MarketUniverseCard';
+import { SavedViewsControl } from '../features/assets/components/SavedViewsControl';
 import type { LatestRadarChangeDto, OpportunityRadarItemDto } from '../features/portfolio/types';
 import {
   allRankedRadarItems,
@@ -28,6 +29,7 @@ import {
   applyScreenerPreset,
   buildSectorByAssetId,
   buildSectorEligibleCounts,
+  canonicalScreenerState,
   filterScreenerItems,
   isScreenerActive,
   parseScreenerState,
@@ -421,6 +423,12 @@ export const RadarRoute: React.FC = () => {
     setSearchParams(screenerStateToParams(applyScreenerPreset(presetId)), { replace: true });
   };
 
+  const applySavedView = (next: ScreenerState): void => {
+    // The saved view is a shortcut, never a parallel state source. Applying it
+    // writes exactly the canonical URL equivalent to its criteria.
+    setSearchParams(screenerStateToParams(canonicalScreenerState(next)), { replace: true });
+  };
+
   const resetFilters = (): void => {
     setSearchParams(new URLSearchParams(), { replace: true });
   };
@@ -573,6 +581,8 @@ export const RadarRoute: React.FC = () => {
             Limpar filtros
           </Button>
         </div>
+
+        <SavedViewsControl state={screener} onApply={applySavedView} />
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
           <input

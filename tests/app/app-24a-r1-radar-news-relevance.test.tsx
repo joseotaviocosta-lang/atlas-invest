@@ -251,6 +251,22 @@ describe('APP-24A-R1 — Radar controls and discovery', () => {
       isLoading: false,
       isError: false,
     } as never);
+    vi.spyOn(assetHooks, 'useSavedRadarViews').mockReturnValue({
+      data: { data: [] },
+      isLoading: false,
+    } as never);
+    vi.spyOn(assetHooks, 'useCreateSavedRadarView').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as never);
+    vi.spyOn(assetHooks, 'useUpdateSavedRadarView').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as never);
+    vi.spyOn(assetHooks, 'useDeleteSavedRadarView').mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as never);
     vi.spyOn(portfolioProvider, 'usePortfolio').mockReturnValue({
       selectedPortfolioId: PORTFOLIO_ID,
     } as never);

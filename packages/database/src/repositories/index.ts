@@ -62,3 +62,4 @@ export * from './market-instrument.repository';
 export * from './attention-signal.repository';
 export * from './attention-preference.repository';
 export * from './briefing-preference.repository';
+export * from './radar-saved-view.repository';

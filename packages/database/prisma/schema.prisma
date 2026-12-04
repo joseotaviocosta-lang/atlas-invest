@@ -19,12 +19,12 @@ model User {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  deactivatedAt            DateTime? @map("deactivated_at") @db.Timestamptz(6)
-
+  deactivatedAt DateTime? @map("deactivated_at") @db.Timestamptz(6)
 
   portfolios               Portfolio[]
   attentionPreferences     AttentionPreferenceRecord?
   briefingPreferences      BriefingPreferenceRecord?
+  radarSavedViews          RadarSavedViewRecord[]
   attentionMutes           AttentionAssetMuteRecord[]
   attentionSignals         AttentionSignalRecord[]
   sessions                 Session[]
@@ -120,30 +120,30 @@ model Portfolio {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user                   User                               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accounts               Account[]
-  transactions           Transaction[]
-  integrationRuns        IntegrationRun[]
-  integrationSchedules   IntegrationSchedule[]
-  integrationConnections IntegrationConnection[]
-  allocationStrategyTargets PortfolioAllocationStrategyTarget[]
-  allocationScenarios         PortfolioAllocationScenario[]
-  contributionPlans           PortfolioContributionPlan[]
-  contributionGoals           PortfolioContributionGoal[]
-  aiConversations        AiConversation[]
-  annualOpeningPositions AnnualOpeningPositionInputRecord[]
-  fxEvents               FxEvent[]
-  reconciliationDecisions ReconciliationDecisionRecord[]
-  transactionRectifications TransactionRectificationRecord[]
-  costBasisEvidence      CostBasisEvidenceRecord[]
-  transferCostReconstructions TransferCostReconstructionRecord[]
-  newsSyncState          PortfolioNewsSyncState?
-  newsEventStates        PortfolioNewsEventStateRecord[]
-  newsAlertHistories     PortfolioNewsAlertHistoryRecord[]
+  user                         User                                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accounts                     Account[]
+  transactions                 Transaction[]
+  integrationRuns              IntegrationRun[]
+  integrationSchedules         IntegrationSchedule[]
+  integrationConnections       IntegrationConnection[]
+  allocationStrategyTargets    PortfolioAllocationStrategyTarget[]
+  allocationScenarios          PortfolioAllocationScenario[]
+  contributionPlans            PortfolioContributionPlan[]
+  contributionGoals            PortfolioContributionGoal[]
+  aiConversations              AiConversation[]
+  annualOpeningPositions       AnnualOpeningPositionInputRecord[]
+  fxEvents                     FxEvent[]
+  reconciliationDecisions      ReconciliationDecisionRecord[]
+  transactionRectifications    TransactionRectificationRecord[]
+  costBasisEvidence            CostBasisEvidenceRecord[]
+  transferCostReconstructions  TransferCostReconstructionRecord[]
+  newsSyncState                PortfolioNewsSyncState?
+  newsEventStates              PortfolioNewsEventStateRecord[]
+  newsAlertHistories           PortfolioNewsAlertHistoryRecord[]
   documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[]
-  documentaryEvidenceReviews DocumentaryEvidenceReviewRecord[]
-  radarSnapshots         RadarSnapshotRecord[]
-  attentionSignals       AttentionSignalRecord[]
+  documentaryEvidenceReviews   DocumentaryEvidenceReviewRecord[]
+  radarSnapshots               RadarSnapshotRecord[]
+  attentionSignals             AttentionSignalRecord[]
 
   @@index([userId])
   @@map("portfolios")
@@ -159,12 +159,12 @@ model Account {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  portfolio              Portfolio                          @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  institution            Institution                        @relation(fields: [institutionId], references: [id], onDelete: Restrict)
-  transactions           Transaction[]
-  fxEvents               FxEvent[]
-  annualOpeningPositions AnnualOpeningPositionInputRecord[]
-  costBasisEvidence      CostBasisEvidenceRecord[]
+  portfolio                   Portfolio                          @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  institution                 Institution                        @relation(fields: [institutionId], references: [id], onDelete: Restrict)
+  transactions                Transaction[]
+  fxEvents                    FxEvent[]
+  annualOpeningPositions      AnnualOpeningPositionInputRecord[]
+  costBasisEvidence           CostBasisEvidenceRecord[]
   transferCostReconstructions TransferCostReconstructionRecord[]
 
   @@unique([id, portfolioId])
@@ -183,20 +183,20 @@ model Asset {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  transactions            Transaction[]
-  marketIntelligenceLinks MarketIntelligenceAssetLink[]
-  fiiTaxEligibilityFacts  FiiTaxEligibilityFactRecord[]
-  annualOpeningPositions  AnnualOpeningPositionInputRecord[]
-  costBasisEvidence       CostBasisEvidenceRecord[]
-  marketQuotes            MarketQuoteRecord[]
-  watchlistItems          WatchlistItem[]
-  fiscalProfiles          AssetFiscalProfileRecord[]
-  transferCostReconstructions TransferCostReconstructionRecord[]
+  transactions                 Transaction[]
+  marketIntelligenceLinks      MarketIntelligenceAssetLink[]
+  fiiTaxEligibilityFacts       FiiTaxEligibilityFactRecord[]
+  annualOpeningPositions       AnnualOpeningPositionInputRecord[]
+  costBasisEvidence            CostBasisEvidenceRecord[]
+  marketQuotes                 MarketQuoteRecord[]
+  watchlistItems               WatchlistItem[]
+  fiscalProfiles               AssetFiscalProfileRecord[]
+  transferCostReconstructions  TransferCostReconstructionRecord[]
   documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[]
-  radarSnapshots              RadarSnapshotRecord[]
-  attentionSignals            AttentionSignalRecord[]
-  attentionMutes              AttentionAssetMuteRecord[]
-  marketInstrument            MarketInstrumentRecord?
+  radarSnapshots               RadarSnapshotRecord[]
+  attentionSignals             AttentionSignalRecord[]
+  attentionMutes               AttentionAssetMuteRecord[]
+  marketInstrument             MarketInstrumentRecord?
 
   @@unique([ticker, exchange])
   @@index([ticker])
@@ -231,17 +231,17 @@ model Transaction {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  portfolio               Portfolio                      @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  account                 Account                        @relation(fields: [accountId, portfolioId], references: [id, portfolioId], onDelete: Restrict)
-  asset                   Asset?                         @relation(fields: [assetId], references: [id], onDelete: Restrict)
-  taxTradeClassifications TaxTradeClassificationRecord[]
-  contributionPlanLinks   ContributionPlanTransactionLink[]
-  reconciliationDecisions ReconciliationDecisionRecord[]
-  rectificationsAsOriginal      TransactionRectificationRecord[] @relation("RectificationOriginal")
-  rectificationsAsCompensating  TransactionRectificationRecord[] @relation("RectificationCompensating")
-  rectificationsAsReplacement   TransactionRectificationRecord[] @relation("RectificationReplacement")
-  transferCostReconstructionsAsSource TransferCostReconstructionRecord[] @relation("TransferCostReconstructionSource")
-  documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[] @relation("DocumentaryEvidenceSourceTransfer")
+  portfolio                           Portfolio                           @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  account                             Account                             @relation(fields: [accountId, portfolioId], references: [id, portfolioId], onDelete: Restrict)
+  asset                               Asset?                              @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  taxTradeClassifications             TaxTradeClassificationRecord[]
+  contributionPlanLinks               ContributionPlanTransactionLink[]
+  reconciliationDecisions             ReconciliationDecisionRecord[]
+  rectificationsAsOriginal            TransactionRectificationRecord[]    @relation("RectificationOriginal")
+  rectificationsAsCompensating        TransactionRectificationRecord[]    @relation("RectificationCompensating")
+  rectificationsAsReplacement         TransactionRectificationRecord[]    @relation("RectificationReplacement")
+  transferCostReconstructionsAsSource TransferCostReconstructionRecord[]  @relation("TransferCostReconstructionSource")
+  documentaryEvidenceArtifacts        DocumentaryEvidenceArtifactRecord[] @relation("DocumentaryEvidenceSourceTransfer")
 
   @@unique([portfolioId, provider, externalId], name: "portfolio_provider_external_id_unique")
   @@index([portfolioId, tradeDate, createdAt, id])
@@ -261,40 +261,40 @@ model Transaction {
  * evidence of that portfolio).
  */
 model IntegrationRun {
-  id                           String    @id @default(uuid()) @db.Uuid
-  portfolioId                  String    @map("portfolio_id") @db.Uuid
-  source                       String    @db.VarChar(50)
-  provider                     String?   @db.VarChar(100)
-  environment                  String?   @db.VarChar(50)
-  fileName                     String?   @map("file_name") @db.VarChar(255)
-  sourceAsOf                   String?   @map("source_as_of") @db.VarChar(10)
-  status                       String    @db.VarChar(50)
-  recordsFetched               Int       @default(0) @map("records_fetched")
-  recordsNormalized            Int       @default(0) @map("records_normalized")
-  newCandidates                Int       @default(0) @map("new_candidates")
-  exactDuplicates              Int       @default(0) @map("exact_duplicates")
-  probableDuplicates           Int       @default(0) @map("probable_duplicates")
-  conflicts                    Int       @default(0)
-  unsupported                  Int       @default(0)
-  invalid                      Int       @default(0)
-  confirmed                    Int       @default(0)
-  ignored                      Int       @default(0)
-  reconciliationMatched        Int?      @map("reconciliation_matched")
-  reconciliationDivergent      Int?      @map("reconciliation_divergent")
-  reconciliationMissingLocal   Int?      @map("reconciliation_missing_local")
-  reconciliationMissingSource  Int?      @map("reconciliation_missing_source")
-  reconciliationUnresolved     Int?      @map("reconciliation_unresolved")
-  partial                      Boolean   @default(false)
-  errorCode                    String?   @map("error_code") @db.VarChar(100)
-  errorMessage                 String?   @map("error_message") @db.VarChar(500)
-  trigger                      String?   @db.VarChar(20)
-  startedAt                    DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
-  completedAt                  DateTime? @map("completed_at") @db.Timestamptz(6)
-  createdAt                    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt                    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                          String    @id @default(uuid()) @db.Uuid
+  portfolioId                 String    @map("portfolio_id") @db.Uuid
+  source                      String    @db.VarChar(50)
+  provider                    String?   @db.VarChar(100)
+  environment                 String?   @db.VarChar(50)
+  fileName                    String?   @map("file_name") @db.VarChar(255)
+  sourceAsOf                  String?   @map("source_as_of") @db.VarChar(10)
+  status                      String    @db.VarChar(50)
+  recordsFetched              Int       @default(0) @map("records_fetched")
+  recordsNormalized           Int       @default(0) @map("records_normalized")
+  newCandidates               Int       @default(0) @map("new_candidates")
+  exactDuplicates             Int       @default(0) @map("exact_duplicates")
+  probableDuplicates          Int       @default(0) @map("probable_duplicates")
+  conflicts                   Int       @default(0)
+  unsupported                 Int       @default(0)
+  invalid                     Int       @default(0)
+  confirmed                   Int       @default(0)
+  ignored                     Int       @default(0)
+  reconciliationMatched       Int?      @map("reconciliation_matched")
+  reconciliationDivergent     Int?      @map("reconciliation_divergent")
+  reconciliationMissingLocal  Int?      @map("reconciliation_missing_local")
+  reconciliationMissingSource Int?      @map("reconciliation_missing_source")
+  reconciliationUnresolved    Int?      @map("reconciliation_unresolved")
+  partial                     Boolean   @default(false)
+  errorCode                   String?   @map("error_code") @db.VarChar(100)
+  errorMessage                String?   @map("error_message") @db.VarChar(500)
+  trigger                     String?   @db.VarChar(20)
+  startedAt                   DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt                 DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt                   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  links     IntegrationRunTransaction[]
+  portfolio               Portfolio                      @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  links                   IntegrationRunTransaction[]
   reconciliationDecisions ReconciliationDecisionRecord[]
 
   @@index([portfolioId])
@@ -330,23 +330,23 @@ model IntegrationRunTransaction {
  * deliberate future migration.
  */
 model IntegrationSchedule {
-  id           String    @id @default(uuid()) @db.Uuid
-  portfolioId  String    @map("portfolio_id") @db.Uuid
-  source       String    @db.VarChar(50)
-  provider     String    @default("SIMULATED") @db.VarChar(100)
-  environment  String    @default("SIMULATED") @db.VarChar(50)
-  cadence      String    @db.VarChar(50)
-  hourLocal    Int?      @map("hour_local")
-  minuteLocal  Int?      @map("minute_local")
-  timezone     String    @default("America/Sao_Paulo") @db.VarChar(100)
-  enabled      Boolean   @default(false)
-  nextRunAt    DateTime? @map("next_run_at") @db.Timestamptz(6)
-  lastRunAt    DateTime? @map("last_run_at") @db.Timestamptz(6)
-  lastStatus   String?   @map("last_status") @db.VarChar(50)
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id          String    @id @default(uuid()) @db.Uuid
+  portfolioId String    @map("portfolio_id") @db.Uuid
+  source      String    @db.VarChar(50)
+  provider    String    @default("SIMULATED") @db.VarChar(100)
+  environment String    @default("SIMULATED") @db.VarChar(50)
+  cadence     String    @db.VarChar(50)
+  hourLocal   Int?      @map("hour_local")
+  minuteLocal Int?      @map("minute_local")
+  timezone    String    @default("America/Sao_Paulo") @db.VarChar(100)
+  enabled     Boolean   @default(false)
+  nextRunAt   DateTime? @map("next_run_at") @db.Timestamptz(6)
+  lastRunAt   DateTime? @map("last_run_at") @db.Timestamptz(6)
+  lastStatus  String?   @map("last_status") @db.VarChar(50)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  portfolio Portfolio          @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  portfolio Portfolio        @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
   jobs      IntegrationJob[]
 
   @@unique([portfolioId, source])
@@ -466,8 +466,8 @@ model PortfolioContributionPlan {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  portfolio      Portfolio                    @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  sourceScenario PortfolioAllocationScenario? @relation(fields: [sourceScenarioId], references: [id], onDelete: SetNull)
+  portfolio      Portfolio                         @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  sourceScenario PortfolioAllocationScenario?      @relation(fields: [sourceScenarioId], references: [id], onDelete: SetNull)
   items          PortfolioContributionPlanItem[]
   trackingLinks  ContributionPlanTransactionLink[]
 
@@ -477,10 +477,10 @@ model PortfolioContributionPlan {
 }
 
 model PortfolioContributionPlanItem {
-  id       String   @id @default(uuid()) @db.Uuid
-  planId   String   @map("plan_id") @db.Uuid
-  category String   @db.VarChar(50)
-  amount   Decimal  @db.Decimal(38, 18)
+  id        String   @id @default(uuid()) @db.Uuid
+  planId    String   @map("plan_id") @db.Uuid
+  category  String   @db.VarChar(50)
+  amount    Decimal  @db.Decimal(38, 18)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -516,7 +516,7 @@ model ContributionPlanTransactionLink {
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   plan        PortfolioContributionPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
-  transaction Transaction                 @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  transaction Transaction               @relation(fields: [transactionId], references: [id], onDelete: Cascade)
 
   @@unique([planId, transactionId])
   @@index([planId])
@@ -533,14 +533,14 @@ model ContributionPlanTransactionLink {
 /// version at the chosen month and open a new one. No targets, no scores,
 /// no forecasts, no recommendations — just the user's declared number.
 model PortfolioContributionGoal {
-  id               String    @id @default(uuid()) @db.Uuid
-  portfolioId      String    @map("portfolio_id") @db.Uuid
-  amount           Decimal   @db.Decimal(38, 18)
-  currency         String    @db.VarChar(3)
-  effectiveFrom    DateTime  @map("effective_from") @db.Date
-  effectiveTo      DateTime? @map("effective_to") @db.Date
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id            String    @id @default(uuid()) @db.Uuid
+  portfolioId   String    @map("portfolio_id") @db.Uuid
+  amount        Decimal   @db.Decimal(38, 18)
+  currency      String    @db.VarChar(3)
+  effectiveFrom DateTime  @map("effective_from") @db.Date
+  effectiveTo   DateTime? @map("effective_to") @db.Date
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
 
@@ -567,8 +567,8 @@ model PortfolioAllocationScenario {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  portfolio Portfolio                           @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  changes   PortfolioAllocationScenarioChange[]
+  portfolio    Portfolio                           @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  changes      PortfolioAllocationScenarioChange[]
   sourcedPlans PortfolioContributionPlan[]
 
   @@index([portfolioId])
@@ -1527,21 +1527,21 @@ model IngestionJobRunRecord {
 /// Replacements are always freshly created in the rectification flow,
 /// so cycles are structurally impossible. No raw provider payloads.
 model TransactionRectificationRecord {
-  id                   String   @id @default(uuid()) @db.Uuid
-  portfolioId          String   @map("portfolio_id") @db.Uuid
-  originalTransactionId String  @map("original_transaction_id") @db.Uuid
-  compensatingTransactionId String @map("compensating_transaction_id") @db.Uuid
-  replacementTransactionId String? @map("replacement_transaction_id") @db.Uuid
-  mode                 String   @db.VarChar(20)
-  reason               String   @db.VarChar(500)
-  decidedByPrincipal   String   @map("decided_by_principal") @db.VarChar(255)
-  decidedAt            DateTime @map("decided_at") @db.Timestamptz(6)
-  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                        String   @id @default(uuid()) @db.Uuid
+  portfolioId               String   @map("portfolio_id") @db.Uuid
+  originalTransactionId     String   @map("original_transaction_id") @db.Uuid
+  compensatingTransactionId String   @map("compensating_transaction_id") @db.Uuid
+  replacementTransactionId  String?  @map("replacement_transaction_id") @db.Uuid
+  mode                      String   @db.VarChar(20)
+  reason                    String   @db.VarChar(500)
+  decidedByPrincipal        String   @map("decided_by_principal") @db.VarChar(255)
+  decidedAt                 DateTime @map("decided_at") @db.Timestamptz(6)
+  createdAt                 DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  portfolio     Portfolio   @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  original      Transaction @relation("RectificationOriginal", fields: [originalTransactionId], references: [id], onDelete: Restrict)
-  compensating  Transaction @relation("RectificationCompensating", fields: [compensatingTransactionId], references: [id], onDelete: Restrict)
-  replacement   Transaction? @relation("RectificationReplacement", fields: [replacementTransactionId], references: [id], onDelete: Restrict)
+  portfolio    Portfolio    @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  original     Transaction  @relation("RectificationOriginal", fields: [originalTransactionId], references: [id], onDelete: Restrict)
+  compensating Transaction  @relation("RectificationCompensating", fields: [compensatingTransactionId], references: [id], onDelete: Restrict)
+  replacement  Transaction? @relation("RectificationReplacement", fields: [replacementTransactionId], references: [id], onDelete: Restrict)
 
   @@unique([originalTransactionId], map: "transaction_rectification_original_uniq")
   @@unique([compensatingTransactionId], map: "transaction_rectification_compensating_uniq")
@@ -1586,26 +1586,25 @@ model OperationalAlertEventRecord {
 /// a conflicting decision is rejected, never overwritten. Raw provider
 /// payloads, secrets and credentials are never stored here.
 model ReconciliationDecisionRecord {
-  id                  String   @id @default(uuid()) @db.Uuid
-  portfolioId         String   @map("portfolio_id") @db.Uuid
-  integrationRunId    String   @map("integration_run_id") @db.Uuid
-  source              String   @db.VarChar(50)
-  sourceItemKey       String   @map("source_item_key") @db.VarChar(255)
-  localTransactionId  String   @map("local_transaction_id") @db.Uuid
-  decision            String   @db.VarChar(20)
-  decidedByPrincipal  String   @map("decided_by_principal") @db.VarChar(255)
-  decidedAt           DateTime @map("decided_at") @db.Timestamptz(6)
-  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                 String   @id @default(uuid()) @db.Uuid
+  portfolioId        String   @map("portfolio_id") @db.Uuid
+  integrationRunId   String   @map("integration_run_id") @db.Uuid
+  source             String   @db.VarChar(50)
+  sourceItemKey      String   @map("source_item_key") @db.VarChar(255)
+  localTransactionId String   @map("local_transaction_id") @db.Uuid
+  decision           String   @db.VarChar(20)
+  decidedByPrincipal String   @map("decided_by_principal") @db.VarChar(255)
+  decidedAt          DateTime @map("decided_at") @db.Timestamptz(6)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  portfolio   Portfolio        @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  run         IntegrationRun   @relation(fields: [integrationRunId], references: [id], onDelete: Cascade)
-  transaction Transaction      @relation(fields: [localTransactionId], references: [id], onDelete: Restrict)
+  portfolio   Portfolio      @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  run         IntegrationRun @relation(fields: [integrationRunId], references: [id], onDelete: Cascade)
+  transaction Transaction    @relation(fields: [localTransactionId], references: [id], onDelete: Restrict)
 
   @@unique([portfolioId, integrationRunId, sourceItemKey, localTransactionId], map: "reconciliation_decision_pair_uniq")
   @@index([integrationRunId], map: "reconciliation_decision_run_idx")
   @@map("reconciliation_decisions")
 }
-
 
 /// Phase 5T — Investor Asset Watchlist.
 /// User-scoped watchlist for asset tracking and market intelligence discovery.
@@ -1668,16 +1667,16 @@ model UserConsent {
 /// Phase 6B — LGPD Data Subject Requests (DSR)
 /// Formal tracking of investor data rights requests (access, export, rectification, deletion, anonymization, revocation).
 model DataSubjectRequest {
-  id             String    @id @default(uuid()) @db.Uuid
-  userId         String    @map("user_id") @db.Uuid
-  type           String    @db.VarChar(50)
-  status         String    @default("PENDING") @db.VarChar(50)
-  details        String?   @db.VarChar(2000)
-  responseNotes  String?   @map("response_notes") @db.VarChar(2000)
-  requestedAt    DateTime  @default(now()) @map("requested_at") @db.Timestamptz(6)
-  completedAt    DateTime? @map("completed_at") @db.Timestamptz(6)
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  type          String    @db.VarChar(50)
+  status        String    @default("PENDING") @db.VarChar(50)
+  details       String?   @db.VarChar(2000)
+  responseNotes String?   @map("response_notes") @db.VarChar(2000)
+  requestedAt   DateTime  @default(now()) @map("requested_at") @db.Timestamptz(6)
+  completedAt   DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1694,28 +1693,28 @@ model DataSubjectRequest {
 /// rows nothing supersedes). Status transitions DRAFT → REVIEW_REQUIRED →
 /// VERIFIED / REJECTED; only VERIFIED rows feed derived reads.
 model CostBasisEvidenceRecord {
-  id               String    @id @default(uuid()) @db.Uuid
-  portfolioId      String    @map("portfolio_id") @db.Uuid
-  accountId        String    @map("account_id") @db.Uuid
-  assetId          String    @map("asset_id") @db.Uuid
-  evidenceType     String    @map("evidence_type") @db.VarChar(40)
-  source           String    @db.VarChar(30)
-  quantityCovered  Decimal   @map("quantity_covered") @db.Decimal(38, 18)
-  unitCost         Decimal?  @map("unit_cost") @db.Decimal(38, 18)
-  totalCost        Decimal?  @map("total_cost") @db.Decimal(38, 18)
-  currency         String    @db.VarChar(3)
-  acquisitionDate  DateTime  @map("acquisition_date") @db.Date
-  evidenceDate     DateTime? @map("evidence_date") @db.Date
-  status           String    @db.VarChar(20)
-  sourceReference  String    @map("source_reference") @db.VarChar(255)
-  notes            String?   @db.Text
-  version          Int       @default(1)
-  supersedesId     String?   @map("supersedes_id") @db.Uuid
-  fingerprint      String    @db.VarChar(64)
-  confirmedBy      String?   @map("confirmed_by") @db.VarChar(255)
-  confirmedAt      DateTime? @map("confirmed_at") @db.Timestamptz(6)
-  rejectedReason   String?   @map("rejected_reason") @db.VarChar(500)
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id              String    @id @default(uuid()) @db.Uuid
+  portfolioId     String    @map("portfolio_id") @db.Uuid
+  accountId       String    @map("account_id") @db.Uuid
+  assetId         String    @map("asset_id") @db.Uuid
+  evidenceType    String    @map("evidence_type") @db.VarChar(40)
+  source          String    @db.VarChar(30)
+  quantityCovered Decimal   @map("quantity_covered") @db.Decimal(38, 18)
+  unitCost        Decimal?  @map("unit_cost") @db.Decimal(38, 18)
+  totalCost       Decimal?  @map("total_cost") @db.Decimal(38, 18)
+  currency        String    @db.VarChar(3)
+  acquisitionDate DateTime  @map("acquisition_date") @db.Date
+  evidenceDate    DateTime? @map("evidence_date") @db.Date
+  status          String    @db.VarChar(20)
+  sourceReference String    @map("source_reference") @db.VarChar(255)
+  notes           String?   @db.Text
+  version         Int       @default(1)
+  supersedesId    String?   @map("supersedes_id") @db.Uuid
+  fingerprint     String    @db.VarChar(64)
+  confirmedBy     String?   @map("confirmed_by") @db.VarChar(255)
+  confirmedAt     DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  rejectedReason  String?   @map("rejected_reason") @db.VarChar(500)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
   account   Account   @relation(fields: [accountId, portfolioId], references: [id, portfolioId], onDelete: Restrict)
@@ -1829,27 +1828,26 @@ model AssetFiscalProfileRecord {
   @@map("asset_fiscal_profiles")
 }
 
-
 /// APP-23G-R1 — canonical two-sided FX conversion event.
 /// Append-only; never a security trade, never an income event.
 model FxEvent {
-  id              String    @id @default(uuid()) @db.Uuid
-  portfolioId     String    @map("portfolio_id") @db.Uuid
-  accountId       String    @map("account_id") @db.Uuid
-  eventDate       DateTime  @map("event_date") @db.Date
-  fromCurrency    String    @map("from_currency") @db.VarChar(3)
-  fromAmount      Decimal   @map("from_amount") @db.Decimal(38, 18)
-  toCurrency      String    @map("to_currency") @db.VarChar(3)
-  toAmount        Decimal   @map("to_amount") @db.Decimal(38, 18)
-  feeAmount       Decimal?  @map("fee_amount") @db.Decimal(38, 18)
-  feeCurrency     String?   @map("fee_currency") @db.VarChar(3)
-  rate            Decimal?  @db.Decimal(38, 18)
-  source          String    @default("MANUAL") @db.VarChar(50)
-  provider        String?   @db.VarChar(100)
-  sourceReference String?   @map("source_reference") @db.VarChar(255)
-  externalId      String?   @map("external_id") @db.VarChar(255)
+  id              String   @id @default(uuid()) @db.Uuid
+  portfolioId     String   @map("portfolio_id") @db.Uuid
+  accountId       String   @map("account_id") @db.Uuid
+  eventDate       DateTime @map("event_date") @db.Date
+  fromCurrency    String   @map("from_currency") @db.VarChar(3)
+  fromAmount      Decimal  @map("from_amount") @db.Decimal(38, 18)
+  toCurrency      String   @map("to_currency") @db.VarChar(3)
+  toAmount        Decimal  @map("to_amount") @db.Decimal(38, 18)
+  feeAmount       Decimal? @map("fee_amount") @db.Decimal(38, 18)
+  feeCurrency     String?  @map("fee_currency") @db.VarChar(3)
+  rate            Decimal? @db.Decimal(38, 18)
+  source          String   @default("MANUAL") @db.VarChar(50)
+  provider        String?  @db.VarChar(100)
+  sourceReference String?  @map("source_reference") @db.VarChar(255)
+  externalId      String?  @map("external_id") @db.VarChar(255)
   notes           String?
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
   account   Account   @relation(fields: [accountId, portfolioId], references: [id, portfolioId], onDelete: Cascade)
@@ -1859,6 +1857,7 @@ model FxEvent {
   @@index([accountId])
   @@map("fx_events")
 }
+
 /// APP-23D-R3B-R3 — append-only TRANSFER_IN owner-declared cost reconstruction.
 ///
 /// Represents the later recognition of the historical acquisition cost of a lot
@@ -1898,11 +1897,11 @@ model TransferCostReconstructionRecord {
   recordedAt                  DateTime @map("recorded_at") @db.Timestamptz(6)
   createdAt                   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  portfolio      Portfolio                              @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  asset          Asset                                  @relation(fields: [assetId], references: [id], onDelete: Restrict)
-  account        Account                                @relation(fields: [accountId, portfolioId], references: [id, portfolioId], onDelete: Restrict)
-  sourceTransfer Transaction                            @relation("TransferCostReconstructionSource", fields: [sourceTransferTransactionId], references: [id], onDelete: Restrict)
-  lots           TransferCostReconstructionLotRecord[]
+  portfolio                    Portfolio                             @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  asset                        Asset                                 @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  account                      Account                               @relation(fields: [accountId, portfolioId], references: [id, portfolioId], onDelete: Restrict)
+  sourceTransfer               Transaction                           @relation("TransferCostReconstructionSource", fields: [sourceTransferTransactionId], references: [id], onDelete: Restrict)
+  lots                         TransferCostReconstructionLotRecord[]
   documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[]
 
   @@index([portfolioId, status], map: "transfer_cost_reconstruction_portfolio_status_idx")
@@ -1936,33 +1935,33 @@ model TransferCostReconstructionLotRecord {
 /// Separates the *financial* reconstruction from the *documentary* dimension:
 /// attaching a document never rewrites the financial event.
 model DocumentaryEvidenceArtifactRecord {
-  id                          String   @id @default(uuid()) @db.Uuid
-  eventId                     String   @unique @map("event_id") @db.VarChar(64)
-  portfolioId                 String   @map("portfolio_id") @db.Uuid
-  assetId                     String   @map("asset_id") @db.Uuid
-  reconstructionId            String?  @map("reconstruction_id") @db.Uuid
-  sourceTransferTransactionId String?  @map("source_transfer_transaction_id") @db.Uuid
-  gapId                       String   @map("gap_id") @db.VarChar(64)
-  documentType                String   @map("document_type") @db.VarChar(40)
-  originalFilename            String   @map("original_filename") @db.VarChar(255)
-  mimeType                    String   @map("mime_type") @db.VarChar(80)
-  fileSize                    BigInt   @map("file_size")
-  contentHash                 String   @map("content_hash") @db.VarChar(64)
-  storageReference            String   @map("storage_reference") @db.VarChar(500)
-  status                      String   @default("UPLOADED") @db.VarChar(30)
-  sourceDescription           String?  @map("source_description") @db.VarChar(500)
+  id                          String    @id @default(uuid()) @db.Uuid
+  eventId                     String    @unique @map("event_id") @db.VarChar(64)
+  portfolioId                 String    @map("portfolio_id") @db.Uuid
+  assetId                     String    @map("asset_id") @db.Uuid
+  reconstructionId            String?   @map("reconstruction_id") @db.Uuid
+  sourceTransferTransactionId String?   @map("source_transfer_transaction_id") @db.Uuid
+  gapId                       String    @map("gap_id") @db.VarChar(64)
+  documentType                String    @map("document_type") @db.VarChar(40)
+  originalFilename            String    @map("original_filename") @db.VarChar(255)
+  mimeType                    String    @map("mime_type") @db.VarChar(80)
+  fileSize                    BigInt    @map("file_size")
+  contentHash                 String    @map("content_hash") @db.VarChar(64)
+  storageReference            String    @map("storage_reference") @db.VarChar(500)
+  status                      String    @default("UPLOADED") @db.VarChar(30)
+  sourceDescription           String?   @map("source_description") @db.VarChar(500)
   documentDate                DateTime? @map("document_date") @db.Date
-  institution                 String?  @db.VarChar(255)
-  notes                       String?  @db.VarChar(2000)
-  uploadedBy                  String   @map("uploaded_by") @db.VarChar(255)
-  uploadedAt                  DateTime @map("uploaded_at") @db.Timestamptz(6)
-  createdAt                   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt                   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  institution                 String?   @db.VarChar(255)
+  notes                       String?   @db.VarChar(2000)
+  uploadedBy                  String    @map("uploaded_by") @db.VarChar(255)
+  uploadedAt                  DateTime  @map("uploaded_at") @db.Timestamptz(6)
+  createdAt                   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  portfolio      Portfolio                        @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  asset          Asset                            @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  portfolio      Portfolio                         @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  asset          Asset                             @relation(fields: [assetId], references: [id], onDelete: Restrict)
   reconstruction TransferCostReconstructionRecord? @relation(fields: [reconstructionId], references: [id], onDelete: Restrict)
-  sourceTransfer Transaction?                     @relation("DocumentaryEvidenceSourceTransfer", fields: [sourceTransferTransactionId], references: [id], onDelete: Restrict)
+  sourceTransfer Transaction?                      @relation("DocumentaryEvidenceSourceTransfer", fields: [sourceTransferTransactionId], references: [id], onDelete: Restrict)
   reviews        DocumentaryEvidenceReviewRecord[]
 
   @@unique([portfolioId, gapId, contentHash, documentType], map: "documentary_evidence_dedupe_uniq")
@@ -1991,7 +1990,7 @@ model DocumentaryEvidenceReviewRecord {
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   artifact  DocumentaryEvidenceArtifactRecord @relation(fields: [artifactId], references: [id], onDelete: Cascade)
-  portfolio Portfolio                          @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  portfolio Portfolio                         @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
 
   @@index([artifactId, reviewedAt], map: "documentary_review_artifact_idx")
   @@map("documentary_evidence_reviews")
@@ -2022,25 +2021,25 @@ model RadarSnapshotRecord {
 
 /// APP-24C - catalog metadata for an asset known by the market (never a position).
 model MarketInstrumentRecord {
-  assetId        String   @id @map("asset_id") @db.Uuid
-  ticker         String   @db.VarChar(50)
-  exchange       String   @db.VarChar(50)
-  assetType      String   @map("asset_type") @db.VarChar(50)
-  sector         String?  @db.VarChar(120)
-  subsector      String?  @db.VarChar(120)
-  status         String   @default("ACTIVE") @db.VarChar(20)
-  coverageState  String   @default("NONE") @map("coverage_state") @db.VarChar(32)
-  historyDays    Int      @default(0) @map("history_days")
-  lastQuoteDate  DateTime? @map("last_quote_date") @db.Date
-  source         String   @db.VarChar(40)
-  sourceVersion  String   @map("source_version") @db.VarChar(40)
-  firstSeenAt    DateTime @map("first_seen_at") @db.Timestamptz(6)
-  lastSeenAt     DateTime @map("last_seen_at") @db.Timestamptz(6)
-  lastAttemptAt  DateTime? @map("last_attempt_at") @db.Timestamptz(6)
-  lastSuccessAt  DateTime? @map("last_success_at") @db.Timestamptz(6)
-  lastFailureReason String? @map("last_failure_reason") @db.VarChar(40)
-  attemptCount   Int      @default(0) @map("attempt_count")
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  assetId           String    @id @map("asset_id") @db.Uuid
+  ticker            String    @db.VarChar(50)
+  exchange          String    @db.VarChar(50)
+  assetType         String    @map("asset_type") @db.VarChar(50)
+  sector            String?   @db.VarChar(120)
+  subsector         String?   @db.VarChar(120)
+  status            String    @default("ACTIVE") @db.VarChar(20)
+  coverageState     String    @default("NONE") @map("coverage_state") @db.VarChar(32)
+  historyDays       Int       @default(0) @map("history_days")
+  lastQuoteDate     DateTime? @map("last_quote_date") @db.Date
+  source            String    @db.VarChar(40)
+  sourceVersion     String    @map("source_version") @db.VarChar(40)
+  firstSeenAt       DateTime  @map("first_seen_at") @db.Timestamptz(6)
+  lastSeenAt        DateTime  @map("last_seen_at") @db.Timestamptz(6)
+  lastAttemptAt     DateTime? @map("last_attempt_at") @db.Timestamptz(6)
+  lastSuccessAt     DateTime? @map("last_success_at") @db.Timestamptz(6)
+  lastFailureReason String?   @map("last_failure_reason") @db.VarChar(40)
+  attemptCount      Int       @default(0) @map("attempt_count")
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
 
@@ -2052,23 +2051,23 @@ model MarketInstrumentRecord {
 
 /// APP-24C - append-only ingestion run log.
 model MarketIngestionRunRecord {
-  id              String   @id @default(uuid()) @db.Uuid
-  source          String   @db.VarChar(40)
-  mode            String   @db.VarChar(16)
-  requestedLimit  Int      @map("requested_limit")
-  discovered      Int      @default(0)
-  requested       Int      @default(0)
-  insertedAssets  Int      @default(0) @map("inserted_assets")
-  updatedAssets   Int      @default(0) @map("updated_assets")
-  quotesWritten   Int      @default(0) @map("quotes_written")
-  skipped         Int      @default(0)
-  failed          Int      @default(0)
-  providerCalls   Int      @default(0) @map("provider_calls")
-  durationMs      Int      @default(0) @map("duration_ms")
-  startedAt       DateTime @map("started_at") @db.Timestamptz(6)
-  completedAt     DateTime @map("completed_at") @db.Timestamptz(6)
-  errorSummary    String?  @map("error_summary") @db.VarChar(1000)
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String   @id @default(uuid()) @db.Uuid
+  source         String   @db.VarChar(40)
+  mode           String   @db.VarChar(16)
+  requestedLimit Int      @map("requested_limit")
+  discovered     Int      @default(0)
+  requested      Int      @default(0)
+  insertedAssets Int      @default(0) @map("inserted_assets")
+  updatedAssets  Int      @default(0) @map("updated_assets")
+  quotesWritten  Int      @default(0) @map("quotes_written")
+  skipped        Int      @default(0)
+  failed         Int      @default(0)
+  providerCalls  Int      @default(0) @map("provider_calls")
+  durationMs     Int      @default(0) @map("duration_ms")
+  startedAt      DateTime @map("started_at") @db.Timestamptz(6)
+  completedAt    DateTime @map("completed_at") @db.Timestamptz(6)
+  errorSummary   String?  @map("error_summary") @db.VarChar(1000)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([startedAt], map: "market_ingestion_run_started_idx")
   @@map("market_ingestion_runs")
@@ -2087,23 +2086,23 @@ model MarketProviderCapabilityRecord {
 
 /// APP-24D - attention signals (events) + seen/dismiss interaction state.
 model AttentionSignalRecord {
-  id             String   @id @default(uuid()) @db.Uuid
-  userId         String   @map("user_id") @db.Uuid
-  portfolioId    String?  @map("portfolio_id") @db.Uuid
-  assetId        String?  @map("asset_id") @db.Uuid
-  type           String   @db.VarChar(40)
-  severity       String   @db.VarChar(20)
-  title          String   @db.VarChar(300)
-  summary        String   @db.VarChar(600)
-  sourceType     String   @map("source_type") @db.VarChar(40)
-  sourceEventId  String   @map("source_event_id") @db.VarChar(120)
-  dedupKey       String   @unique @map("dedup_key") @db.VarChar(200)
-  occurredAt     DateTime @map("occurred_at") @db.Timestamptz(6)
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  seenAt         DateTime? @map("seen_at") @db.Timestamptz(6)
-  dismissedAt    DateTime? @map("dismissed_at") @db.Timestamptz(6)
-  modelVersion   String?  @map("model_version") @db.VarChar(64)
-  metadata       Json?
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  portfolioId   String?   @map("portfolio_id") @db.Uuid
+  assetId       String?   @map("asset_id") @db.Uuid
+  type          String    @db.VarChar(40)
+  severity      String    @db.VarChar(20)
+  title         String    @db.VarChar(300)
+  summary       String    @db.VarChar(600)
+  sourceType    String    @map("source_type") @db.VarChar(40)
+  sourceEventId String    @map("source_event_id") @db.VarChar(120)
+  dedupKey      String    @unique @map("dedup_key") @db.VarChar(200)
+  occurredAt    DateTime  @map("occurred_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  seenAt        DateTime? @map("seen_at") @db.Timestamptz(6)
+  dismissedAt   DateTime? @map("dismissed_at") @db.Timestamptz(6)
+  modelVersion  String?   @map("model_version") @db.VarChar(64)
+  metadata      Json?
 
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   portfolio Portfolio? @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
@@ -2117,14 +2116,14 @@ model AttentionSignalRecord {
 
 /// APP-24D-R1 - per-user attention delivery preferences.
 model AttentionPreferenceRecord {
-  userId                    String   @id @map("user_id") @db.Uuid
-  scoreChangeEnabled        Boolean  @default(true) @map("score_change_enabled")
-  highlightEnabled          Boolean  @default(true) @map("highlight_enabled")
-  importantNewsEnabled      Boolean  @default(true) @map("important_news_enabled")
-  externalDiscoveryEnabled  Boolean  @default(true) @map("external_discovery_enabled")
-  watchlistPriorityEnabled  Boolean  @default(true) @map("watchlist_priority_enabled")
-  scoreSensitivity          String   @default("STANDARD") @map("score_sensitivity") @db.VarChar(16)
-  updatedAt                 DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  userId                   String   @id @map("user_id") @db.Uuid
+  scoreChangeEnabled       Boolean  @default(true) @map("score_change_enabled")
+  highlightEnabled         Boolean  @default(true) @map("highlight_enabled")
+  importantNewsEnabled     Boolean  @default(true) @map("important_news_enabled")
+  externalDiscoveryEnabled Boolean  @default(true) @map("external_discovery_enabled")
+  watchlistPriorityEnabled Boolean  @default(true) @map("watchlist_priority_enabled")
+  scoreSensitivity         String   @default("STANDARD") @map("score_sensitivity") @db.VarChar(16)
+  updatedAt                DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -2148,6 +2147,26 @@ model BriefingPreferenceRecord {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("briefing_preferences")
+}
+
+/// APP-24B-R4 - per-user named shortcut for a Radar screener filter state.
+/// The row persists criteria only. It never stores ranked results, tickers,
+/// frozen scores, quotes, positions or any financial fact.
+model RadarSavedViewRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  name           String   @db.VarChar(60)
+  normalizedName String   @map("normalized_name") @db.VarChar(60)
+  state          Json     @db.JsonB
+  schemaVersion  Int      @default(1) @map("schema_version")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, normalizedName], map: "radar_saved_views_user_normalized_name_key")
+  @@index([userId, updatedAt(sort: Desc)], map: "radar_saved_views_user_updated_idx")
+  @@map("radar_saved_views")
 }
 
 /// APP-24D-R1 - assets the user does not want to be alerted about.

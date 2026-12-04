@@ -4,8 +4,10 @@ import {
   type MarketCatalogSummaryDto,
   type MarketInstrumentDto,
   type RadarHistoryResponseDto,
+  type SavedRadarViewDto,
   type WatchlistItemDto,
 } from './api';
+import type { ScreenerState } from './screener-model';
 
 /** APP-24B — watchlist state and Radar signal history (read-only finances). */
 
@@ -91,5 +93,55 @@ export function useMarketInstruments(query?: string) {
     queryFn: () => assetsApi.listMarketInstruments(query, 200),
     staleTime: 60 * 1000,
     refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * APP-24B-R4 — saved Radar views.
+ * Mutations invalidate only this read model. They never invalidate/recompute
+ * the Radar, valuation, watchlist, signals or any financial query.
+ */
+export const savedRadarViewsQueryKey = ['radar-saved-views'] as const;
+
+export function useSavedRadarViews() {
+  return useQuery<{ data: SavedRadarViewDto[] }>({
+    queryKey: savedRadarViewsQueryKey,
+    queryFn: () => assetsApi.listSavedViews(),
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useCreateSavedRadarView() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { name: string; state: ScreenerState }) => assetsApi.createSavedView(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: savedRadarViewsQueryKey });
+    },
+  });
+}
+
+export function useUpdateSavedRadarView() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; name?: string; state?: ScreenerState }) =>
+      assetsApi.updateSavedView(input.id, {
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.state !== undefined ? { state: input.state } : {}),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: savedRadarViewsQueryKey });
+    },
+  });
+}
+
+export function useDeleteSavedRadarView() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => assetsApi.deleteSavedView(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: savedRadarViewsQueryKey });
+    },
   });
 }

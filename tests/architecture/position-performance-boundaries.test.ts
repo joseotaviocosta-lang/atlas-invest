@@ -1,4 +1,4 @@
-import * as fs from 'node:fs';
+﻿import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +9,7 @@ function readSource(relativePath: string): string {
 }
 
 /**
- * Phase 5R-B — position performance boundaries.
+ * Phase 5R-B â€” position performance boundaries.
  *
  * Performance is a read-only derivation: the shared TWR engine plus
  * canonical replay facts. No transaction/strategy writes, no scheduler,
@@ -98,8 +98,8 @@ describe('Phase 5R-B: position performance boundaries', () => {
     const migrations = fs
       .readdirSync(path.join(rootDir, 'packages/database/prisma/migrations'))
       .filter((entry) => /^\d/.test(entry));
-    expect(migrations).toHaveLength(51);
-    expect(migrations[migrations.length - 1]).toContain('add_asset_fiscal_profiles');
+    expect(migrations).toHaveLength(62);
+    expect(migrations[migrations.length - 1]).toContain('add_radar_saved_views');
   });
 
   it('no ranking, recommendation, score or forecast language in the stack', () => {
@@ -110,7 +110,7 @@ describe('Phase 5R-B: position performance boundaries', () => {
       'apps/api/src/modules/performance/position-performance.controller.ts',
     ];
     const forbidden =
-      /você deveria|deve (investir|comprar|vender)|recomendamos|ideal|ótimo|melhor ativo|pior ativo|top performer|buy now|sell now|should buy|should sell|comprar agora|vender agora|score|rating|target price|fair value|forecast|previsão|expected return|sharpe/i;
+      /vocÃª deveria|deve (investir|comprar|vender)|recomendamos|ideal|Ã³timo|melhor ativo|pior ativo|top performer|buy now|sell now|should buy|should sell|comprar agora|vender agora|score|rating|target price|fair value|forecast|previsÃ£o|expected return|sharpe/i;
     for (const file of files) {
       const content = readSource(file);
       expect(content, file).not.toMatch(forbidden);

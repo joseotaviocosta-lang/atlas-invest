@@ -1,4 +1,4 @@
-import * as fs from 'node:fs';
+﻿import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +9,7 @@ function readSource(relativePath: string): string {
 }
 
 /**
- * Phase 5S-A — operations center boundaries.
+ * Phase 5S-A â€” operations center boundaries.
  *
  * The center is a derived aggregator over integration settings, recent
  * runs, review derivation and 5R-E data quality. No writes, no scheduler,
@@ -90,8 +90,8 @@ describe('Phase 5S-A: operations center boundaries', () => {
     const migrations = fs
       .readdirSync(path.join(rootDir, 'packages/database/prisma/migrations'))
       .filter((entry) => /^\d/.test(entry));
-    expect(migrations).toHaveLength(51);
-    expect(migrations[migrations.length - 1]).toContain('add_asset_fiscal_profiles');
+    expect(migrations).toHaveLength(62);
+    expect(migrations[migrations.length - 1]).toContain('add_radar_saved_views');
   });
 
   it('no score, rating, risk, recommendation, investment or forecast language', () => {
@@ -104,7 +104,7 @@ describe('Phase 5S-A: operations center boundaries', () => {
       'apps/mobile/src/components/portfolio/MobilePortfolioOperationsSection.tsx',
     ];
     const forbidden =
-      /boa carteira|má carteira|segura|arriscada|melhor|pior|recomendamos|deveria investir|venda|compre|score|rating|health|saudável|forecast|previsão|expected return|sharpe|buy now|sell now|ideal|ótimo|investimento ruim|risco alto/i;
+      /boa carteira|mÃ¡ carteira|segura|arriscada|melhor|pior|recomendamos|deveria investir|venda|compre|score|rating|health|saudÃ¡vel|forecast|previsÃ£o|expected return|sharpe|buy now|sell now|ideal|Ã³timo|investimento ruim|risco alto/i;
     for (const file of files) {
       const content = readSource(file);
       expect(content, file).not.toMatch(forbidden);
@@ -119,7 +119,7 @@ describe('Phase 5S-A: operations center boundaries', () => {
       'apps/mobile/src/components/portfolio/MobilePortfolioOperationsSection.tsx',
     ];
     const forbidden =
-      /\bB3\b|corretora|broker|enviar ordem|executar aporte|comprar agora|sincronizar agora|tentar novamente|auto[-\s]?correct|auto[-\s]?repair|aceitar divergência|scheduler|cron|\bqueue\b|worker|fiscal|secret|certificate|password|clientSecret|fingerprint/i;
+      /\bB3\b|corretora|broker|enviar ordem|executar aporte|comprar agora|sincronizar agora|tentar novamente|auto[-\s]?correct|auto[-\s]?repair|aceitar divergÃªncia|scheduler|cron|\bqueue\b|worker|fiscal|secret|certificate|password|clientSecret|fingerprint/i;
     for (const file of files) {
       const content = readSource(file);
       expect(content, file).not.toMatch(forbidden);

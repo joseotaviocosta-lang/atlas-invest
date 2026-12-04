@@ -1,4 +1,4 @@
-import * as fs from 'node:fs';
+﻿import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +9,7 @@ function readSource(relativePath: string): string {
 }
 
 /**
- * Phase 5S-B — reconciliation workspace boundaries.
+ * Phase 5S-B â€” reconciliation workspace boundaries.
  *
  * Workspace is a read-only comparison surface over persisted runs and
  * canonical transactions. No decision persistence exists, so no
@@ -59,8 +59,8 @@ describe('Phase 5S-B: reconciliation workspace boundaries', () => {
     const migrations = fs
       .readdirSync(path.join(rootDir, 'packages/database/prisma/migrations'))
       .filter((entry) => /^\d/.test(entry));
-    expect(migrations).toHaveLength(51);
-    expect(migrations[migrations.length - 1]).toContain('add_asset_fiscal_profiles');
+    expect(migrations).toHaveLength(62);
+    expect(migrations[migrations.length - 1]).toContain('add_radar_saved_views');
     const schema = readSource('packages/database/prisma/schema.prisma');
     expect(schema).toContain('model ReconciliationDecisionRecord');
     expect(schema).not.toMatch(/model ReviewDecision|model ReviewAction/i);
@@ -125,7 +125,7 @@ describe('Phase 5S-B: reconciliation workspace boundaries', () => {
       'apps/mobile/app/(app)/reviews/[runId].tsx',
     ];
     const forbidden =
-      /score|confidence|provavelmente|melhor correspondência|recomendamos confirmar|seguro confirmar|forecast|previsão|expected return|sharpe|buy now|sell now|secret|certificate|password|clientSecret|fingerprint/i;
+      /score|confidence|provavelmente|melhor correspondÃªncia|recomendamos confirmar|seguro confirmar|forecast|previsÃ£o|expected return|sharpe|buy now|sell now|secret|certificate|password|clientSecret|fingerprint/i;
     for (const file of files) {
       const content = readSource(file);
       expect(content, file).not.toMatch(forbidden);

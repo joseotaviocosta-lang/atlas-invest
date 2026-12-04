@@ -1,4 +1,4 @@
-import * as fs from 'node:fs';
+﻿import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +9,7 @@ function readSource(relativePath: string): string {
 }
 
 /**
- * Phase 5R-C — portfolio composition boundaries.
+ * Phase 5R-C â€” portfolio composition boundaries.
  *
  * Composition is a read-only view over the canonical allocation read
  * model plus a batched asset lookup. No writes, no scheduler, no B3,
@@ -83,8 +83,8 @@ describe('Phase 5R-C: portfolio composition boundaries', () => {
     const migrations = fs
       .readdirSync(path.join(rootDir, 'packages/database/prisma/migrations'))
       .filter((entry) => /^\d/.test(entry));
-    expect(migrations).toHaveLength(51);
-    expect(migrations[migrations.length - 1]).toContain('add_asset_fiscal_profiles');
+    expect(migrations).toHaveLength(62);
+    expect(migrations[migrations.length - 1]).toContain('add_radar_saved_views');
   });
 
   it('no score, ranking, advice or forecast language in the stack', () => {
@@ -96,7 +96,7 @@ describe('Phase 5R-C: portfolio composition boundaries', () => {
       'apps/mobile/src/components/portfolio/MobileCompositionSection.tsx',
     ];
     const forbidden =
-      /diversificada|concentrad[ao]|arriscad[ao]|baixo risco|alto risco|ideal|recomendamos|rebalancear|score|rating|top performer|melhor ativo|pior ativo|buy now|sell now|forecast|previsão|expected return|sharpe/i;
+      /diversificada|concentrad[ao]|arriscad[ao]|baixo risco|alto risco|ideal|recomendamos|rebalancear|score|rating|top performer|melhor ativo|pior ativo|buy now|sell now|forecast|previsÃ£o|expected return|sharpe/i;
     for (const file of files) {
       const content = readSource(file);
       expect(content, file).not.toMatch(forbidden);

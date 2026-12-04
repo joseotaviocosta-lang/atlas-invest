@@ -228,6 +228,70 @@ export function isScreenerActive(state: ScreenerState): boolean {
   );
 }
 
+/**
+ * APP-24B-R4 — canonical semantic form of a screener state.
+ *
+ * Saved views and the active/dirty detection must compare criteria, not raw
+ * URL strings or implicit defaults. The URL round-trip is the canonical form:
+ * defaults are omitted, whitespace is trimmed and values are validated.
+ */
+export function canonicalScreenerState(state: ScreenerState): ScreenerState {
+  return parseScreenerState(screenerStateToParams(state));
+}
+
+/** Payload persisted by the saved-view API. Criteria only, never results. */
+export function screenerStateToSavedViewState(state: ScreenerState): ScreenerState {
+  return canonicalScreenerState(state);
+}
+
+/** Safe read-side projection from a persisted payload into screener state. */
+export function savedViewStateToScreenerState(state: ScreenerState): ScreenerState {
+  return canonicalScreenerState(state);
+}
+
+export function screenerStatesEquivalent(a: ScreenerState, b: ScreenerState): boolean {
+  const left = canonicalScreenerState(a);
+  const right = canonicalScreenerState(b);
+  return (
+    left.query === right.query &&
+    left.scope === right.scope &&
+    left.sort === right.sort &&
+    left.sector === right.sector &&
+    left.confidence === right.confidence &&
+    left.minMarketScore === right.minMarketScore &&
+    left.highlightOnly === right.highlightOnly &&
+    left.freshness === right.freshness &&
+    left.recentChange === right.recentChange &&
+    left.hasPeers === right.hasPeers
+  );
+}
+
+export interface SavedViewCriteriaLike {
+  id: string;
+  name: string;
+  state: ScreenerState;
+}
+
+/** Active view = current criteria semantically equal to the saved criteria. */
+export function findActiveSavedViewId(
+  views: readonly SavedViewCriteriaLike[],
+  state: ScreenerState,
+): string | null {
+  return views.find((view) => screenerStatesEquivalent(view.state, state))?.id ?? null;
+}
+
+/**
+ * Dirty state = a view was explicitly applied in this session, it still exists,
+ * and the current criteria no longer match it. Filters never mutate the view.
+ */
+export function isSavedViewDirty(
+  view: SavedViewCriteriaLike | null | undefined,
+  state: ScreenerState,
+): boolean {
+  if (!view) return false;
+  return !screenerStatesEquivalent(view.state, state);
+}
+
 export function applyScreenerPreset(id: ScreenerPresetId): ScreenerState {
   const preset = SCREENER_PRESETS.find((entry) => entry.id === id);
   return { ...DEFAULT_SCREENER_STATE, ...(preset?.patch ?? {}) };

@@ -243,6 +243,22 @@ function mockAssetHooksOnce(): void {
     isLoading: false,
     isError: false,
   } as never);
+  vi.spyOn(assetHooks, 'useSavedRadarViews').mockReturnValue({
+    data: { data: [] },
+    isLoading: false,
+  } as never);
+  vi.spyOn(assetHooks, 'useCreateSavedRadarView').mockReturnValue({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  } as never);
+  vi.spyOn(assetHooks, 'useUpdateSavedRadarView').mockReturnValue({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  } as never);
+  vi.spyOn(assetHooks, 'useDeleteSavedRadarView').mockReturnValue({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  } as never);
 }
 
 describe('APP-24A — Asset Hub view model', () => {
