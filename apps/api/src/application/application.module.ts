@@ -1,4 +1,4 @@
-﻿import { Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../database';
 import { HistoricalMarketDataModule } from '../market-data/market-data.module';
 import {
@@ -19,6 +19,8 @@ import {
   GetPortfolioPositionIntelligenceUseCase,
   GetPortfolioCompositionUseCase,
   GetPortfolioIncomeUseCase,
+  GetCanonicalIncomeUseCase,
+  AssistedIncomeCandidatesUseCase,
   GetPortfolioDataQualityUseCase,
   GetPortfolioMaintenanceUseCase,
   GetPortfolioOperationsUseCase,
@@ -29,6 +31,7 @@ import {
   PortfolioNewsPipelineService,
   PortfolioLedgerService,
 } from './portfolios';
+import { ApplyAssetTaxonomyUseCase } from './taxonomy/apply-asset-taxonomy.use-case';
 import {
   GetPortfolioValuationUseCase,
   GetPortfolioAllocationUseCase,
@@ -189,6 +192,8 @@ const USE_CASES = [
   GetPortfolioPositionIntelligenceUseCase,
   GetPortfolioCompositionUseCase,
   GetPortfolioIncomeUseCase,
+  GetCanonicalIncomeUseCase,
+  AssistedIncomeCandidatesUseCase,
   GetPortfolioDataQualityUseCase,
   GetPortfolioMaintenanceUseCase,
   GetPortfolioOperationsUseCase,
@@ -197,6 +202,7 @@ const USE_CASES = [
   GetExternalRadarUseCase,
   OpportunityRadarCacheService,
   PortfolioNewsPipelineService,
+  ApplyAssetTaxonomyUseCase,
   GetPortfolioValuationUseCase,
   GetPortfolioAllocationUseCase,
   UpdatePortfolioMarketDataUseCase,

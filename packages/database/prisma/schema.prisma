@@ -144,6 +144,7 @@ model Portfolio {
   documentaryEvidenceReviews   DocumentaryEvidenceReviewRecord[]
   radarSnapshots               RadarSnapshotRecord[]
   attentionSignals             AttentionSignalRecord[]
+  incomeEventRevisions         IncomeEventRevisionRecord[]
 
   @@index([userId])
   @@map("portfolios")
@@ -166,6 +167,7 @@ model Account {
   annualOpeningPositions      AnnualOpeningPositionInputRecord[]
   costBasisEvidence           CostBasisEvidenceRecord[]
   transferCostReconstructions TransferCostReconstructionRecord[]
+  incomeEventRevisions        IncomeEventRevisionRecord[]
 
   @@unique([id, portfolioId])
   @@index([portfolioId])
@@ -195,8 +197,10 @@ model Asset {
   documentaryEvidenceArtifacts DocumentaryEvidenceArtifactRecord[]
   radarSnapshots               RadarSnapshotRecord[]
   attentionSignals             AttentionSignalRecord[]
+  incomeEventRevisions         IncomeEventRevisionRecord[]
   attentionMutes               AttentionAssetMuteRecord[]
   marketInstrument             MarketInstrumentRecord?
+  taxonomyClassifications      AssetTaxonomyClassificationRecord[]
 
   @@unique([ticker, exchange])
   @@index([ticker])
@@ -242,6 +246,7 @@ model Transaction {
   rectificationsAsReplacement         TransactionRectificationRecord[]    @relation("RectificationReplacement")
   transferCostReconstructionsAsSource TransferCostReconstructionRecord[]  @relation("TransferCostReconstructionSource")
   documentaryEvidenceArtifacts        DocumentaryEvidenceArtifactRecord[] @relation("DocumentaryEvidenceSourceTransfer")
+  incomeEventRevisionsAsPaid          IncomeEventRevisionRecord[]         @relation("IncomeEventPaidTransaction")
 
   @@unique([portfolioId, provider, externalId], name: "portfolio_provider_external_id_unique")
   @@index([portfolioId, tradeDate, createdAt, id])
@@ -2182,4 +2187,207 @@ model AttentionAssetMuteRecord {
   @@unique([userId, assetId], map: "attention_asset_mute_uniq")
   @@index([userId], map: "attention_asset_mute_user_idx")
   @@map("attention_asset_mutes")
+}
+
+/// APP-26B — Append-only canonical income event revisions (Option C Hybrid).
+/// Separates corporate income lifecycle (ANNOUNCED -> ENTITLED -> PAYABLE -> PAID)
+/// from immutable cash/ledger transactions. PAID revisions link 1:1 via `paidTransactionId`.
+model IncomeEventRevisionRecord {
+  id                String    @id @default(uuid()) @db.Uuid
+  portfolioId       String    @map("portfolio_id") @db.Uuid
+  accountId         String    @map("account_id") @db.Uuid
+  assetId           String    @map("asset_id") @db.Uuid
+  identityKey       String    @map("identity_key") @db.VarChar(128)
+  revisionNumber    Int       @map("revision_number")
+  incomeType        String    @map("income_type") @db.VarChar(32)
+  status            String    @db.VarChar(32)
+  currency          String    @db.VarChar(3)
+  declaredDate      DateTime? @map("declared_date") @db.Date
+  recordDate        DateTime? @map("record_date") @db.Date
+  exDate            DateTime? @map("ex_date") @db.Date
+  paymentDate       DateTime? @map("payment_date") @db.Date
+  eligibleQuantity  Decimal?  @map("eligible_quantity") @db.Decimal(38, 18)
+  amountPerUnit     Decimal?  @map("amount_per_unit") @db.Decimal(38, 18)
+  grossAmount       Decimal   @map("gross_amount") @db.Decimal(38, 18)
+  withholdingTax    Decimal?  @map("withholding_tax") @db.Decimal(38, 18)
+  netAmount         Decimal   @map("net_amount") @db.Decimal(38, 18)
+  paidTransactionId String?   @map("paid_transaction_id") @db.Uuid
+  sourceType        String    @map("source_type") @db.VarChar(32)
+  sourceName        String    @map("source_name") @db.VarChar(120)
+  sourceReference   String?   @map("source_reference") @db.VarChar(255)
+  externalId        String?   @map("external_id") @db.VarChar(255)
+  observedAt        DateTime  @map("observed_at") @db.Timestamptz(6)
+  metadata          Json?     @db.JsonB
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  portfolio       Portfolio    @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  account         Account      @relation(fields: [accountId, portfolioId], references: [id, portfolioId], onDelete: Restrict)
+  asset           Asset        @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  paidTransaction Transaction? @relation("IncomeEventPaidTransaction", fields: [paidTransactionId], references: [id], onDelete: Restrict)
+
+  @@unique([portfolioId, identityKey, revisionNumber], map: "income_event_revisions_portfolio_identity_rev_uniq")
+  @@index([portfolioId, identityKey], map: "income_event_revisions_portfolio_identity_idx")
+  @@index([portfolioId, paymentDate], map: "income_event_revisions_portfolio_payment_date_idx")
+  @@index([portfolioId, assetId], map: "income_event_revisions_portfolio_asset_idx")
+  @@index([portfolioId, status], map: "income_event_revisions_portfolio_status_idx")
+  @@index([portfolioId, currency], map: "income_event_revisions_portfolio_currency_idx")
+  @@index([paidTransactionId], map: "income_event_revisions_paid_tx_idx")
+  @@map("income_event_revisions")
+}
+
+/// APP-26D-R1 — Audit log of confirmed-income provider sync runs (DRY_RUN only in R1).
+model IncomeProviderSyncRunRecord {
+  id                       String    @id @default(uuid()) @db.Uuid
+  portfolioId              String    @map("portfolio_id") @db.Uuid
+  provider                 String    @db.VarChar(64)
+  mode                     String    @db.VarChar(24)
+  status                   String    @db.VarChar(24)
+  startedAt                DateTime  @map("started_at") @db.Timestamptz(6)
+  finishedAt               DateTime? @map("finished_at") @db.Timestamptz(6)
+  requestedAssets          Json      @map("requested_assets") @db.JsonB
+  fetchedCount             Int       @default(0) @map("fetched_count")
+  normalizedCount          Int       @default(0) @map("normalized_count")
+  matchedCount             Int       @default(0) @map("matched_count")
+  newCandidateCount        Int       @default(0) @map("new_candidate_count")
+  revisionCandidateCount   Int       @default(0) @map("revision_candidate_count")
+  noEntitlementCount       Int       @default(0) @map("no_entitlement_count")
+  ambiguousCount           Int       @default(0) @map("ambiguous_count")
+  conflictCount            Int       @default(0) @map("conflict_count")
+  unresolvedCount          Int       @default(0) @map("unresolved_count")
+  rejectedCount            Int       @default(0) @map("rejected_count")
+  projectedReceivableDelta Decimal   @default(0) @map("projected_receivable_delta") @db.Decimal(38, 18)
+  anomalyFlags             Json?     @map("anomaly_flags") @db.JsonB
+  errorSummary             String?   @map("error_summary")
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  observations IncomeEventObservationRecord[]
+
+  @@index([portfolioId, startedAt], map: "income_provider_sync_runs_portfolio_started_idx")
+  @@index([provider, status], map: "income_provider_sync_runs_provider_status_idx")
+  @@map("income_provider_sync_runs")
+}
+
+/// APP-26D-R1 — Append-only provider income observations (strictly isolated from canonical income_event_revisions).
+model IncomeEventObservationRecord {
+  id                     String    @id @default(uuid()) @db.Uuid
+  portfolioId            String    @map("portfolio_id") @db.Uuid
+  syncRunId              String    @map("sync_run_id") @db.Uuid
+  observationFingerprint String    @map("observation_fingerprint") @db.VarChar(64)
+  provider               String    @db.VarChar(64)
+  providerEventId        String?   @map("provider_event_id") @db.VarChar(255)
+  providerSourceType     String    @map("provider_source_type") @db.VarChar(40)
+  sourceAuthorityTier    Int       @map("source_authority_tier")
+  ticker                 String    @db.VarChar(32)
+  assetId                String?   @map("asset_id") @db.Uuid
+  normalizedIncomeType   String    @map("normalized_income_type") @db.VarChar(32)
+  currency               String    @db.VarChar(3)
+  declaredDate           DateTime? @map("declared_date") @db.Date
+  recordDate             DateTime? @map("record_date") @db.Date
+  exDate                 DateTime? @map("ex_date") @db.Date
+  paymentDate            DateTime? @map("payment_date") @db.Date
+  rawRate                Decimal?  @map("raw_rate") @db.Decimal(38, 18)
+  grossAmount            Decimal?  @map("gross_amount") @db.Decimal(38, 18)
+  withholdingTax         Decimal?  @map("withholding_tax") @db.Decimal(38, 18)
+  rawPayloadHash         String    @map("raw_payload_hash") @db.VarChar(64)
+  adapterVersion         String    @map("adapter_version") @db.VarChar(48)
+  observedAt             DateTime  @map("observed_at") @db.Timestamptz(6)
+  normalizedPayload      Json      @map("normalized_payload") @db.JsonB
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  syncRun IncomeProviderSyncRunRecord @relation(fields: [syncRunId], references: [id], onDelete: Restrict)
+
+  @@unique([portfolioId, observationFingerprint], map: "income_event_observations_portfolio_fingerprint_uniq")
+  @@index([portfolioId, provider, ticker], map: "income_event_observations_portfolio_provider_ticker_idx")
+  @@index([syncRunId], map: "income_event_observations_sync_run_idx")
+  @@index([recordDate], map: "income_event_observations_record_date_idx")
+  @@map("income_event_observations")
+}
+
+/// APP-26D-R2 — Assisted income candidates materialized from provider observations.
+/// Derived/cached evaluation only; never a financial source of truth.
+model IncomeAssistedCandidateRecord {
+  id                      String    @id @default(uuid()) @db.Uuid
+  portfolioId             String    @map("portfolio_id") @db.Uuid
+  candidateId             String    @map("candidate_id") @db.VarChar(80)
+  observationFingerprint  String    @map("observation_fingerprint") @db.VarChar(64)
+  ticker                  String    @db.VarChar(32)
+  candidateType           String    @map("candidate_type") @db.VarChar(40)
+  temporalClassification  String    @map("temporal_classification") @db.VarChar(40)
+  proposedCanonicalStatus String?   @map("proposed_canonical_status") @db.VarChar(24)
+  economicIdentityKey     String?   @map("economic_identity_key") @db.VarChar(128)
+  approvable              Boolean   @default(false)
+  blockingReasons         Json      @map("blocking_reasons") @db.JsonB
+  previewFingerprint      String    @map("preview_fingerprint") @db.VarChar(64)
+  evaluationVersion       String    @map("evaluation_version") @db.VarChar(48)
+  snapshotJson            Json      @map("snapshot_json") @db.JsonB
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  applications IncomeCandidateApplicationRecord[]
+
+  @@unique([portfolioId, candidateId], map: "income_candidates_portfolio_candidate_uniq")
+  @@unique([portfolioId, observationFingerprint, evaluationVersion], map: "income_candidates_portfolio_obs_eval_uniq")
+  @@index([portfolioId, approvable], map: "income_candidates_portfolio_approvable_idx")
+  @@map("income_assisted_candidates")
+}
+
+/// APP-26D-R2 — Append-only human decisions on assisted candidates (no updates/deletes).
+model IncomeCandidateDecisionRecord {
+  id                  String   @id @default(uuid()) @db.Uuid
+  portfolioId         String   @map("portfolio_id") @db.Uuid
+  candidateId         String   @map("candidate_id") @db.VarChar(80)
+  decision            String   @db.VarChar(24)
+  actorUserId         String   @map("actor_user_id") @db.Uuid
+  snapshotFingerprint String?  @map("snapshot_fingerprint") @db.VarChar(64)
+  reason              String?  @db.VarChar(500)
+  idempotencyKey      String   @map("idempotency_key") @db.VarChar(128)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([portfolioId, idempotencyKey], map: "income_candidate_decisions_portfolio_idem_uniq")
+  @@index([portfolioId, candidateId], map: "income_candidate_decisions_portfolio_candidate_idx")
+  @@map("income_candidate_decisions")
+}
+
+/// APP-26D-R2 — Guarded canonical application attempts/results (append-only).
+model IncomeCandidateApplicationRecord {
+  id              String    @id @default(uuid()) @db.Uuid
+  portfolioId     String    @map("portfolio_id") @db.Uuid
+  candidateId     String    @map("candidate_id") @db.VarChar(80)
+  candidateRowId  String    @map("candidate_row_id") @db.Uuid
+  decisionId      String    @map("decision_id") @db.Uuid
+  idempotencyKey  String    @map("idempotency_key") @db.VarChar(128)
+  appliedIdentityKey String @map("applied_identity_key") @db.VarChar(128)
+  revisionId      String    @map("revision_id") @db.Uuid
+  revisionNumber  Int       @map("revision_number")
+  snapshotFingerprint String @map("snapshot_fingerprint") @db.VarChar(64)
+  status          String    @db.VarChar(24)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  candidate IncomeAssistedCandidateRecord @relation(fields: [candidateRowId], references: [id], onDelete: Restrict)
+
+  @@unique([portfolioId, idempotencyKey], map: "income_candidate_applications_portfolio_idem_uniq")
+  @@unique([portfolioId, candidateId], map: "income_candidate_applications_portfolio_candidate_uniq")
+  @@map("income_candidate_applications")
+}
+
+
+// APP-26H-R2-R1 — versioned analytical taxonomy classifications (migration 67).
+// assets.type (legacy/fiscal) is NEVER mutated by this table.
+model AssetTaxonomyClassificationRecord {
+  id            String    @id @default(uuid()) @db.Uuid
+  assetId       String    @map("asset_id") @db.Uuid
+  dimension     String    @db.VarChar(40)
+  value         String    @db.VarChar(64)
+  state         String    @db.VarChar(16)
+  effectiveFrom DateTime? @map("effective_from") @db.Date
+  fingerprint   String    @db.VarChar(64)
+  supersedesId  String?   @map("supersedes_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  asset        Asset                          @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  supersedes   AssetTaxonomyClassificationRecord?  @relation("TaxonomySupersession", fields: [supersedesId], references: [id], onDelete: SetNull)
+  supersededBy AssetTaxonomyClassificationRecord[] @relation("TaxonomySupersession")
+
+  @@index([assetId, dimension], map: "asset_taxonomy_asset_dim_idx")
+  @@map("asset_taxonomy_classifications")
 }

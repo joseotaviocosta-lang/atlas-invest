@@ -22,6 +22,7 @@
     "@atlas/portfolio-review": "workspace:*",
     "@atlas/portfolio-strategy": "workspace:*",
     "@atlas/portfolio-engine": "workspace:*",
+    "@atlas/income-engine": "workspace:*",
     "@atlas/valuation-engine": "workspace:*",
     "@atlas/ai-engine": "workspace:*",
     "@atlas/tax-engine": "workspace:*",

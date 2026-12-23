@@ -1,6 +1,11 @@
 export const ASSET_TYPES = [
   'STOCK',
   'FII',
+  // APP-26H/H07 — technical taxonomy support only; no real asset is reclassified
+  // in Owner without authoritative evidence + separate authorization.
+  'FIAGRO',
+  // APP-26H-R2-HV01 — analytical FI-INFRA vocabulary only (fiscal type unchanged).
+  'FI_INFRA',
   'ETF',
   'BDR',
   'FIXED_INCOME',
@@ -24,6 +29,7 @@ export const TRANSACTION_TYPES = [
   'TRANSFER_IN',
   'TRANSFER_OUT',
   'RECEIPT_CONVERSION',
+  'OPENING_POSITION',
   'DEPOSIT',
   'WITHDRAWAL',
   'FEE',

@@ -40,6 +40,7 @@ const TRANSACTION_FISCAL_MAPPING: Readonly<
   TRANSFER_IN: { eventType: 'TRANSFER_IN', relevance: 'NON_TAXABLE' },
   TRANSFER_OUT: { eventType: 'TRANSFER_OUT', relevance: 'NON_TAXABLE' },
   RECEIPT_CONVERSION: { eventType: 'CORPORATE_ACTION', relevance: 'NON_TAXABLE' },
+  OPENING_POSITION: { eventType: 'TRANSFER_IN', relevance: 'NON_TAXABLE' },
   DEPOSIT: { eventType: 'CASH_FLOW', relevance: 'NON_TAXABLE' },
   WITHDRAWAL: { eventType: 'CASH_FLOW', relevance: 'NON_TAXABLE' },
   FEE: { eventType: 'EXPENSE', relevance: 'INFORMATIONAL' },
@@ -204,6 +205,17 @@ function projectOne(
       // Corporate conversion: source quantity leaves, target quantity arrives.
       // No proceeds, no gain, no income — cost basis carries (PART R).
       quantity = tx.quantity;
+      break;
+    }
+    case 'OPENING_POSITION': {
+      // Pre-horizon historical position at reconstructionBoundaryDate.
+      // Never taxable at boundary; flags UNKNOWN_COST_BASIS if totalCost is omitted.
+      quantity = tx.quantity;
+      if (tx.totalCost) {
+        amount = tx.totalCost;
+      } else {
+        qualityIssues.push('UNKNOWN_COST_BASIS');
+      }
       break;
     }
     case 'DEPOSIT':

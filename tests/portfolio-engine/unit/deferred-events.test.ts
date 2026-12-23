@@ -194,9 +194,16 @@ describe('Portfolio Engine Core: Exhaustive Transaction Semantics & Zero Drops',
         conversionType: 'SUBSCRIPTION_RECEIPT',
         tradeDate: '2026-01-22',
       }),
+      TransactionFactory.createOpeningPosition({
+        ...commonProps,
+        assetId: String(ASSET_PETR4),
+        quantity: '10',
+        totalCost: '100',
+        tradeDate: '2025-12-31',
+      }),
     ];
 
-    expect(allTypeTransactions).toHaveLength(18);
+    expect(allTypeTransactions).toHaveLength(19);
 
     const handledTypes = new Set<TransactionType>();
     for (const tx of allTypeTransactions) {
@@ -209,12 +216,12 @@ describe('Portfolio Engine Core: Exhaustive Transaction Semantics & Zero Drops',
       transactions: allTypeTransactions,
     });
 
-    // ALL 17 types are applied (18 ledger entries: 16 original + funding BUY + RECEIPT_CONVERSION)
-    expect(result.appliedTransactions).toHaveLength(18);
+    // ALL 18 types are applied (19 ledger entries: 16 original + funding BUY + RECEIPT_CONVERSION + OPENING_POSITION)
+    expect(result.appliedTransactions).toHaveLength(19);
     expect(result.deferredEvents).toHaveLength(0);
 
-    // Total must equal 18 (zero drops)
-    expect(result.totalProcessedCount).toBe(18);
-    expect(result.appliedTransactions.length + result.deferredEvents.length).toBe(18);
+    // Total must equal 19 (zero drops)
+    expect(result.totalProcessedCount).toBe(19);
+    expect(result.appliedTransactions.length + result.deferredEvents.length).toBe(19);
   });
 });

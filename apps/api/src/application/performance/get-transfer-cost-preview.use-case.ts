@@ -4,22 +4,12 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import {
-  IMarketQuoteRepository,
-  ITransactionRepository,
-} from '@atlas/database';
+import { IMarketQuoteRepository, ITransactionRepository } from '@atlas/database';
 import { Currency, Money, Quantity } from '@atlas/domain';
 import { replayPortfolio, PortfolioReplayError } from '@atlas/portfolio-engine';
 import { classifyEodQuoteFreshness } from '@atlas/market-data';
-import {
-  PositionValuationInput,
-  valuePortfolio,
-  ValuationQuote,
-} from '@atlas/valuation-engine';
-import {
-  MARKET_QUOTE_REPOSITORY,
-  TRANSACTION_REPOSITORY,
-} from '../../database/tokens';
+import { PositionValuationInput, valuePortfolio, ValuationQuote } from '@atlas/valuation-engine';
+import { MARKET_QUOTE_REPOSITORY, TRANSACTION_REPOSITORY } from '../../database/tokens';
 import { GetTransferEvidenceUseCase } from './get-transfer-evidence.use-case';
 import { GetPerformanceEvidenceGapsUseCase } from './get-performance-evidence-gaps.use-case';
 import { PortfolioLedgerService } from '../portfolios/portfolio-ledger.service';
@@ -62,8 +52,7 @@ export class GetTransferCostPreviewUseCase {
     const record =
       evidenceResult.records.find(
         (candidate) =>
-          candidate.gapId === params.gapId ||
-          candidate.traceIds.includes(params.gapId),
+          candidate.gapId === params.gapId || candidate.traceIds.includes(params.gapId),
       ) ?? null;
     if (!record) {
       throw new NotFoundException({
@@ -82,12 +71,9 @@ export class GetTransferCostPreviewUseCase {
       });
     }
 
-    const transactions = await this.transactionRepository.findByPortfolioId(
-      params.portfolioId,
-    );
+    const transactions = await this.transactionRepository.findByPortfolioId(params.portfolioId);
     const transfer = transactions.find(
-      (tx) =>
-        String(tx.id) === record.transactionId && tx.type === 'TRANSFER_IN',
+      (tx) => String(tx.id) === record.transactionId && tx.type === 'TRANSFER_IN',
     );
     if (!transfer || transfer.type !== 'TRANSFER_IN') {
       throw new UnprocessableEntityException({
@@ -107,7 +93,10 @@ export class GetTransferCostPreviewUseCase {
       if (activeReconstruction) {
         // Already applied: compare the effective state with itself, never
         // double-apply the historical cost.
-        const effective = await this.ledger.load({ portfolioId: params.portfolioId });
+        const effective = await this.ledger.load({
+          portfolioId: params.portfolioId,
+          includeCostEvidenceOverlay: false,
+        });
         before = replayPortfolio({
           portfolioId: params.portfolioId,
           transactions: effective.transactions,
@@ -142,11 +131,7 @@ export class GetTransferCostPreviewUseCase {
       throw error;
     }
 
-    const beforeState = this.toPositionState(
-      before.state,
-      record.asset.id,
-      record.transactionId,
-    );
+    const beforeState = this.toPositionState(before.state, record.asset.id, record.transactionId);
     const projectedState = this.toPositionState(
       projected.state,
       record.asset.id,
@@ -181,9 +166,7 @@ export class GetTransferCostPreviewUseCase {
     const quote = await this.loadPreviewQuote(record);
     const valuationBefore = this.valuePosition(record, beforeState, quote);
     const valuationAfter = this.valuePosition(record, projectedState, quote);
-    if (
-      !this.sameMoney(valuationBefore.marketValue, valuationAfter.marketValue)
-    ) {
+    if (!this.sameMoney(valuationBefore.marketValue, valuationAfter.marketValue)) {
       throw new UnprocessableEntityException({
         message: 'Preview projection changed the market value',
         code: 'TRANSFER_PREVIEW.UNAUTHORIZED_MARKET_VALUE_CHANGE',
@@ -242,9 +225,7 @@ export class GetTransferCostPreviewUseCase {
     }
   }
 
-  private toPreviewException(
-    error: TransferCostPreviewFailure,
-  ): UnprocessableEntityException {
+  private toPreviewException(error: TransferCostPreviewFailure): UnprocessableEntityException {
     return new UnprocessableEntityException({
       message: error.message,
       code: `TRANSFER_PREVIEW.${error.code.replace(/^PREVIEW\./, '')}`,
@@ -292,9 +273,8 @@ export class GetTransferCostPreviewUseCase {
       });
     }
     const applied =
-      state.appliedTransfers.find(
-        (candidate) => String(candidate.transactionId) === transferId,
-      ) ?? null;
+      state.appliedTransfers.find((candidate) => String(candidate.transactionId) === transferId) ??
+      null;
     const realizedDisposals: PreviewRealizedDisposal[] = state.realizedDisposals
       .filter((disposal) => String(disposal.assetId) === assetId)
       .map((disposal) => ({
@@ -319,12 +299,8 @@ export class GetTransferCostPreviewUseCase {
     };
   }
 
-  private async loadPreviewQuote(
-    record: TransferEvidenceRecord,
-  ): Promise<PreviewQuote | null> {
-    const quotes = await this.marketQuoteRepository.findLatestByAssets([
-      record.asset.id,
-    ]);
+  private async loadPreviewQuote(record: TransferEvidenceRecord): Promise<PreviewQuote | null> {
+    const quotes = await this.marketQuoteRepository.findLatestByAssets([record.asset.id]);
     const persisted = quotes.get(record.asset.id);
     if (!persisted) return null;
     const freshnessStatus = classifyEodQuoteFreshness({
@@ -377,9 +353,7 @@ export class GetTransferCostPreviewUseCase {
       portfolioId: record.portfolioId,
       positions: [position],
       accountPositions: new Map(),
-      quotes: valuationQuote
-        ? new Map([[record.asset.id, valuationQuote]])
-        : new Map(),
+      quotes: valuationQuote ? new Map([[record.asset.id, valuationQuote]]) : new Map(),
     });
     const valued = valuation.positions[0];
     if (!valued) {

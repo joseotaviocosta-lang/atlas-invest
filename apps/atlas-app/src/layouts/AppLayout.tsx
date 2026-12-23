@@ -46,6 +46,8 @@ export const AppLayout: React.FC = () => {
         return '◎';
       case 'news':
         return '▤';
+      case 'proventos':
+        return '💰';
       case 'tax':
         return '📑';
       case 'ai':
@@ -60,6 +62,9 @@ export const AppLayout: React.FC = () => {
   const getCurrentPageTitle = () => {
     if (location.pathname === '/import' || location.pathname.startsWith('/import/')) {
       return 'Importações & Conciliação';
+    }
+    if (location.pathname === '/proventos' || location.pathname.startsWith('/proventos/')) {
+      return 'Proventos';
     }
     if (location.pathname === '/settings' || location.pathname.startsWith('/settings/')) {
       return 'Configurações';
@@ -160,6 +165,7 @@ export const AppLayout: React.FC = () => {
             { id: 'market', path: '/market', label: 'Mercado', shortcut: 'Ctrl+4' },
             { id: 'news', path: '/news', label: 'Notícias' },
             { id: 'tax', path: '/tax', label: 'Fiscal', shortcut: 'Ctrl+5' },
+            { id: 'proventos', path: '/proventos', label: 'Proventos', shortcut: 'Ctrl+6' },
             { id: 'ai', path: '/ai', label: 'IA' },
             { id: 'settings', path: '/settings', label: 'Configurações' },
           ].map((item) => {
@@ -461,6 +467,13 @@ export const AppLayout: React.FC = () => {
             paddingLeft: isMobile ? 'calc(var(--sal, 0px) + 16px)' : `${spacing.xxl}px`,
             paddingRight: isMobile ? 'calc(var(--sar, 0px) + 16px)' : `${spacing.xxl}px`,
             overflowY: 'auto',
+            // APP-26E-HV01-R1: flex items default to min-width:auto (content
+            // min-content), letting wide tables push <main> beyond the window.
+            // minWidth:0 + overflowX:hidden keeps page width bounded by the shell;
+            // wide data regions already provide their own horizontal scroll.
+            minWidth: 0,
+            overflowX: 'hidden',
+            boxSizing: 'border-box',
           }}
           data-testid="main-content"
         >

@@ -14,6 +14,7 @@ import { NewsRoute } from './routes/NewsRoute';
 import { AssetHubRoute } from './routes/AssetHubRoute';
 import { ImportRoute } from './routes/ImportRoute';
 import { TaxRoute } from './routes/TaxRoute';
+import { ProventosRoute } from './routes/ProventosRoute';
 import { SettingsRoute } from './routes/SettingsRoute';
 import { PlaceholderRoute } from './routes/PlaceholderRoute';
 import { getRuntimeConfig } from './config/runtime';
@@ -81,6 +82,7 @@ export const App: React.FC = () => {
               <Route path="news" element={<NewsRoute />} />
               <Route path="assets/:assetId" element={<AssetHubRoute />} />
               <Route path="tax" element={<TaxRoute />} />
+<Route path="proventos" element={<ProventosRoute />} />
               <Route path="settings" element={<SettingsRoute />} />
               <Route
                 path="ai"

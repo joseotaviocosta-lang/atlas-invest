@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "app-26l.release-manifest.v1",
+  "generatedAt": "2026-12-22T20:19:46.468Z",
+  "productVersion": "0.4.0",
+  "candidateLabel": "Consolidated-RC",
+  "buildHash": "366FBC8BB029397B8161EC6A91DD5552DF421E2610AE79D5E35FF824ADD6335E",
+  "exeBytes": 12193792,
+  "bundleHash": "0FFD7F6F4BAEBC05F213708FF5C1CB614ED11F1E04D0ECA3428873C70A413A49",
+  "installer": {
+    "path": "release/app-26l-release-candidate/Atlas_0.4.0_Consolidated_RC_x64-setup.exe",
+    "bytes": 44951390,
+    "sha256": "41A0FBEDAECC4E97026A4A39D964A98859C31B03561678DB4BF8741453DC6A87"
+  },
+  "stableInstallerPreserved": true,
+  "schemaExpected": 67,
+  "runtimeEntrypoint": "pnpm start:api:pilot -> scripts/start-api-pilot.cjs -> apps/api/dist/bundle.cjs",
+  "migrationCount": 67,
+  "databaseGuard": "ATLAS_EXPECTED_DATABASE (testado: bloqueia atlas_dev)",
+  "prismaParity": "testado (delegates do schema presentes no client gerado e embutido no runtime)",
+  "featureGates": {
+    "marketUpdate": "DISABLED (403)",
+    "assistedWrite": "NOT_GRANTED",
+    "taxonomyWrite": "NOT_GRANTED",
+    "externalCalls": "ZERO"
+  },
+  "knownLimitations": [
+    "cobertura externa de proventos: 3 tickers",
+    "USD 0 projetáveis",
+    "STRICT=1 ativo vs DATED_ALLOWED=36",
+    "35 cotações BRAPI pendentes",
+    "viés positivo de backtest documentado",
+    "dedupe multi-run parcial",
+    "42 ativos legados sem auditoria autoritativa individual"
+  ],
+  "validationReport": "APP_26L_CONSOLIDATION_RELEASE_CANDIDATE_AND_FINAL_SYSTEM_VALIDATION_REPORT.md",
+  "regressionStatus": "PASS (suítes focadas 54/54 + tipos/bundle guard)",
+  "humanAcceptanceStatus": "PENDING",
+  "releaseStatus": "STABLE_PROMOTED_LOCAL",
+  "product": "Atlas Invest",
+  "version": "0.4.0",
+  "sourceRc": "release/app-26l-release-candidate/Atlas-0.4.0-Consolidated-RC.exe",
+  "sourceRcSha256": "366FBC8BB029397B8161EC6A91DD5552DF421E2610AE79D5E35FF824ADD6335E",
+  "promotedExe": {
+    "path": "release/0.4.0/final/Atlas-0.4.0-Consolidated-RC.exe",
+    "bytes": 12193792,
+    "sha256": "366FBC8BB029397B8161EC6A91DD5552DF421E2610AE79D5E35FF824ADD6335E"
+  },
+  "promotedInstaller": {
+    "path": "release/0.4.0/final/Atlas_0.4.0_x64-setup.exe",
+    "bytes": 44951390,
+    "sha256": "41A0FBEDAECC4E97026A4A39D964A98859C31B03561678DB4BF8741453DC6A87"
+  },
+  "previousStableInstaller": {
+    "path": "release/0.4.0/Atlas_0.4.0_x64-setup.exe",
+    "sha256": "5F65368ACA8BA71E73AA224F22712C614DB08E69AED762FBF6C2369E4CCF9898"
+  },
+  "commit": "pending_at_manifest_generation (SHA registrado no relatório de promoção para evitar autorreferência)",
+  "tag": "not_created",
+  "push": "not_executed",
+  "ownerHumanAcceptance": "PASS"
+}

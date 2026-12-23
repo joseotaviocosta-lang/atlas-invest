@@ -3,7 +3,6 @@ import {
   IAnnualOpeningPositionRepository,
   IAssetRepository,
   IPortfolioRepository,
-  ITransactionRepository,
 } from '@atlas/database';
 import {
   AssetId,
@@ -30,12 +29,12 @@ import {
   ANNUAL_OPENING_POSITION_REPOSITORY,
   ASSET_REPOSITORY,
   PORTFOLIO_REPOSITORY,
-  TRANSACTION_REPOSITORY,
 } from '../../database/tokens';
 import {
   AnnualPositionReportReadModel,
   mapAnnualPositionReportToReadModel,
 } from './annual-position.read-model';
+import { PortfolioLedgerService } from '../portfolios/portfolio-ledger.service';
 
 import { loadBrazilianTaxTransactions } from './tax-jurisdiction.filter';
 
@@ -50,12 +49,12 @@ export class GetAnnualPositionReportUseCase {
   constructor(
     @Inject(PORTFOLIO_REPOSITORY)
     private readonly portfolioRepository: IPortfolioRepository,
-    @Inject(TRANSACTION_REPOSITORY)
-    private readonly transactionRepository: ITransactionRepository,
     @Inject(ANNUAL_OPENING_POSITION_REPOSITORY)
     private readonly openingPositionRepository: IAnnualOpeningPositionRepository,
     @Inject(ASSET_REPOSITORY)
     private readonly assetRepository: IAssetRepository,
+    @Inject(PortfolioLedgerService)
+    private readonly ledger: PortfolioLedgerService,
   ) {}
 
   async execute(query: GetAnnualPositionReportQuery): Promise<AnnualPositionReportReadModel> {
@@ -74,12 +73,16 @@ export class GetAnnualPositionReportUseCase {
       throw new NotFoundException(`Portfolio ${query.portfolioId} not found.`);
     }
 
-    // Load ledger transactions for the portfolio.
+    // Load the effective ledger for the portfolio. APP-25A-A-R1: the annual
+    // position read model must see the same persisted reconstructions and
+    // verified cost-evidence overlay as state/positions/valuation; otherwise
+    // ITSA4/JHSF3/SAPR4 would remain BLOCKED/UNKNOWN_COST_BASIS on the fiscal
+    // surface despite a complete portfolio cost state.
     // APP-23E — foreign (and unknown-jurisdiction) assets never enter the
     // Brazilian annual report; they are filtered before the replay.
-    const allTransactions = await this.transactionRepository.findByPortfolioId(query.portfolioId);
+    const effective = await this.ledger.load({ portfolioId: query.portfolioId });
     const { transactions } = await loadBrazilianTaxTransactions(
-      allTransactions,
+      effective.transactions,
       this.assetRepository,
     );
 

@@ -19,7 +19,13 @@ export interface PortfolioHistoryRectificationDto {
 
 export interface PortfolioHistoryItemDto {
   readonly id: string;
-  readonly kind: 'REALIZED_DISPOSAL' | 'INCOME' | 'CASH_FLOW' | 'CORPORATE_ACTION' | 'TRANSFER';
+  readonly kind:
+    | 'REALIZED_DISPOSAL'
+    | 'INCOME'
+    | 'CASH_FLOW'
+    | 'CORPORATE_ACTION'
+    | 'TRANSFER'
+    | 'OPENING_POSITION';
   readonly transactionId: string;
   readonly tradeDate: string;
   readonly accountId: string;
@@ -87,7 +93,13 @@ export interface AssetIncomeEventItem {
 
 export interface AssetHistoryEventItem {
   readonly id: string;
-  readonly kind: 'REALIZED_DISPOSAL' | 'INCOME' | 'CASH_FLOW' | 'CORPORATE_ACTION' | 'TRANSFER';
+  readonly kind:
+    | 'REALIZED_DISPOSAL'
+    | 'INCOME'
+    | 'CASH_FLOW'
+    | 'CORPORATE_ACTION'
+    | 'TRANSFER'
+    | 'OPENING_POSITION';
   readonly kindLabel: string;
   readonly transactionId: string;
   readonly tradeDate: string;
@@ -188,6 +200,7 @@ const POSITION_TRANSACTION_TYPE_LABELS: Record<string, string> = {
   RECEIPT_CONVERSION: 'Conversão de recibo',
   TRANSFER_IN: 'Transferência de Entrada',
   TRANSFER_OUT: 'Transferência de Saída',
+  OPENING_POSITION: 'Posição de abertura',
   FEE: 'Taxa',
   TAX: 'Imposto',
 };
@@ -515,6 +528,21 @@ export function mapToAssetPositionDetailViewModel(params: {
         kindLabel = cf.type === 'AMORTIZATION' ? 'Devolução de Capital' : 'Fluxo Financeiro';
         amount = cf.amount ? formatCurrency(cf.amount.amount, itemCurrency) : null;
         description = `${kindLabel}: ${amount ?? ''}`;
+      } else if (item.kind === 'OPENING_POSITION') {
+        const op = details as {
+          quantity?: string;
+          totalCost?: MoneyDto | null;
+          costBasisStatus?: 'KNOWN' | 'INCOMPLETE';
+          reconstructionBoundaryDate?: string;
+        };
+        kindLabel = 'Posição de abertura';
+        quantity = op.quantity ? formatQuantity(op.quantity) : null;
+        amount = op.totalCost ? formatCurrency(op.totalCost.amount, itemCurrency) : null;
+        status = op.costBasisStatus || null;
+        isItemIncomplete = op.costBasisStatus === 'INCOMPLETE';
+        description = quantity
+          ? `Posição histórica existente no início do período reconstruído (${quantity} cotas)`
+          : 'Posição histórica existente no início do período reconstruído';
       }
 
       return {

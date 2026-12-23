@@ -10,6 +10,7 @@ import {
   AmortizationTransaction,
   TransferTransaction,
   ReceiptConversionTransaction,
+  OpeningPositionTransaction,
   CashMovementTransaction,
   ExpenseTransaction,
 } from '@atlas/domain';
@@ -119,6 +120,15 @@ export class TransactionMapper {
           targetQuantity: DecimalConverter.toPersistence(tx.targetQuantity.value),
           conversionRatio: DecimalConverter.toPersistence(tx.conversionRatio.value),
           conversionType: tx.conversionType,
+        };
+      }
+      case 'OPENING_POSITION': {
+        const tx = entity as OpeningPositionTransaction;
+        return {
+          ...base,
+          assetId: tx.assetId,
+          quantity: DecimalConverter.toPersistence(tx.quantity.value),
+          amount: DecimalConverter.toPersistence(tx.totalCost?.amount),
         };
       }
       case 'DEPOSIT':
@@ -325,6 +335,26 @@ export class TransactionMapper {
           targetQuantity: DecimalConverter.toCanonicalString(raw.targetQuantity)!,
           conversionRatio: DecimalConverter.toCanonicalString(raw.conversionRatio)!,
           conversionType: raw.conversionType,
+        });
+      }
+      case 'OPENING_POSITION': {
+        if (!raw.assetId || raw.quantity === null) {
+          throw new PersistenceMappingError(
+            'OPENING_POSITION transaction requires assetId and quantity',
+          );
+        }
+        if (raw.unitPrice !== null || raw.fees !== null || raw.taxes !== null || raw.factor !== null) {
+          throw new PersistenceMappingError(
+            'OPENING_POSITION transaction must not carry unitPrice, fees, taxes, or factor',
+          );
+        }
+        const quantity = DecimalConverter.toCanonicalString(raw.quantity)!;
+        const totalCost = DecimalConverter.toCanonicalString(raw.amount) ?? undefined;
+        return TransactionFactory.createOpeningPosition({
+          ...common,
+          assetId: raw.assetId,
+          quantity,
+          totalCost,
         });
       }
       case 'DEPOSIT':

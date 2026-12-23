@@ -146,9 +146,7 @@ describe('API: APP-23D-R3B-R3 transfer cost confirmation (test DB only)', () => 
 
   async function generatePreview(gapId: string) {
     const response = await request(app.getHttpServer())
-      .post(
-        `/api/v1/portfolios/${portfolioId}/performance/transfer-evidence/${gapId}/preview`,
-      )
+      .post(`/api/v1/portfolios/${portfolioId}/performance/transfer-evidence/${gapId}/preview`)
       .set('Authorization', `Bearer ${token}`)
       .send({})
       .expect(200);
@@ -263,9 +261,11 @@ describe('API: APP-23D-R3B-R3 transfer cost confirmation (test DB only)', () => 
     expect(reconstruct).toHaveLength(1);
     expect(reconstruct[0]!.status).toBe('ACTIVE');
     expect(reconstruct[0]!.lots).toHaveLength(3);
-    expect(
-      reconstruct[0]!.lots.map((lot) => lot.quantityCovered.toString()).sort(),
-    ).toEqual(['0.54', '1000', '200']);
+    expect(reconstruct[0]!.lots.map((lot) => lot.quantityCovered.toString()).sort()).toEqual([
+      '0.54',
+      '1000',
+      '200',
+    ]);
 
     // Original transfer is byte-identical.
     const afterTransfer = await prisma.transaction.findUniqueOrThrow({
@@ -293,11 +293,18 @@ describe('API: APP-23D-R3B-R3 transfer cost confirmation (test DB only)', () => 
     expect(itsaPosition.costBasisStatus).toBe('KNOWN');
     expect(itsaPosition.totalCost.amount).toBe('8084.3632');
     expect(itsaPosition.averageCost.amount).toBe('8.08');
+    // APP-25A-A: JHSF3/SAPR4 still have no persisted reconstruction (asserted
+    // above: exactly one reconstruction record exists). Their portfolio cost
+    // is now derived read-only from their already-VERIFIED evidence, so the
+    // read model is KNOWN without any new row.
     expect(jhsfPosition.quantity).toBe('400');
-    expect(jhsfPosition.costBasisStatus).toBe('INCOMPLETE');
+    expect(jhsfPosition.costBasisStatus).toBe('KNOWN');
+    expect(jhsfPosition.totalCost.amount).toBe('2992');
+    expect(jhsfPosition.averageCost.amount).toBe('7.48');
     expect(saprPosition.quantity).toBe('2500');
-    expect(saprPosition.costBasisStatus).toBe('INCOMPLETE');
-    expect(saprPosition.totalCost).toBeNull();
+    expect(saprPosition.costBasisStatus).toBe('KNOWN');
+    expect(saprPosition.totalCost.amount).toBe('8675');
+    expect(saprPosition.averageCost.amount).toBe('3.47');
 
     // State: synthetic account hidden; realized result is audited per disposal.
     const state = await request(app.getHttpServer())
@@ -328,11 +335,16 @@ describe('API: APP-23D-R3B-R3 transfer cost confirmation (test DB only)', () => 
     expect(itsaDisposal.details.costBasisRemoved.amount).toBe('1616');
     expect(itsaDisposal.details.realizedGainLoss.amount).toBe('1604');
     expect(itsaDisposal.details.status).toBe('KNOWN');
+    // APP-25A-A: the historical disposals of JHSF3/SAPR4 are now priceable from
+    // their VERIFIED evidence via the read-only overlay (no persisted row).
     const jhsfDisposal = realizedItems.find((item) => item.assetId === jhsf.assetId)!;
-    expect(jhsfDisposal.details.status).toBe('INCOMPLETE');
+    expect(jhsfDisposal.details.status).toBe('KNOWN');
+    expect(jhsfDisposal.details.costBasisRemoved.amount).toBe('1496');
+    expect(jhsfDisposal.details.realizedGainLoss.amount).toBe('1148');
     const saprDisposal = realizedItems.find((item) => item.assetId === sapr.assetId)!;
-    expect(saprDisposal.details.status).toBe('INCOMPLETE');
-    expect(saprDisposal.details.costBasisRemoved).toBeNull();
+    expect(saprDisposal.details.status).toBe('KNOWN');
+    expect(saprDisposal.details.costBasisRemoved.amount).toBe('2776');
+    expect(saprDisposal.details.realizedGainLoss.amount).toBe('3664');
 
     // History: no synthetic transfer legs exposed.
     const transferHistory = await request(app.getHttpServer())
@@ -360,14 +372,16 @@ describe('API: APP-23D-R3B-R3 transfer cost confirmation (test DB only)', () => 
     // JHSF3 remains untouched.
     const jhsfPreview = await request(app.getHttpServer())
       .post(
-        `/api/v1/portfolios/${portfolioId}/performance/transfer-evidence/${(
-          await request(app.getHttpServer())
-            .get(`/api/v1/portfolios/${portfolioId}/performance/transfer-evidence`)
-            .set('Authorization', `Bearer ${token}`)
-            .expect(200)
-        ).body.data.records.find(
-          (record: { asset: { ticker: string } }) => record.asset.ticker === 'JHSF3',
-        ).gapId}/preview`,
+        `/api/v1/portfolios/${portfolioId}/performance/transfer-evidence/${
+          (
+            await request(app.getHttpServer())
+              .get(`/api/v1/portfolios/${portfolioId}/performance/transfer-evidence`)
+              .set('Authorization', `Bearer ${token}`)
+              .expect(200)
+          ).body.data.records.find(
+            (record: { asset: { ticker: string } }) => record.asset.ticker === 'JHSF3',
+          ).gapId
+        }/preview`,
       )
       .set('Authorization', `Bearer ${token}`)
       .send({})

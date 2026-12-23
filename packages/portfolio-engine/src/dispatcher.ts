@@ -15,6 +15,7 @@ import {
   ExpenseTransaction,
   SubscriptionTransaction,
   ReceiptConversionTransaction,
+  OpeningPositionTransaction,
 } from '@atlas/domain';
 import {
   DeferredPortfolioEvent,
@@ -76,6 +77,9 @@ export interface InternalPositionState {
   averageCost?: Money;
   currency: Currency;
   costBasisStatus: CostBasisStatus;
+  knownCostQuantity?: Quantity;
+  unknownCostQuantity?: Quantity;
+  knownTotalCost?: Money;
 }
 
 /**
@@ -212,12 +216,19 @@ const buyHandler: TransactionHandler<TradeTransaction> = {
         costBasisStatus: 'KNOWN',
       });
     } else {
-      // Incomplete cost basis remains INCOMPLETE upon subsequent purchases
+      // Incomplete cost basis remains INCOMPLETE upon subsequent purchases,
+      // while preserving known-cost component decomposition (APP-25C-R3-B).
       const newQuantity = currentPos.quantity.add(tx.quantity);
+      const prevKnownQty = currentPos.knownCostQuantity ?? Quantity.zero();
+      const prevUnknownQty = currentPos.unknownCostQuantity ?? currentPos.quantity;
+      const prevKnownCost = currentPos.knownTotalCost ?? Money.zero(tx.currency);
       accountAssets.set(assetKey, {
         quantity: newQuantity,
         currency: tx.currency,
         costBasisStatus: 'INCOMPLETE',
+        knownCostQuantity: prevKnownQty.add(tx.quantity),
+        unknownCostQuantity: prevUnknownQty,
+        knownTotalCost: prevKnownCost.add(acquisitionCost),
       });
     }
 
@@ -343,10 +354,23 @@ const sellHandler: TransactionHandler<TradeTransaction> = {
           costBasisStatus: 'KNOWN',
         });
       } else {
+        const prevUnknownQty = currentPos?.unknownCostQuantity ?? currentQty;
+        const prevKnownQty = currentPos?.knownCostQuantity ?? Quantity.zero();
+        const prevKnownCost = currentPos?.knownTotalCost ?? Money.zero(currentPos?.currency ?? tx.currency);
+        const deductUnknown = tx.quantity.compare(prevUnknownQty) <= 0 ? tx.quantity : prevUnknownQty;
+        const deductKnown = tx.quantity.subtract(deductUnknown);
+        let nextKnownCost = prevKnownCost;
+        if (deductKnown.isPositive() && prevKnownQty.isPositive()) {
+          const knownAvg = prevKnownCost.divide(prevKnownQty);
+          nextKnownCost = prevKnownCost.subtract(knownAvg.multiply(deductKnown));
+        }
         accountAssets.set(assetKey, {
           quantity: newQty,
           currency: currentPos?.currency ?? tx.currency,
           costBasisStatus: 'INCOMPLETE',
+          knownCostQuantity: prevKnownQty.subtract(deductKnown),
+          unknownCostQuantity: prevUnknownQty.subtract(deductUnknown),
+          knownTotalCost: nextKnownCost,
         });
       }
     }
@@ -524,10 +548,23 @@ const transferOutHandler: TransactionHandler<TransferTransaction> = {
           costBasisStatus: 'KNOWN',
         });
       } else {
+        const prevUnknownQty = currentPos?.unknownCostQuantity ?? currentQty;
+        const prevKnownQty = currentPos?.knownCostQuantity ?? Quantity.zero();
+        const prevKnownCost = currentPos?.knownTotalCost ?? Money.zero(currentPos?.currency ?? tx.currency);
+        const deductUnknown = tx.quantity.compare(prevUnknownQty) <= 0 ? tx.quantity : prevUnknownQty;
+        const deductKnown = tx.quantity.subtract(deductUnknown);
+        let nextKnownCost = prevKnownCost;
+        if (deductKnown.isPositive() && prevKnownQty.isPositive()) {
+          const knownAvg = prevKnownCost.divide(prevKnownQty);
+          nextKnownCost = prevKnownCost.subtract(knownAvg.multiply(deductKnown));
+        }
         accountAssets.set(assetKey, {
           quantity: newQty,
           currency: currentPos?.currency ?? tx.currency,
           costBasisStatus: 'INCOMPLETE',
+          knownCostQuantity: prevKnownQty.subtract(deductKnown),
+          unknownCostQuantity: prevUnknownQty.subtract(deductUnknown),
+          knownTotalCost: nextKnownCost,
         });
       }
     }
@@ -623,6 +660,17 @@ const splitHandler: TransactionHandler<SplitTransaction> = {
       averageCost: afterAverageCost,
       currency: currentPos.currency,
       costBasisStatus: status,
+      ...(status === 'INCOMPLETE'
+        ? {
+            knownCostQuantity: currentPos.knownCostQuantity
+              ? currentPos.knownCostQuantity.multiply(tx.factor)
+              : undefined,
+            unknownCostQuantity: (currentPos.unknownCostQuantity ?? beforeQuantity).multiply(
+              tx.factor,
+            ),
+            knownTotalCost: currentPos.knownTotalCost,
+          }
+        : {}),
     });
 
     // 5. Record audit corporate action
@@ -695,6 +743,17 @@ const reverseSplitHandler: TransactionHandler<SplitTransaction> = {
       averageCost: afterAverageCost,
       currency: currentPos.currency,
       costBasisStatus: status,
+      ...(status === 'INCOMPLETE'
+        ? {
+            knownCostQuantity: currentPos.knownCostQuantity
+              ? currentPos.knownCostQuantity.multiply(tx.factor)
+              : undefined,
+            unknownCostQuantity: (currentPos.unknownCostQuantity ?? beforeQuantity).multiply(
+              tx.factor,
+            ),
+            knownTotalCost: currentPos.knownTotalCost,
+          }
+        : {}),
     });
 
     // 5. Record audit corporate action
@@ -1199,6 +1258,68 @@ const receiptConversionHandler: TransactionHandler<ReceiptConversionTransaction>
 };
 
 /**
+ * APP-25C-R3-B — Canonical handler for OPENING_POSITION.
+ * Establishes pre-horizon holdings at reconstructionBoundaryDate without
+ * generating cash outflows, realized gains, or fake purchase semantics.
+ * When `tx.totalCost` is omitted, costBasisStatus is strictly `INCOMPLETE` (NEVER 0).
+ */
+const openingPositionHandler: TransactionHandler<OpeningPositionTransaction> = {
+  handle(ctx, tx) {
+    const accountAssets = ctx.getOrCreateAccountAssets(String(tx.accountId));
+    const assetKey = String(tx.assetId);
+    const currentPos = accountAssets.get(assetKey);
+
+    if (currentPos && currentPos.currency !== tx.currency) {
+      throw new CurrencyMismatchError(currentPos.currency, tx.currency);
+    }
+
+    const prevQty = currentPos?.quantity ?? Quantity.zero();
+    const newQty = prevQty.add(tx.quantity);
+
+    if (tx.totalCost !== undefined && (!currentPos || currentPos.costBasisStatus === 'KNOWN')) {
+      const prevTotalCost = currentPos?.totalCost ?? Money.zero(tx.currency);
+      const newTotalCost = prevTotalCost.add(tx.totalCost);
+      const newAverageCost = newTotalCost.divide(newQty);
+      accountAssets.set(assetKey, {
+        quantity: newQty,
+        totalCost: newTotalCost,
+        averageCost: newAverageCost,
+        currency: tx.currency,
+        costBasisStatus: 'KNOWN',
+      });
+    } else {
+      const prevKnownQty =
+        currentPos?.costBasisStatus === 'KNOWN'
+          ? currentPos.quantity
+          : (currentPos?.knownCostQuantity ?? Quantity.zero());
+      const prevUnknownQty =
+        currentPos?.costBasisStatus === 'KNOWN'
+          ? Quantity.zero()
+          : (currentPos?.unknownCostQuantity ?? prevQty);
+      const prevKnownCost =
+        currentPos?.costBasisStatus === 'KNOWN'
+          ? (currentPos.totalCost ?? Money.zero(tx.currency))
+          : (currentPos?.knownTotalCost ?? Money.zero(tx.currency));
+
+      const addedKnownQty = tx.totalCost !== undefined ? tx.quantity : Quantity.zero();
+      const addedUnknownQty = tx.totalCost !== undefined ? Quantity.zero() : tx.quantity;
+      const addedKnownCost = tx.totalCost ?? Money.zero(tx.currency);
+
+      accountAssets.set(assetKey, {
+        quantity: newQty,
+        currency: tx.currency,
+        costBasisStatus: 'INCOMPLETE',
+        knownCostQuantity: prevKnownQty.add(addedKnownQty),
+        unknownCostQuantity: prevUnknownQty.add(addedUnknownQty),
+        knownTotalCost: prevKnownCost.add(addedKnownCost),
+      });
+    }
+
+    ctx.appliedTransactions.push(tx);
+  },
+};
+
+/**
  * Dispatcher function evaluating a single transaction against the replay context.
  * All 16 transaction types are now exhaustively handled.
  * Utilizes TypeScript exhaustiveness checks (`never`) to prevent unhandled transaction types.
@@ -1249,6 +1370,10 @@ export function dispatchTransaction(ctx: ReplayContext, tx: Transaction): void {
 
     case 'RECEIPT_CONVERSION':
       receiptConversionHandler.handle(ctx, tx as ReceiptConversionTransaction);
+      break;
+
+    case 'OPENING_POSITION':
+      openingPositionHandler.handle(ctx, tx as OpeningPositionTransaction);
       break;
 
     case 'DEPOSIT':

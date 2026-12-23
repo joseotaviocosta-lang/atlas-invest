@@ -23,11 +23,18 @@ export const ManualRefreshButton: React.FC<{ variant?: 'primary' | 'secondary' |
     setFeedback(null);
     try {
       const receipt = await updateMutation.mutateAsync();
-      const updated = receipt.quotesUpdated ?? 0;
-      const requested = receipt.quotesRequested ?? 0;
+      const updated = receipt.quotesUpdated ?? receipt.quotesInserted ?? 0;
+      const requested = receipt.quotesRequested ?? receipt.requestedAssets ?? 0;
       const unpriced = Math.max(0, requested - updated);
+      const rateLimited = receipt.rateLimitedAssets?.length ?? 0;
+      const deferred = receipt.deferredAssets?.length ?? 0;
 
-      if (receipt.status === 'FAILED') {
+      if (rateLimited > 0 || deferred > 0) {
+        setFeedback({
+          message: `Limite do provider atingido: atualização interrompida para evitar requisições desnecessárias (${updated}/${requested} atualizadas). Cotações anteriores preservadas.`,
+          type: 'warning',
+        });
+      } else if (receipt.status === 'FAILED') {
         setFeedback({ message: receipt.message || 'Falha na atualização', type: 'negative' });
       } else if (unpriced > 0 && requested > 0) {
         setFeedback({

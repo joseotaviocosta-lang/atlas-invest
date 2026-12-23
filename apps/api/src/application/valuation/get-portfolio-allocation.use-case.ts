@@ -2,6 +2,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
@@ -30,6 +31,7 @@ import {
   FX_OBSERVATION_REPOSITORY,
 } from '../../database/tokens';
 import { PortfolioAllocationReadModel } from './read-models';
+import { PortfolioLedgerService } from '../portfolios/portfolio-ledger.service';
 
 @Injectable()
 export class GetPortfolioAllocationUseCase {
@@ -44,6 +46,9 @@ export class GetPortfolioAllocationUseCase {
     private readonly marketQuoteRepository: IMarketQuoteRepository,
     @Inject(FX_OBSERVATION_REPOSITORY)
     private readonly fxObservationRepository: IFxObservationRepository,
+    @Optional()
+    @Inject(PortfolioLedgerService)
+    private readonly ledger?: PortfolioLedgerService,
   ) {}
 
   async execute(params: {
@@ -58,7 +63,12 @@ export class GetPortfolioAllocationUseCase {
       });
     }
 
-    const transactions = await this.transactionRepository.findByPortfolioId(params.portfolioId);
+    // APP-25A-A: allocation is a portfolio read model. It must see the same
+    // verified cost-evidence overlay as state/positions/valuation, otherwise
+    // the allocation tab would still report COST_INCOMPLETE.
+    const transactions = this.ledger
+      ? (await this.ledger.load({ portfolioId: params.portfolioId })).transactions
+      : await this.transactionRepository.findByPortfolioId(params.portfolioId);
 
     let replayResult;
     try {

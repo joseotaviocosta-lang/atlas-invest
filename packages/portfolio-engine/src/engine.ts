@@ -183,6 +183,9 @@ function resolveTransferGroupPairs(
 interface AggregatedAssetHolder {
   totalQuantity: Quantity;
   totalCost: Money;
+  knownCostQuantity: Quantity;
+  unknownCostQuantity: Quantity;
+  knownTotalCost: Money;
   currency?: Currency;
   hasIncomplete: boolean;
 }
@@ -214,6 +217,13 @@ function finalizeReplayState(input: {
           averageCost: pos.averageCost,
           currency: pos.currency,
           costBasisStatus: pos.costBasisStatus,
+          ...(pos.costBasisStatus === 'INCOMPLETE' && pos.unknownCostQuantity !== undefined
+            ? {
+                knownCostQuantity: pos.knownCostQuantity ?? Quantity.zero(),
+                unknownCostQuantity: pos.unknownCostQuantity,
+                knownTotalCost: pos.knownTotalCost ?? Money.zero(pos.currency),
+              }
+            : {}),
         });
         accountAssets.set(assetIdStr, assetState);
 
@@ -223,6 +233,9 @@ function finalizeReplayState(input: {
           agg = {
             totalQuantity: Quantity.zero(),
             totalCost: Money.zero(pos.currency),
+            knownCostQuantity: Quantity.zero(),
+            unknownCostQuantity: Quantity.zero(),
+            knownTotalCost: Money.zero(pos.currency),
             currency: pos.currency,
             hasIncomplete: false,
           };
@@ -241,8 +254,19 @@ function finalizeReplayState(input: {
         agg.totalQuantity = agg.totalQuantity.add(pos.quantity);
         if (pos.costBasisStatus === 'INCOMPLETE' || !pos.totalCost) {
           agg.hasIncomplete = true;
+          agg.knownCostQuantity = agg.knownCostQuantity.add(
+            pos.knownCostQuantity ?? Quantity.zero(),
+          );
+          agg.unknownCostQuantity = agg.unknownCostQuantity.add(
+            pos.unknownCostQuantity ?? pos.quantity,
+          );
+          if (pos.knownTotalCost) {
+            agg.knownTotalCost = agg.knownTotalCost.add(pos.knownTotalCost);
+          }
         } else {
           agg.totalCost = agg.totalCost.add(pos.totalCost);
+          agg.knownCostQuantity = agg.knownCostQuantity.add(pos.quantity);
+          agg.knownTotalCost = agg.knownTotalCost.add(pos.totalCost);
         }
       }
     }
@@ -299,6 +323,13 @@ function finalizeReplayState(input: {
           averageCost,
           currency: agg.currency,
           costBasisStatus,
+          ...(!isKnown && agg.unknownCostQuantity.isPositive()
+            ? {
+                knownCostQuantity: agg.knownCostQuantity,
+                unknownCostQuantity: agg.unknownCostQuantity,
+                knownTotalCost: agg.knownTotalCost,
+              }
+            : {}),
         }),
       );
     }

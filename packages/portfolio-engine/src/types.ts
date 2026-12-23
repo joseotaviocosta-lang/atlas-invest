@@ -199,6 +199,15 @@ export interface AssetState {
   readonly averageCost?: Money;
   readonly currency?: Currency;
   readonly costBasisStatus: CostBasisStatus;
+  /**
+   * APP-25C-R3-B — Optional partial cost-basis decomposition populated when
+   * `costBasisStatus === 'INCOMPLETE'` and known-cost shares coexist with
+   * unknown-cost shares (e.g. unknown OPENING_POSITION + later KNOWN BUY).
+   * Aggregate `totalCost` and `averageCost` remain strictly `undefined`.
+   */
+  readonly knownCostQuantity?: Quantity;
+  readonly unknownCostQuantity?: Quantity;
+  readonly knownTotalCost?: Money;
 }
 
 /**

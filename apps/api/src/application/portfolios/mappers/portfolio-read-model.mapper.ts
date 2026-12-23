@@ -7,7 +7,7 @@ import {
   CashFlowEvent,
   CashFlowSummary,
 } from '@atlas/portfolio-engine';
-import { Currency, Money } from '@atlas/domain';
+import { Currency, Money, OpeningPositionTransaction } from '@atlas/domain';
 import { BadRequestException } from '@nestjs/common';
 import {
   PortfolioStateReadModel,
@@ -368,6 +368,35 @@ export class PortfolioReadModelMapper {
       }
     }
 
+    // 6. Historical Opening Positions (APP-25C-R3-B)
+    if (!options.type) {
+      for (const tx of result.appliedTransactions) {
+        if (tx.type !== 'OPENING_POSITION') continue;
+        const opening = tx as OpeningPositionTransaction;
+        allItems.push({
+          id: `op_${opening.id}`,
+          kind: 'OPENING_POSITION',
+          transactionId: String(opening.id),
+          tradeDate: opening.reconstructionBoundaryDate.toString(),
+          accountId: String(opening.accountId),
+          assetId: String(opening.assetId),
+          currency: opening.currency,
+          details: {
+            type: 'OPENING_POSITION',
+            reconstructionBoundaryDate: opening.reconstructionBoundaryDate.toString(),
+            quantity: opening.quantity.value,
+            totalCost: opening.totalCost
+              ? { amount: opening.totalCost.amount, currency: opening.totalCost.currency }
+              : null,
+            costBasisStatus: opening.totalCost ? 'KNOWN' : 'INCOMPLETE',
+            provider: opening.provider ?? null,
+            source: opening.source,
+            notes: opening.notes ?? null,
+          },
+        });
+      }
+    }
+
     // Filter by criteria
     let filtered = allItems.filter(
       (item) => !hiding.hiddenTransactionIds?.has(item.transactionId),
@@ -436,6 +465,20 @@ export class PortfolioReadModelMapper {
       averageCost: pos.averageCost
         ? { amount: pos.averageCost.amount, currency: pos.averageCost.currency }
         : null,
+      ...(pos.knownCostQuantity !== undefined
+        ? { knownCostQuantity: pos.knownCostQuantity.value }
+        : {}),
+      ...(pos.unknownCostQuantity !== undefined
+        ? { unknownCostQuantity: pos.unknownCostQuantity.value }
+        : {}),
+      ...(pos.knownTotalCost !== undefined
+        ? {
+            knownTotalCost: {
+              amount: pos.knownTotalCost.amount,
+              currency: pos.knownTotalCost.currency,
+            },
+          }
+        : {}),
     };
   }
 

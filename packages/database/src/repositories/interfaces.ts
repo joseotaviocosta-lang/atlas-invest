@@ -1517,6 +1517,17 @@ export interface IMarketQuoteRepository {
     assetIds: readonly string[],
     provider?: string,
   ): Promise<Map<string, MarketQuoteRecordRow>>;
+  /**
+   * APP-26H-R1-HV01/HV06 — eligible quote as-of an economic reference date:
+   * latest structurally valid row with tradingDate <= referenceDate per asset.
+   * Deterministic tie-break: tradingDate DESC, provider ASC, id DESC.
+   * Never returns a future-dated row when an earlier eligible row exists.
+   */
+  findLatestAsOfByAssets(
+    assetIds: readonly string[],
+    referenceDate: LocalDate,
+    provider?: string,
+  ): Promise<Map<string, MarketQuoteRecordRow>>;
   findByAssetDate(
     assetId: string,
     tradingDate: LocalDate,
@@ -1544,6 +1555,46 @@ export interface IMarketQuoteRepository {
     revision?: MarketQuoteRevisionRecordRow;
   }>;
   listRevisions(marketQuoteId: string): Promise<MarketQuoteRevisionRecordRow[]>;
+}
+
+// ============================================================================
+// APP-26H-R2-R1 — Versioned analytical taxonomy classifications (migration 67)
+// ============================================================================
+
+export interface AssetTaxonomyClassificationRow {
+  id: string;
+  assetId: string;
+  dimension: string;
+  value: string;
+  state: string;
+  effectiveFrom: string | null;
+  fingerprint: string;
+  supersedesId: string | null;
+  createdAt: Date;
+}
+
+export interface AssetTaxonomyApplyRecord {
+  assetId: string;
+  dimension: string;
+  value: string;
+  effectiveFrom: string | null;
+  fingerprint: string;
+}
+
+export type AssetTaxonomyApplyOutcome = 'APPLIED' | 'IDEMPOTENT' | 'CONFLICT';
+
+export interface IAssetTaxonomyClassificationRepository {
+  getIdentity(): Promise<{ database: string; clusterId: string; schemaVersion: number }>;
+  findActive(assetIds: readonly string[], dimension?: string): Promise<AssetTaxonomyClassificationRow[]>;
+  listByAsset(assetId: string): Promise<AssetTaxonomyClassificationRow[]>;
+  /** Atomically supersedes + inserts the whole manifest in ONE transaction. */
+  applyManifest(records: readonly AssetTaxonomyApplyRecord[]): Promise<
+    { assetId: string; dimension: string; outcome: AssetTaxonomyApplyOutcome }[]
+  >;
+  /** Superseding variant: different ACTIVE value supersedes instead of conflicting. */
+  applyManifestSuperseding(records: readonly AssetTaxonomyApplyRecord[]): Promise<
+    { assetId: string; dimension: string; outcome: AssetTaxonomyApplyOutcome }[]
+  >;
 }
 
 // ============================================================================

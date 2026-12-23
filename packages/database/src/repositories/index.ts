@@ -63,3 +63,7 @@ export * from './attention-signal.repository';
 export * from './attention-preference.repository';
 export * from './briefing-preference.repository';
 export * from './radar-saved-view.repository';
+export * from './income-event-revision.repository';
+export * from './income-assisted.repository';
+export * from './income-provider-observation.repository';
+export * from './asset-taxonomy-classification.repository';

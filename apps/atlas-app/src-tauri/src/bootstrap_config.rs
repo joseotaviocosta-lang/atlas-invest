@@ -29,6 +29,41 @@ impl DesktopLocalRuntimeConfig {
             PG_PORT
         )
     }
+
+    /// APP-26E — Scratch-mode overrides (process env only, never persisted).
+    /// Default (variables ausentes): comportamento histórico Owner intacto.
+    /// ATLAS_DESKTOP_DB_NAME só é honrado com nome válido; o guard positivo
+    /// do backend (APP-26D-R2-R1) permanece a autoridade final de escrita.
+    pub fn desktop_database_name() -> String {
+        match std::env::var("ATLAS_DESKTOP_DB_NAME") {
+            Ok(name)
+                if !name.is_empty()
+                    && name.len() <= 63
+                    && name
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+                    && name.chars().next().map(|c| c.is_ascii_lowercase() || c == '_').unwrap_or(false) =>
+            {
+                name
+            }
+            _ => "atlas_local".to_string(),
+        }
+    }
+
+    pub fn desktop_database_url() -> String {
+        format!(
+            "postgresql://atlas:atlas@127.0.0.1:{}/{}?schema=public",
+            PG_PORT,
+            Self::desktop_database_name()
+        )
+    }
+
+    pub fn api_port() -> u16 {
+        match std::env::var("ATLAS_DESKTOP_API_PORT") {
+            Ok(v) => v.trim().parse::<u16>().ok().filter(|p| *p != 0).unwrap_or(API_PORT),
+            Err(_) => API_PORT,
+        }
+    }
 }
 
 /// Minimal Windows/system environment variables required for Node.js, Prisma, and WinRT child processes.
@@ -72,7 +107,9 @@ pub fn apply_clean_node_env(
     }
 
     if include_port {
-        cmd.env("PORT", API_PORT.to_string());
+        let port = DesktopLocalRuntimeConfig::api_port().to_string();
+        cmd.env("PORT", &port);
+        cmd.env("API_PORT", &port);
     }
 
     cmd.env("NODE_ENV", DesktopLocalRuntimeConfig::NODE_ENV);
@@ -83,8 +120,29 @@ pub fn apply_clean_node_env(
     cmd.env("EMAIL_PROVIDER", DesktopLocalRuntimeConfig::EMAIL_PROVIDER);
     cmd.env(
         "DATABASE_URL",
-        DesktopLocalRuntimeConfig::local_database_url(),
+        DesktopLocalRuntimeConfig::desktop_database_url(),
     );
+    // APP-26E: forward positive-scratch guard vars ONLY when the operator
+    // set them on this desktop process (owner launches never set them).
+    for key in [
+        "ATLAS_ASSISTED_INCOME_WRITE",
+        "ATLAS_ASSISTED_WRITE_SCRATCH_DB",
+        "ATLAS_ASSISTED_WRITE_SCRATCH_CLUSTER_ID",
+        // APP-26H: market-update authorization flags forwarded only when the
+        // launcher explicitly sets them (owner launches never set them).
+        "ATLAS_ALLOW_SYNTHETIC_MARKET_UPDATE",
+        "ATLAS_MARKET_UPDATE_ENABLED",
+        // APP-26H-R1-R2: operational budget caps forwarded only when explicitly set.
+        "ATLAS_MARKET_UPDATE_MAX_HTTP_REQUESTS",
+        "ATLAS_MARKET_UPDATE_MAX_ASSETS",
+        "BRAPI_BATCH_SIZE",
+    ] {
+        if let Ok(val) = std::env::var(key) {
+            if !val.is_empty() {
+                cmd.env(key, val);
+            }
+        }
+    }
     cmd.env(
         "JWT_ACCESS_SECRET",
         DesktopLocalRuntimeConfig::JWT_ACCESS_SECRET,

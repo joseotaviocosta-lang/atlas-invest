@@ -126,6 +126,29 @@ export class PrismaMarketQuoteRepository implements IMarketQuoteRepository {
     return map;
   }
 
+  async findLatestAsOfByAssets(
+    assetIds: readonly string[],
+    referenceDate: LocalDate,
+    provider?: string,
+  ): Promise<Map<string, MarketQuoteRecordRow>> {
+    const map = new Map<string, MarketQuoteRecordRow>();
+    if (assetIds.length === 0) return map;
+    const refJs = new Date(Date.UTC(referenceDate.year, referenceDate.month - 1, referenceDate.day));
+    for (const assetId of assetIds) {
+      const row = await this.prisma.marketQuoteRecord.findFirst({
+        where: {
+          assetId,
+          tradingDate: { lte: refJs },
+          close: { gt: 0 },
+          ...(provider ? { provider } : {}),
+        },
+        orderBy: [{ tradingDate: 'desc' }, { provider: 'asc' }, { id: 'desc' }],
+      });
+      if (row) map.set(assetId, this.mapQuoteRow(row));
+    }
+    return map;
+  }
+
   async findByAssetDate(
     assetId: string,
     tradingDate: LocalDate,

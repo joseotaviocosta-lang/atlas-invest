@@ -97,12 +97,13 @@ describe('Phase 5R-D: income intelligence boundaries', () => {
     );
   });
 
-  it('zero migrations: no new persistence for income', () => {
+  it('migrations: APP-26D-R2 additive assisted-candidates migration is last', () => {
     const migrations = fs
       .readdirSync(path.join(rootDir, 'packages/database/prisma/migrations'))
-      .filter((entry) => /^\d/.test(entry));
-    expect(migrations).toHaveLength(62);
-    expect(migrations[migrations.length - 1]).toContain('add_radar_saved_views');
+      .filter((entry) => /^\d/.test(entry))
+      .sort();
+    expect(migrations).toHaveLength(66);
+    expect(migrations[migrations.length - 1]).toContain('add_income_assisted_candidates');
   });
 
   it('no yield, forecast, score or advice language in the stack', () => {

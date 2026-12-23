@@ -1,4 +1,4 @@
-﻿import { Module, Global } from '@nestjs/common';
+import { Module, Global } from '@nestjs/common';
 import {
   getPrismaClient,
   PortfolioRepository,
@@ -42,6 +42,7 @@ import {
   TaxReminderPreferencesRepository,
   TaxPeriodCloseRepository,
   PrismaMarketQuoteRepository,
+  PrismaAssetTaxonomyClassificationRepository,
   PrismaBenchmarkObservationRepository,
   PrismaFxObservationRepository,
   PrismaCalendarRepository,
@@ -61,6 +62,10 @@ import {
   PrivacyRepository,
   MarketIntelligenceRepository,
   PortfolioNewsStateRepository,
+  IncomeEventRevisionRepository,
+  IncomeEventObservationRepository,
+  IncomeProviderSyncRunRepository,
+  IncomeAssistedRepository,
 } from '@atlas/database';
 import {
   PRISMA_CLIENT,
@@ -115,6 +120,7 @@ import {
   CONTRIBUTION_PLAN_LINK_REPOSITORY,
   CONTRIBUTION_GOAL_REPOSITORY,
   MARKET_QUOTE_REPOSITORY,
+  ASSET_TAXONOMY_CLASSIFICATION_REPOSITORY,
   BENCHMARK_OBSERVATION_REPOSITORY,
   FX_OBSERVATION_REPOSITORY,
   CALENDAR_REPOSITORY,
@@ -124,6 +130,10 @@ import {
   PRIVACY_REPOSITORY,
   MARKET_INTELLIGENCE_REPOSITORY,
   PORTFOLIO_NEWS_STATE_REPOSITORY,
+  INCOME_EVENT_REVISION_REPOSITORY,
+  INCOME_EVENT_OBSERVATION_REPOSITORY,
+  INCOME_PROVIDER_SYNC_RUN_REPOSITORY,
+  INCOME_ASSISTED_REPOSITORY,
 } from './tokens';
 
 type AtlasPrismaClient = ReturnType<typeof getPrismaClient>;
@@ -391,6 +401,11 @@ type AtlasPrismaClient = ReturnType<typeof getPrismaClient>;
       inject: [PRISMA_CLIENT],
     },
     {
+      provide: ASSET_TAXONOMY_CLASSIFICATION_REPOSITORY,
+      useFactory: (prisma: AtlasPrismaClient) => new PrismaAssetTaxonomyClassificationRepository(prisma),
+      inject: [PRISMA_CLIENT],
+    },
+    {
       provide: BENCHMARK_OBSERVATION_REPOSITORY,
       useFactory: (prisma: AtlasPrismaClient) => new PrismaBenchmarkObservationRepository(prisma),
       inject: [PRISMA_CLIENT],
@@ -435,6 +450,27 @@ type AtlasPrismaClient = ReturnType<typeof getPrismaClient>;
       useFactory: (prisma: AtlasPrismaClient) => new PortfolioNewsStateRepository(prisma),
       inject: [PRISMA_CLIENT],
     },
+    {
+      provide: INCOME_EVENT_REVISION_REPOSITORY,
+      useFactory: (prisma: AtlasPrismaClient) => new IncomeEventRevisionRepository(prisma),
+      inject: [PRISMA_CLIENT],
+    },
+    {
+      provide: INCOME_EVENT_OBSERVATION_REPOSITORY,
+      useFactory: (prisma: AtlasPrismaClient) => new IncomeEventObservationRepository(prisma),
+      inject: [PRISMA_CLIENT],
+    },
+    {
+      provide: INCOME_PROVIDER_SYNC_RUN_REPOSITORY,
+      useFactory: (prisma: AtlasPrismaClient) => new IncomeProviderSyncRunRepository(prisma),
+      inject: [PRISMA_CLIENT],
+    },
+    {
+      provide: INCOME_ASSISTED_REPOSITORY,
+      useFactory: (prisma: AtlasPrismaClient) => new IncomeAssistedRepository(prisma),
+      inject: [PRISMA_CLIENT],
+    },
+    // exports are declared in the exports array below
   ],
   exports: [
     PRISMA_CLIENT,
@@ -489,6 +525,7 @@ type AtlasPrismaClient = ReturnType<typeof getPrismaClient>;
     TAX_REMINDER_PREFERENCES_REPOSITORY,
     TAX_PERIOD_CLOSE_REPOSITORY,
     MARKET_QUOTE_REPOSITORY,
+    ASSET_TAXONOMY_CLASSIFICATION_REPOSITORY,
     BENCHMARK_OBSERVATION_REPOSITORY,
     FX_OBSERVATION_REPOSITORY,
     CALENDAR_REPOSITORY,
@@ -498,6 +535,10 @@ type AtlasPrismaClient = ReturnType<typeof getPrismaClient>;
     PRIVACY_REPOSITORY,
     MARKET_INTELLIGENCE_REPOSITORY,
     PORTFOLIO_NEWS_STATE_REPOSITORY,
+    INCOME_EVENT_REVISION_REPOSITORY,
+    INCOME_EVENT_OBSERVATION_REPOSITORY,
+    INCOME_PROVIDER_SYNC_RUN_REPOSITORY,
+    INCOME_ASSISTED_REPOSITORY,
   ],
 })
 export class DatabaseModule {}

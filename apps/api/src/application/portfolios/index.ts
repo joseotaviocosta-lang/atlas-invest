@@ -15,6 +15,8 @@ export * from './portfolio-position-intelligence.use-case';
 export * from './portfolio-position-intelligence.compose';
 export * from './get-portfolio-composition.use-case';
 export * from './get-portfolio-income.use-case';
+export * from './get-canonical-income.use-case';
+export * from './assisted-income-candidates.use-case';
 export * from './get-portfolio-data-quality.use-case';
 export * from './portfolio-data-quality.compose';
 export * from './get-portfolio-maintenance.use-case';

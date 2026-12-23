@@ -12,6 +12,8 @@ import { PortfolioContributionCalendarController } from './portfolio-contributio
 import { PortfolioPositionIntelligenceController } from './portfolio-position-intelligence.controller';
 import { PortfolioCompositionController } from './portfolio-composition.controller';
 import { PortfolioIncomeController } from './portfolio-income.controller';
+import { CanonicalIncomeController } from './canonical-income.controller';
+import { AssistedIncomeController } from './assisted-income.controller';
 import { PortfolioDataQualityController } from './portfolio-data-quality.controller';
 import { PortfolioMaintenanceController } from './portfolio-maintenance.controller';
 import { PortfolioOperationsController } from './portfolio-operations.controller';
@@ -42,6 +44,8 @@ import { PortfolioMonthlyProgressController } from './portfolio-monthly-progress
     PortfolioPositionIntelligenceController,
     PortfolioCompositionController,
     PortfolioIncomeController,
+    CanonicalIncomeController,
+    AssistedIncomeController,
     PortfolioDataQualityController,
     PortfolioMaintenanceController,
     PortfolioOperationsController,

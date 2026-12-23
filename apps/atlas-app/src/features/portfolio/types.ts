@@ -238,6 +238,11 @@ export interface IngestionReceiptDto {
   quotesStale: number;
   status: 'SUCCESS' | 'PARTIAL' | 'FAILED' | 'EMPTY';
   message?: string;
+  // APP-26H-R1-HV01 — real backend receipt fields when present
+  rateLimitedAssets?: string[];
+  deferredAssets?: string[];
+  quotesInserted?: number;
+  requestedAssets?: number;
 }
 
 // ---------------------------------------------------------------------------

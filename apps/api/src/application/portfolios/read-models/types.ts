@@ -20,6 +20,9 @@ export interface PortfolioPositionReadModel {
   readonly currency?: string;
   readonly totalCost: MoneyReadModel | null;
   readonly averageCost: MoneyReadModel | null;
+  readonly knownCostQuantity?: string;
+  readonly unknownCostQuantity?: string;
+  readonly knownTotalCost?: MoneyReadModel | null;
 }
 
 export interface RealizedSummaryReadModel {
@@ -112,7 +115,12 @@ export interface PortfolioPositionsReadModel {
 }
 
 export type PortfolioHistoryKind =
-  'REALIZED_DISPOSAL' | 'INCOME' | 'CASH_FLOW' | 'CORPORATE_ACTION' | 'TRANSFER';
+  | 'REALIZED_DISPOSAL'
+  | 'INCOME'
+  | 'CASH_FLOW'
+  | 'CORPORATE_ACTION'
+  | 'TRANSFER'
+  | 'OPENING_POSITION';
 
 export interface PortfolioHistoryItemReadModel {
   readonly id: string;

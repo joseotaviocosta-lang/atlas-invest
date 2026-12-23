@@ -87,8 +87,13 @@ export class GetTransferEvidenceUseCase {
       };
     }
 
+    // Evidence discovery reports persisted state only: a read-model overlay
+    // must never look like a canonical reconstruction written to the ledger.
     const effective = this.ledger
-      ? await this.ledger.load({ portfolioId: params.portfolioId })
+      ? await this.ledger.load({
+          portfolioId: params.portfolioId,
+          includeCostEvidenceOverlay: false,
+        })
       : { transactions, applied: [] };
     const reconstructionsByTransfer = new Map(
       effective.applied.map((item) => [item.sourceTransferTransactionId, item] as const),
@@ -143,17 +148,13 @@ export class GetTransferEvidenceUseCase {
         return String(candidate.assetId) === String(tx.assetId);
       });
       const totalAcquisitionQuantity = acquisitions.reduce(
-        (acc, candidate) =>
-          acc.add((candidate as unknown as { quantity: Quantity }).quantity),
+        (acc, candidate) => acc.add((candidate as unknown as { quantity: Quantity }).quantity),
         Quantity.from('0'),
       );
       const transferQuantity = (tx as unknown as { quantity: Quantity }).quantity;
       const transferShare = totalAcquisitionQuantity.isZero()
         ? null
-        : transferQuantity
-            .divide(totalAcquisitionQuantity)
-            .multiply(Quantity.from('100'))
-            .value;
+        : transferQuantity.divide(totalAcquisitionQuantity).multiply(Quantity.from('100')).value;
 
       const accountPosition = currentReplay.state.accounts
         .get(String(tx.accountId))
@@ -164,10 +165,8 @@ export class GetTransferEvidenceUseCase {
           (transfer) => String(transfer.transactionId) === String(tx.id),
         ) ?? null;
 
-      const impactedMetrics =
-        tx.tradeDate.toString() <= today ? IMPACTED_METRICS : [];
-      const affectedPresets =
-        tx.tradeDate.toString() <= today ? AFFECTED_PRESETS : [];
+      const impactedMetrics = tx.tradeDate.toString() <= today ? IMPACTED_METRICS : [];
+      const affectedPresets = tx.tradeDate.toString() <= today ? AFFECTED_PRESETS : [];
 
       records.push(
         deriveTransferEvidence({
@@ -212,9 +211,7 @@ export class GetTransferEvidenceUseCase {
               appliedUnitCost: Money.from(
                 applied.declaredTotalCost,
                 applied.currency as Currency,
-              )
-                .divide(Quantity.from(applied.quantityCovered))
-                .amount,
+              ).divide(Quantity.from(applied.quantityCovered)).amount,
               acquisitionDate: applied.acquisitionDate,
               evidenceStrength: applied.evidenceStrength ?? 'OWNER_DECLARATION_ONLY',
               documentaryStatus: applied.documentaryStatus ?? 'PRIMARY_DOCUMENT_ABSENT',
@@ -240,4 +237,3 @@ export class GetTransferEvidenceUseCase {
     };
   }
 }
-

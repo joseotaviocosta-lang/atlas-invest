@@ -11,6 +11,12 @@ import {
   isValidUUID,
   resolveCurrentTicker,
 } from '@atlas/domain';
+import {
+  ProviderCircuitBreaker,
+  HttpBudgetExhaustedError,
+  instrumentedFetch,
+  parseRetryAfter,
+} from './resilience';
 
 export const MARKET_DATA_VERSION = '0.1.0';
 
@@ -66,7 +72,12 @@ export const MARKET_DATA_ERROR_CODES = [
   'MARKET_DATA.INVALID_TIMESTAMP',
   'MARKET_DATA.BATCH_LIMIT_EXCEEDED',
   'MARKET_DATA.INVALID_ASSET_ID',
+  // APP-26H-R1-HV01 — resilience outcomes (never dispatched / dispatch denied)
+  'MARKET_DATA.CIRCUIT_OPEN',
+  'MARKET_DATA.BUDGET_EXHAUSTED',
 ] as const;
+
+export * from './resilience';
 export type MarketDataErrorCode = (typeof MARKET_DATA_ERROR_CODES)[number];
 
 /**
@@ -653,6 +664,8 @@ export interface UnavailableQuote {
   assetId: string;
   code: MarketDataErrorCode;
   retryable: boolean;
+  /** APP-26H-R1-HV01 — parsed Retry-After (seconds) when provider sent a valid one on 429. */
+  retryAfterSeconds?: number;
 }
 
 /**
@@ -663,6 +676,11 @@ export interface UnavailableQuote {
 export interface BatchQuoteResult {
   quotes: MarketQuote[];
   unavailable: UnavailableQuote[];
+  /** APP-26H-R1-R2 — last RateLimit-Remaining header observed (provider-reported, may be null). */
+  quotaRemaining?: string | null;
+  quotaReset?: string | null;
+  /** APP-26H-R1-R2 — X-Brapi-Concurrency-Limit header when present (429 concurrency). */
+  quotaConcurrencyLimit?: string | null;
 }
 
 export function createEmptyBatchResult(): BatchQuoteResult {
@@ -1822,6 +1840,17 @@ export interface BrapiAdapterOptions {
   baseUrl?: string;
   timeoutMs?: number;
   fetchFn?: typeof fetch;
+  /** APP-26H-R1-HV01 — per-instance circuit breaker (default: new breaker). */
+  circuitBreaker?: ProviderCircuitBreaker;
+  /** Max Retry-After wait accepted for the single internal 429 retry (default 5000ms). */
+  maxRetryWaitMs?: number;
+  /**
+   * APP-26H-R1-R2 — symbols per HTTP request (official comma batch).
+   * Plan-dependent (Free=1, Startup=10, Pro=20, Business=100); default 1.
+   * Falls back to env BRAPI_BATCH_SIZE when not provided.
+   */
+  batchSize?: number;
+  now?: () => number;
 }
 
 /**
@@ -1848,9 +1877,19 @@ export class BrapiProviderAdapter implements MarketDataProvider {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
   private readonly fetchFn: typeof fetch;
+  private readonly circuitBreaker: ProviderCircuitBreaker;
+  private readonly maxRetryWaitMs: number;
+  private readonly batchSize: number;
+  private readonly now: () => number;
 
   constructor(options: BrapiAdapterOptions = {}) {
     this.token = options.token ?? resolveBrapiToken();
+    this.circuitBreaker = options.circuitBreaker ?? new ProviderCircuitBreaker();
+    this.maxRetryWaitMs = options.maxRetryWaitMs ?? 5000;
+    const envBatch = Number.parseInt(process.env.BRAPI_BATCH_SIZE ?? '', 10);
+    const requested = options.batchSize ?? (Number.isFinite(envBatch) && envBatch > 0 ? envBatch : 1);
+    this.batchSize = Math.min(100, Math.max(1, Math.floor(requested)));
+    this.now = options.now ?? (() => Date.now());
     this.baseUrl = (
       options.baseUrl ??
       process.env.BRAPI_BASE_URL ??
@@ -1893,148 +1932,205 @@ export class BrapiProviderAdapter implements MarketDataProvider {
     );
   }
 
-  async getQuotes(refs: readonly MarketDataAssetRef[]): Promise<BatchQuoteResult> {
+    async getQuotes(refs: readonly MarketDataAssetRef[]): Promise<BatchQuoteResult> {
     if (refs.length === 0) return createEmptyBatchResult();
     const result: BatchQuoteResult = createEmptyBatchResult();
 
+    // APP-26H-R1-R2/R06 — real batch transport (officially documented):
+    // GET /quote/{SYM1,SYM2,...} counts as ONE HTTP request; results are
+    // matched by returned symbol identity, never by array position.
+    // batchSize is plan-dependent (Free=1, Startup=10, Pro=20, Business=100);
+    // the local subscription plan is NOT proven, so callers configure it
+    // explicitly (default 1 = legacy per-symbol path).
+    const seen = new Set<string>();
+    const resolved: { ref: MarketDataAssetRef; symbol: string }[] = [];
     for (const ref of refs) {
+      if (seen.has(ref.assetId)) continue;
+      seen.add(ref.assetId);
       try {
         const symbolObj = resolveMarketDataSymbol(ref, 'BRAPI');
-        const symbol = symbolObj.providerSymbol;
+        resolved.push({ ref, symbol: symbolObj.providerSymbol });
+      } catch (err) {
+        const code = err instanceof MarketDataError ? err.code : 'MARKET_DATA.INVALID_RESPONSE';
+        result.unavailable.push({ assetId: ref.assetId, code, retryable: false });
+      }
+    }
 
-        const url = new URL(`${this.baseUrl}/quote/${encodeURIComponent(symbol)}`);
+    const headers: Record<string, string> = {
+      'User-Agent': 'Atlas-Invest/0.1.0',
+      Accept: 'application/json',
+    };
+    if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
 
-        const headers: Record<string, string> = {
-          'User-Agent': 'Atlas-Invest/0.1.0',
-          Accept: 'application/json',
-        };
-        if (this.token) {
-          headers['Authorization'] = `Bearer ${this.token}`;
+    for (let start = 0; start < resolved.length; start += this.batchSize) {
+      const chunk = resolved.slice(start, start + this.batchSize);
+      const chunkSymbols = chunk.map((c) => c.symbol);
+
+      if (!this.circuitBreaker.tryAcquire()) {
+        for (const { ref } of chunk) {
+          result.unavailable.push({ assetId: ref.assetId, code: 'MARKET_DATA.CIRCUIT_OPEN', retryable: true });
         }
+        continue;
+      }
 
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
-
-        let res: Response;
-        try {
-          res = await this.fetchFn(url.toString(), {
-            method: 'GET',
-            headers,
-            signal: controller.signal,
-          });
-        } catch (fetchErr: unknown) {
-          clearTimeout(timeout);
-          const isTimeout = fetchErr instanceof Error && fetchErr.name === 'AbortError';
+      const url = new URL(`${this.baseUrl}/quote/${chunkSymbols.map((s) => encodeURIComponent(s)).join(',')}`);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+      let res: Response;
+      try {
+        res = await instrumentedFetch(this.fetchFn, url.toString(), {
+          method: 'GET',
+          headers,
+          signal: controller.signal,
+        });
+      } catch (fetchErr: unknown) {
+        clearTimeout(timeout);
+        if (fetchErr instanceof HttpBudgetExhaustedError) {
+          for (const { ref } of chunk) {
+            result.unavailable.push({ assetId: ref.assetId, code: 'MARKET_DATA.BUDGET_EXHAUSTED', retryable: false });
+          }
+          continue;
+        }
+        this.circuitBreaker.recordOtherFailure();
+        const isTimeout = fetchErr instanceof Error && fetchErr.name === 'AbortError';
+        for (const { ref } of chunk) {
           result.unavailable.push({
             assetId: ref.assetId,
             code: isTimeout ? 'MARKET_DATA.TIMEOUT' : 'MARKET_DATA.PROVIDER_UNAVAILABLE',
             retryable: true,
           });
-          continue;
         }
-        clearTimeout(timeout);
+        continue;
+      }
+      clearTimeout(timeout);
+      result.quotaRemaining = res.headers.get('ratelimit-remaining');
+      result.quotaReset = res.headers.get('ratelimit-reset');
+      result.quotaConcurrencyLimit = res.headers.get('x-brapi-concurrency-limit');
 
-        if (res.status === 401 || res.status === 403) {
-          const body = (await res.json().catch(() => ({}))) as { message?: string; code?: string };
-          const isMissingToken = body.code === 'MISSING_TOKEN' || !this.token;
+      if (res.status === 401 || res.status === 403) {
+        this.circuitBreaker.recordOtherFailure();
+        const body = (await res.json().catch(() => ({}))) as { message?: string; code?: string };
+        const isMissingToken = body.code === 'MISSING_TOKEN' || !this.token;
+        for (const { ref } of chunk) {
           result.unavailable.push({
             assetId: ref.assetId,
-            code: isMissingToken
-              ? 'MARKET_DATA.AUTHENTICATION_REQUIRED'
-              : 'MARKET_DATA.AUTHENTICATION_FAILED',
+            code: isMissingToken ? 'MARKET_DATA.AUTHENTICATION_REQUIRED' : 'MARKET_DATA.AUTHENTICATION_FAILED',
             retryable: false,
           });
-          continue;
         }
+        continue;
+      }
 
-        if (res.status === 404) {
-          result.unavailable.push({
-            assetId: ref.assetId,
-            code: 'MARKET_DATA.SYMBOL_NOT_FOUND',
-            retryable: false,
-          });
-          continue;
-        }
-
-        if (res.status === 429) {
-          // Retry once after a short delay on 429
+      if (res.status === 429) {
+        const firstRetryAfter = parseRetryAfter(res.headers.get('retry-after'), this.now());
+        const retryWaitTooLong = firstRetryAfter !== null && firstRetryAfter * 1000 > this.maxRetryWaitMs;
+        if (!retryWaitTooLong) {
           try {
             await new Promise((r) => setTimeout(r, 1000));
-            res = await this.fetchFn(url.toString(), {
-              method: 'GET',
-              headers,
-            });
+            const retryController = new AbortController();
+            const retryTimeout = setTimeout(() => retryController.abort(), this.timeoutMs);
+            try {
+              res = await instrumentedFetch(
+                this.fetchFn,
+                url.toString(),
+                { method: 'GET', headers, signal: retryController.signal },
+                { isRetry: true },
+              );
+              result.quotaRemaining = res.headers.get('ratelimit-remaining') ?? result.quotaRemaining;
+              result.quotaReset = res.headers.get('ratelimit-reset') ?? result.quotaReset;
+              result.quotaConcurrencyLimit = res.headers.get('x-brapi-concurrency-limit') ?? result.quotaConcurrencyLimit;
+            } finally {
+              clearTimeout(retryTimeout);
+            }
           } catch {
             // Keep original 429 status on retry failure
           }
         }
+      }
 
-        if (res.status === 429) {
+      if (res.status === 429) {
+        const retryAfterSeconds = parseRetryAfter(res.headers.get('retry-after'), this.now()) ?? undefined;
+        this.circuitBreaker.recordRateLimited(retryAfterSeconds);
+        for (const { ref } of chunk) {
           result.unavailable.push({
             assetId: ref.assetId,
             code: 'MARKET_DATA.RATE_LIMITED',
             retryable: true,
+            ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
           });
-          continue;
         }
+        continue;
+      }
 
-        if (!res.ok) {
+      if (res.status === 404) {
+        this.circuitBreaker.recordOtherFailure();
+        for (const { ref } of chunk) {
+          result.unavailable.push({ assetId: ref.assetId, code: 'MARKET_DATA.SYMBOL_NOT_FOUND', retryable: false });
+        }
+        continue;
+      }
+
+      if (!res.ok) {
+        this.circuitBreaker.recordOtherFailure();
+        for (const { ref } of chunk) {
           result.unavailable.push({
             assetId: ref.assetId,
             code: 'MARKET_DATA.PROVIDER_UNAVAILABLE',
             retryable: res.status >= 500,
           });
-          continue;
         }
+        continue;
+      }
 
-        const data = (await res.json()) as {
-          error?: boolean;
-          results?: Array<{
-            symbol?: string;
-            currency?: string;
-            regularMarketPrice?: number;
-            regularMarketOpen?: number;
-            regularMarketDayHigh?: number;
-            regularMarketDayLow?: number;
-            regularMarketVolume?: number;
-            regularMarketTime?: string;
-          }>;
-        };
+      type BrapiResultItem = {
+        symbol?: string;
+        currency?: string;
+        regularMarketPrice?: number;
+        regularMarketTime?: string;
+      };
+      const data = (await res.json().catch(() => null)) as {
+        error?: boolean;
+        results?: BrapiResultItem[];
+        errors?: unknown;
+      } | null;
 
-        if (data.error || !data.results || data.results.length === 0) {
+      if (!data || data.error || !data.results) {
+        this.circuitBreaker.recordOtherFailure();
+        for (const { ref } of chunk) {
+          result.unavailable.push({ assetId: ref.assetId, code: 'MARKET_DATA.INVALID_RESPONSE', retryable: false });
+        }
+        continue;
+      }
+
+      const bySymbol = new Map<string, BrapiResultItem>();
+      for (const item of data.results) {
+        if (item?.symbol) bySymbol.set(item.symbol.trim().toUpperCase(), item);
+      }
+      const anyMatched = chunk.some((c) => bySymbol.has(c.symbol.trim().toUpperCase()));
+      let successes = 0;
+
+      for (const { ref, symbol } of chunk) {
+        const item = bySymbol.get(symbol.trim().toUpperCase());
+        if (!item) {
+          // No identity match for this requested symbol. If the provider
+          // returned only unexpected symbols, this is an invalid response
+          // for the chunk; otherwise the symbol is simply absent.
           result.unavailable.push({
             assetId: ref.assetId,
-            code: 'MARKET_DATA.INVALID_RESPONSE',
+            code: !anyMatched && data.results.length > 0 ? 'MARKET_DATA.INVALID_RESPONSE' : 'MARKET_DATA.SYMBOL_NOT_FOUND',
             retryable: false,
           });
           continue;
         }
-
-        const quoteItem = data.results[0];
-        if (!quoteItem) {
-          result.unavailable.push({
-            assetId: ref.assetId,
-            code: 'MARKET_DATA.INVALID_RESPONSE',
-            retryable: false,
-          });
-          continue;
-        }
-
-        const priceStr = toCanonicalDecimalString(quoteItem.regularMarketPrice);
+        const priceStr = toCanonicalDecimalString(item.regularMarketPrice);
         if (!priceStr || priceStr === '0' || priceStr.startsWith('-')) {
-          result.unavailable.push({
-            assetId: ref.assetId,
-            code: 'MARKET_DATA.INVALID_PRICE',
-            retryable: false,
-          });
+          result.unavailable.push({ assetId: ref.assetId, code: 'MARKET_DATA.INVALID_PRICE', retryable: false });
           continue;
         }
-
-        const currency = quoteItem.currency ?? ref.currency ?? 'BRL';
-        const marketTime = quoteItem.regularMarketTime;
+        const currency = item.currency ?? ref.currency ?? 'BRL';
+        const marketTime = item.regularMarketTime;
         const nowIso = new Date().toISOString();
         const asOf = marketTime ? new Date(marketTime).toISOString() : nowIso;
-
         const quote = createMarketQuote({
           assetId: ref.assetId,
           price: priceStr,
@@ -2046,20 +2142,16 @@ export class BrapiProviderAdapter implements MarketDataProvider {
           status: 'EOD',
           providerSymbol: symbol,
         });
-
+        successes++;
         result.quotes.push(quote);
-      } catch (err: unknown) {
-        const code = err instanceof MarketDataError ? err.code : 'MARKET_DATA.INVALID_RESPONSE';
-        result.unavailable.push({
-          assetId: ref.assetId,
-          code,
-          retryable: false,
-        });
       }
+      if (successes > 0) this.circuitBreaker.recordSuccess();
+      else this.circuitBreaker.recordOtherFailure();
     }
 
     return result;
   }
+
 }
 
 export class BrapiHistoricalMarketDataProvider implements HistoricalMarketDataProvider {
@@ -2213,16 +2305,23 @@ export class BrapiHistoricalMarketDataProvider implements HistoricalMarketDataPr
 export interface YahooAdapterOptions {
   timeoutMs?: number;
   fetchFn?: typeof fetch;
+  /** APP-26H-R1-HV01 — per-instance circuit breaker (default: new breaker). */
+  circuitBreaker?: ProviderCircuitBreaker;
+  now?: () => number;
 }
 
 export class YahooProviderAdapter implements MarketDataProvider {
   readonly provider: MarketDataSource = 'YAHOO';
   private readonly timeoutMs: number;
   private readonly fetchFn: typeof fetch;
+  private readonly circuitBreaker: ProviderCircuitBreaker;
+  private readonly now: () => number;
 
   constructor(options: YahooAdapterOptions = {}) {
     this.timeoutMs = options.timeoutMs ?? MARKET_DATA_DEFAULT_TIMEOUT_MS;
     this.fetchFn = options.fetchFn ?? globalThis.fetch;
+    this.circuitBreaker = options.circuitBreaker ?? new ProviderCircuitBreaker();
+    this.now = options.now ?? (() => Date.now());
   }
 
   async getQuote(ref: MarketDataAssetRef): Promise<MarketQuote> {
@@ -2250,10 +2349,18 @@ export class YahooProviderAdapter implements MarketDataProvider {
     if (refs.length === 0) return createEmptyBatchResult();
     const result: BatchQuoteResult = createEmptyBatchResult();
 
+    const seenAssetIds = new Set<string>();
     for (const ref of refs) {
+      if (seenAssetIds.has(ref.assetId)) continue;
+      seenAssetIds.add(ref.assetId);
       try {
         const symbolObj = resolveMarketDataSymbol(ref, 'YAHOO');
         const symbol = symbolObj.providerSymbol;
+
+        if (!this.circuitBreaker.tryAcquire()) {
+          result.unavailable.push({ assetId: ref.assetId, code: 'MARKET_DATA.CIRCUIT_OPEN', retryable: true });
+          continue;
+        }
 
         const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`;
         const controller = new AbortController();
@@ -2261,7 +2368,7 @@ export class YahooProviderAdapter implements MarketDataProvider {
 
         let res: Response;
         try {
-          res = await this.fetchFn(url, {
+          res = await instrumentedFetch(this.fetchFn, url, {
             method: 'GET',
             headers: {
               'User-Agent': 'Atlas-Invest/0.4.0',
@@ -2271,6 +2378,11 @@ export class YahooProviderAdapter implements MarketDataProvider {
           });
         } catch (fetchErr: unknown) {
           clearTimeout(timeout);
+          if (fetchErr instanceof HttpBudgetExhaustedError) {
+            result.unavailable.push({ assetId: ref.assetId, code: 'MARKET_DATA.BUDGET_EXHAUSTED', retryable: false });
+            continue;
+          }
+          this.circuitBreaker.recordOtherFailure();
           const isTimeout = fetchErr instanceof Error && fetchErr.name === 'AbortError';
           result.unavailable.push({
             assetId: ref.assetId,
@@ -2282,6 +2394,7 @@ export class YahooProviderAdapter implements MarketDataProvider {
         clearTimeout(timeout);
 
         if (res.status === 404) {
+          this.circuitBreaker.recordOtherFailure();
           result.unavailable.push({
             assetId: ref.assetId,
             code: 'MARKET_DATA.SYMBOL_NOT_FOUND',
@@ -2291,15 +2404,19 @@ export class YahooProviderAdapter implements MarketDataProvider {
         }
 
         if (res.status === 429) {
+          const retryAfterSeconds = parseRetryAfter(res.headers.get('retry-after'), this.now()) ?? undefined;
+          this.circuitBreaker.recordRateLimited(retryAfterSeconds);
           result.unavailable.push({
             assetId: ref.assetId,
             code: 'MARKET_DATA.RATE_LIMITED',
             retryable: true,
+            ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
           });
           continue;
         }
 
         if (!res.ok) {
+          this.circuitBreaker.recordOtherFailure();
           result.unavailable.push({
             assetId: ref.assetId,
             code: 'MARKET_DATA.PROVIDER_UNAVAILABLE',
@@ -2307,6 +2424,7 @@ export class YahooProviderAdapter implements MarketDataProvider {
           });
           continue;
         }
+        this.circuitBreaker.recordOtherFailure();
 
         const data = (await res.json()) as {
           chart?: {
@@ -2353,6 +2471,19 @@ export class YahooProviderAdapter implements MarketDataProvider {
           continue;
         }
 
+        // APP-26H-R1-HV01/H07: never accept a quote for an unexpected symbol.
+        if (
+          meta?.symbol &&
+          meta.symbol.trim().toUpperCase() !== symbol.trim().toUpperCase()
+        ) {
+          result.unavailable.push({
+            assetId: ref.assetId,
+            code: 'MARKET_DATA.INVALID_RESPONSE',
+            retryable: false,
+          });
+          continue;
+        }
+
         const quoteCurrency = meta?.currency ?? ref.currency;
         if (ref.currency && quoteCurrency && ref.currency !== quoteCurrency) {
           result.unavailable.push({
@@ -2381,8 +2512,10 @@ export class YahooProviderAdapter implements MarketDataProvider {
           providerSymbol: symbol,
         });
 
+        this.circuitBreaker.recordSuccess();
         result.quotes.push(quote);
       } catch (err: unknown) {
+        this.circuitBreaker.recordOtherFailure();
         const code = err instanceof MarketDataError ? err.code : 'MARKET_DATA.INVALID_RESPONSE';
         result.unavailable.push({
           assetId: ref.assetId,

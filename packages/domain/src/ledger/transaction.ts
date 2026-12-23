@@ -110,6 +110,26 @@ export interface ReceiptConversionTransaction extends BaseTransactionData {
   conversionType: ConversionType;
 }
 
+/**
+ * APP-25C-R3-B — Canonical Historical Opening Position.
+ *
+ * Represents a position proven to exist at `reconstructionBoundaryDate`
+ * (stored in `tradeDate`) whose economic origin occurred prior to the
+ * reconstructed ledger horizon. NOT a BUY, SELL, TRANSFER_IN, or corporate action.
+ *
+ * `totalCost` is optional: when omitted (`undefined`), cost basis is strictly
+ * `INCOMPLETE` and MUST NEVER be coerced to zero.
+ */
+export interface OpeningPositionTransaction extends BaseTransactionData {
+  type: 'OPENING_POSITION';
+  assetId: AssetId;
+  quantity: Quantity;
+  /** Exact known total historical cost at boundary, or undefined if unknown (NEVER 0). */
+  totalCost?: Money;
+  /** Semantic alias for tradeDate emphasizing reconstruction boundary, NOT acquisition date. */
+  reconstructionBoundaryDate: LocalDate;
+}
+
 export interface CashMovementTransaction extends BaseTransactionData {
   type: 'DEPOSIT' | 'WITHDRAWAL';
   amount: Money;
@@ -130,6 +150,7 @@ export type Transaction =
   | AmortizationTransaction
   | TransferTransaction
   | ReceiptConversionTransaction
+  | OpeningPositionTransaction
   | CashMovementTransaction
   | ExpenseTransaction;
 
@@ -159,6 +180,8 @@ export interface TransactionJSON {
   targetQuantity?: string;
   conversionRatio?: string;
   conversionType?: string;
+  reconstructionBoundaryDate?: string;
+  totalCost?: MoneyJSON | null;
 }
 
 function validateSource(source: string): TransactionSource {
@@ -659,6 +682,76 @@ export class TransactionFactory {
     return Object.freeze(tx);
   }
 
+  /**
+   * APP-25C-R3-B — Creates an immutable canonical OPENING_POSITION event.
+   * `tradeDate` (or `reconstructionBoundaryDate`) is the ledger boundary date,
+   * NEVER an acquisition date. `totalCost` omitted/null => unknown cost (INCOMPLETE).
+   */
+  static createOpeningPosition(props: {
+    id?: string;
+    portfolioId: string;
+    accountId: string;
+    assetId: string;
+    quantity: string | Quantity;
+    totalCost?: string | Money | null;
+    currency: string;
+    tradeDate?: string | LocalDate;
+    reconstructionBoundaryDate?: string | LocalDate;
+    source?: string;
+    provider?: string;
+    externalId?: string;
+    notes?: string;
+    createdAt?: Date;
+  }): OpeningPositionTransaction {
+    const boundaryInput = props.reconstructionBoundaryDate ?? props.tradeDate;
+    if (!boundaryInput) {
+      throw new InvalidTransactionError(
+        'OPENING_POSITION requires reconstructionBoundaryDate (or tradeDate)',
+      );
+    }
+    const common = this.parseCommon({
+      ...props,
+      tradeDate: boundaryInput,
+    });
+    const assetId = createAssetId(props.assetId);
+    const quantity =
+      props.quantity instanceof Quantity ? props.quantity : Quantity.from(props.quantity);
+
+    if (!quantity.isPositive()) {
+      throw new InvalidTransactionError(
+        `OPENING_POSITION requires positive quantity, received '${quantity.value}'`,
+      );
+    }
+
+    const totalCost =
+      props.totalCost !== undefined && props.totalCost !== null
+        ? props.totalCost instanceof Money
+          ? props.totalCost
+          : Money.from(props.totalCost, common.currency)
+        : undefined;
+
+    if (totalCost && totalCost.isNegative()) {
+      throw new InvalidTransactionError(
+        `OPENING_POSITION totalCost cannot be negative, received '${totalCost.amount}'`,
+      );
+    }
+    if (totalCost && totalCost.currency !== common.currency) {
+      throw new InvalidTransactionError(
+        `OPENING_POSITION totalCost currency '${totalCost.currency}' must match '${common.currency}'`,
+      );
+    }
+
+    const tx: OpeningPositionTransaction = {
+      ...common,
+      type: 'OPENING_POSITION',
+      assetId,
+      quantity,
+      totalCost,
+      reconstructionBoundaryDate: common.tradeDate,
+    };
+    return Object.freeze(tx);
+  }
+
   static createCashMovement(props: {    id?: string;
     portfolioId: string;
     accountId: string;
@@ -775,6 +868,11 @@ export function serializeTransaction(tx: Transaction): TransactionJSON {
     json.targetQuantity = conv.targetQuantity.toString();
     json.conversionRatio = conv.conversionRatio.toString();
     json.conversionType = conv.conversionType;
+  }
+  if (tx.type === 'OPENING_POSITION') {
+    const opening = tx as OpeningPositionTransaction;
+    json.reconstructionBoundaryDate = opening.reconstructionBoundaryDate.toString();
+    json.totalCost = opening.totalCost ? opening.totalCost.toJSON() : null;
   }
 
   return json;

@@ -254,6 +254,9 @@ importers:
       '@atlas/import-engine':
         specifier: workspace:*
         version: link:../../packages/import-engine
+      '@atlas/income-engine':
+        specifier: workspace:*
+        version: link:../../packages/income-engine
       '@atlas/logger':
         specifier: workspace:*
         version: link:../../packages/logger
@@ -619,9 +622,25 @@ importers:
       '@atlas/domain':
         specifier: workspace:*
         version: link:../domain
+      '@atlas/income-engine':
+        specifier: workspace:*
+        version: link:../income-engine
       exceljs:
         specifier: ^4.4.0
         version: 4.4.0
+    devDependencies:
+      '@atlas/config':
+        specifier: workspace:*
+        version: link:../config
+
+  packages/income-engine:
+    dependencies:
+      '@atlas/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@atlas/portfolio-engine':
+        specifier: workspace:*
+        version: link:../portfolio-engine
     devDependencies:
       '@atlas/config':
         specifier: workspace:*

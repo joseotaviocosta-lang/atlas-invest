@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@atlas/domain": "workspace:*",
+    "@atlas/income-engine": "workspace:*",
     "exceljs": "^4.4.0"
   },
   "devDependencies": {

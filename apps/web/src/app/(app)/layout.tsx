@@ -179,6 +179,35 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
+          <Link
+            href="/proventos"
+            aria-current={
+              pathname === '/proventos' || pathname.startsWith('/proventos/') ? 'page' : undefined
+            }
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: `${spacing.md}px`,
+              padding: '0.625rem 0.875rem',
+              borderRadius: `${borderRadius.md}px`,
+              fontSize: '0.875rem',
+              fontWeight:
+                pathname === '/proventos' || pathname.startsWith('/proventos/') ? 600 : 500,
+              backgroundColor:
+                pathname === '/proventos' || pathname.startsWith('/proventos/')
+                  ? colors.accentSubtle
+                  : 'transparent',
+              color:
+                pathname === '/proventos' || pathname.startsWith('/proventos/')
+                  ? colors.accent
+                  : colors.textSecondary,
+              transition: 'background-color 0.15s ease, color 0.15s ease',
+              outline: 'none',
+            }}
+          >
+            <span>💰</span>
+            <span>Proventos</span>
+          </Link>
         </nav>
 
         {/* User profile footer */}
@@ -269,7 +298,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               {CANONICAL_NAV_ITEMS.find(
                 (item) => pathname === item.path || pathname.startsWith(`${item.path}/`),
               )?.label ||
-                (pathname === '/onboarding'
+                (pathname === '/proventos' || pathname.startsWith('/proventos/')
+                  ? 'Proventos'
+                  : pathname === '/onboarding'
                   ? 'Boas-vindas'
                   : pathname.startsWith('/reviews')
                     ? 'Pendências'
@@ -358,6 +389,32 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
+          <Link
+            href="/proventos"
+            aria-current={
+              pathname === '/proventos' || pathname.startsWith('/proventos/') ? 'page' : undefined
+            }
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '2px',
+              fontSize: '0.6875rem',
+              fontWeight:
+                pathname === '/proventos' || pathname.startsWith('/proventos/') ? 600 : 500,
+              color:
+                pathname === '/proventos' || pathname.startsWith('/proventos/')
+                  ? colors.accent
+                  : colors.textSecondary,
+              padding: '0.25rem 0.5rem',
+              minWidth: '44px',
+              minHeight: '44px',
+              justifyContent: 'center',
+            }}
+          >
+            <span style={{ fontSize: '1.125rem' }}>💰</span>
+            <span>Proventos</span>
+          </Link>
         </nav>
       </div>
 

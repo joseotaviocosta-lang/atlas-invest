@@ -2,7 +2,11 @@
 import { IPortfolioRepository, ITransactionRepository, IAssetRepository } from '@atlas/database';
 import { Currency, LocalDate } from '@atlas/domain';
 import { HistoricalMarketDataProvider } from '@atlas/market-data';
-import { PORTFOLIO_REPOSITORY, TRANSACTION_REPOSITORY, ASSET_REPOSITORY } from '../../database/tokens';
+import {
+  PORTFOLIO_REPOSITORY,
+  TRANSACTION_REPOSITORY,
+  ASSET_REPOSITORY,
+} from '../../database/tokens';
 import { HISTORICAL_MARKET_DATA_PROVIDER } from '../../market-data/tokens';
 import { PerformanceConfidenceService } from './performance-confidence.service';
 import { PortfolioLedgerService } from '../portfolios/portfolio-ledger.service';
@@ -115,7 +119,10 @@ export class GetPerformanceEvidenceGapsUseCase {
 
     const today = todayCivil();
     const ledger = this.ledger
-      ? await this.ledger.load({ portfolioId: params.portfolioId })
+      ? await this.ledger.load({
+          portfolioId: params.portfolioId,
+          includeCostEvidenceOverlay: false,
+        })
       : {
           transactions: await this.transactionRepository.findByPortfolioId(params.portfolioId),
           syntheticTransactionIds: new Set<string>(),
@@ -141,9 +148,7 @@ export class GetPerformanceEvidenceGapsUseCase {
     if (domestic.length === 0) {
       return { portfolioId: params.portfolioId, summary: { ...EMPTY_SUMMARY }, gaps: [] };
     }
-    const inception = [...domestic]
-      .sort((a, b) => a.tradeDate.compare(b.tradeDate))[0]!
-      .tradeDate;
+    const inception = [...domestic].sort((a, b) => a.tradeDate.compare(b.tradeDate))[0]!.tradeDate;
 
     const periods = PRESETS.map((preset) => {
       const raw = resolvePresetPeriod(preset, today, inception);
@@ -214,9 +219,7 @@ export class GetPerformanceEvidenceGapsUseCase {
     );
 
     const result = buildPerformanceEvidenceGaps(perPreset);
-    const byAsset = new Map(
-      ledger.applied.map((item) => [item.assetId, item] as const),
-    );
+    const byAsset = new Map(ledger.applied.map((item) => [item.assetId, item] as const));
     const gaps = result.gaps.map((gap) => {
       const applied = gap.affectedAssetIds
         .map((assetId) => byAsset.get(assetId) ?? null)
@@ -249,4 +252,3 @@ export class GetPerformanceEvidenceGapsUseCase {
     return data;
   }
 }
-

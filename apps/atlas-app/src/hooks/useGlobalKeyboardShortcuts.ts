@@ -10,6 +10,7 @@ export const SHORTCUT_NAV_PATHS = [
   '/import',     // Ctrl+3: Importar
   '/market',     // Ctrl+4: Mercado
   '/tax',        // Ctrl+5: Fiscal
+  '/proventos',  // Ctrl+6: Proventos (APP-26E)
 ] as const;
 
 /**

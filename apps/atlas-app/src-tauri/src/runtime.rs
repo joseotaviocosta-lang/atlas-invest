@@ -12,7 +12,7 @@ use std::os::windows::process::CommandExt;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-use crate::bootstrap_config::{apply_clean_node_env, API_PORT, PG_PORT};
+use crate::bootstrap_config::{apply_clean_node_env, DesktopLocalRuntimeConfig, PG_PORT};
 
 #[derive(Clone, serde::Serialize, serde::Deserialize, Debug)]
 pub struct RuntimeStatus {
@@ -336,7 +336,7 @@ impl LocalRuntimeManager {
     pub fn ensure_api(&self, app_handle: &tauri::AppHandle) -> Result<(), String> {
         self.log("Verificando status da API local em http://127.0.0.1:3001/ready...");
 
-        if let Ok(true) = Self::check_api_ready(API_PORT) {
+        if let Ok(true) = Self::check_api_ready(DesktopLocalRuntimeConfig::api_port()) {
             self.log("API local já está operacional e pronta.");
             return Ok(());
         }
@@ -468,7 +468,7 @@ impl LocalRuntimeManager {
                 }
             }
 
-            match Self::check_api_ready(API_PORT) {
+            match Self::check_api_ready(DesktopLocalRuntimeConfig::api_port()) {
                 Ok(true) => {
                     self.log(&format!(
                         "API local pronta e conectada ao banco em {:?}",
@@ -578,8 +578,8 @@ impl LocalRuntimeManager {
         let logs = self.diagnostics_log.lock().map(|l| l.clone()).unwrap_or_default();
         let status = self.status.lock().map(|s| s.clone()).unwrap_or_default();
         let pg_port_open = Self::check_port(PG_PORT);
-        let api_port_open = Self::check_port(API_PORT);
-        let api_ready_check = Self::check_api_ready(API_PORT).unwrap_or(false);
+        let api_port_open = Self::check_port(DesktopLocalRuntimeConfig::api_port());
+        let api_ready_check = Self::check_api_ready(DesktopLocalRuntimeConfig::api_port()).unwrap_or(false);
 
         let runtime_files = self.find_runtime_files(app_handle).ok();
 

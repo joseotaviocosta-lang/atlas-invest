@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { TRANSACTION_TYPES } from '@atlas/domain';
+import { TRANSACTION_TYPES, TransactionFactory, LocalDate, Quantity } from '@atlas/domain';
 import {
   projectFiscalEvents,
   getTransactionFiscalMapping,
@@ -38,6 +38,16 @@ const onePerType = [
   transfer('TRANSFER_IN', 't-tin'),
   transfer('TRANSFER_OUT', 't-tout'),
   conversion('t-conv'),
+  TransactionFactory.createOpeningPosition({
+    id: uuidFor('t-open'),
+    portfolioId: uuidFor('p-1'),
+    accountId: uuidFor('a-1'),
+    assetId: PETR,
+    tradeDate: LocalDate.from('2025-12-31'),
+    quantity: Quantity.from('100'),
+    currency: 'BRL',
+    createdAt: new Date('2025-12-31T00:00:00Z'),
+  }),
   cashMovement('DEPOSIT', 't-dep'),
   cashMovement('WITHDRAWAL', 't-wd'),
   expense('FEE', 't-fee'),

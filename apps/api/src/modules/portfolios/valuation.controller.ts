@@ -48,6 +48,9 @@ export class UpdateMarketDataDto {
   from?: string;
   to?: string;
   providerOverride?: 'BRAPI' | 'IN_MEMORY';
+  /** APP-26H/H04 + HV01 controlled scopes. */
+  scope?: 'open' | 'missing' | 'stale' | 'unproven' | 'pending' | 'rate_limited' | 'deferred' | 'selected';
+  assetIds?: string[];
 }
 
 @ApiTags('Portfolios')
@@ -265,6 +268,25 @@ export class ValuationController {
       from: body?.from,
       to: body?.to,
       providerOverride: body?.providerOverride,
+      scope: body?.scope,
+      assetIds: body?.assetIds,
+    });
+    return { data };
+  }
+
+  // APP-26H-R1-HV01/HV04 — derived pending-recovery queue (read-only, zero provider calls).
+  @Get(':portfolioId/market-data/pending')
+  @ApiOperation({ summary: 'Pending market-quote recovery queue derived from canonical state (HV01)' })
+  @ApiParam({ name: 'portfolioId', description: 'UUID of the portfolio' })
+  @ApiResponse({ status: 200, description: 'Pending queue' })
+  @ApiResponse({ status: 404, description: 'Portfolio not found or unauthorized' })
+  async listPendingMarketData(
+    @Param('portfolioId', UUIDParamPipe) portfolioId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    const data = await this.updatePortfolioMarketDataUseCase.listPending({
+      portfolioId,
+      userId: principal.userId,
     });
     return { data };
   }

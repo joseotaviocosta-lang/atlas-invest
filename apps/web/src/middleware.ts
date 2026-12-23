@@ -6,6 +6,7 @@ import { REFRESH_COOKIE_NAME } from './lib/auth-cookie';
 const PROTECTED_PREFIXES = [
   '/today',
   '/portfolio',
+  '/proventos',
   '/market',
   '/tax',
   '/ai',
