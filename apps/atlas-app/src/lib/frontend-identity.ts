@@ -25,7 +25,7 @@ export const frontendIdentity: FrontendIdentity = {
   buildId: readEnv('VITE_ATLAS_BUILD_ID'),
   fingerprint: readEnv('VITE_ATLAS_FRONTEND_FINGERPRINT'),
   commit: readEnv('VITE_ATLAS_GIT_COMMIT'),
-  appVersion: readEnv('VITE_ATLAS_APP_VERSION') === 'unknown' ? '0.4.0' : readEnv('VITE_ATLAS_APP_VERSION'),
+  appVersion: readEnv('VITE_ATLAS_APP_VERSION') === 'unknown' ? '0.4.1' : readEnv('VITE_ATLAS_APP_VERSION'),
 };
 
 export function shortIdentity(value: string, keep = 8): string {

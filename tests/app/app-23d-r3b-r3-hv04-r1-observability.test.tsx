@@ -65,7 +65,7 @@ describe('HV04-R1 — client session', () => {
 describe('HV04-R1 — frontend build identity', () => {
   it('exposes a build identity (unknown in the test harness)', () => {
     expect(frontendIdentity.buildId).toBeTypeOf('string');
-    expect(frontendIdentity.appVersion).toBe('0.4.0');
+    expect(frontendIdentity.appVersion).toBe('0.4.1');
     expect(shortIdentity('0.4.0+d8510b9eb475')).toBe('0.4.0+d8…');
     expect(shortIdentity('unknown')).toBe('unknown');
   });

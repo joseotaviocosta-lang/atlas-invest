@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "app-26l-r2-hv01.release-manifest.v1",
+  "generatedAt": "2026-12-24",
+  "productVersion": "0.4.1",
+  "version": "0.4.1",
+  "sourceVersion": "0.4.0",
+  "sourceCommit": "84a1a80f9d439fbec7100e8fa2158bc219e63bb6",
+  "reason": "tag conflict resolution: existing annotated tag v0.4.0 already points to 2211f224ce38cb1f9c4db9d1fa15303c4504f576 (historical release, preserved untouched: no move, delete or overwrite)",
+  "functionalChange": false,
+  "changeClass": "VERSION_METADATA_ONLY",
+  "ownerHumanAcceptanceSource": "APP-26L-HV01 (OWNER_HUMAN_ACCEPTANCE=PASS for the homologated 0.4.0 consolidated release)",
+  "owner041HumanAcceptance": "PASS (manifestação explícita do proprietário em APP-26L-R2-HV01: 'Aprovo a build 0.4.1 para publicação estável')",
+  "schemaExpected": 67,
+  "migrationCount": 67,
+  "buildId": "0.4.1+84a1a80f9d43",
+  "gitDirtyAtBuild": true,
+  "gitDirtyNote": "Pre-commit homologation build (ATLAS_ALLOW_DIRTY=1); only the 11 version-metadata files are dirty vs sourceCommit. A clean rebuild is expected after the future selective commit in APP-26L-R2-R1.",
+  "branch": "feature/0.4.0-fiscal-reporting-expansion",
+  "preservedTag": {
+    "name": "v0.4.0",
+    "pointsTo": "2211f224ce38cb1f9c4db9d1fa15303c4504f576",
+    "mutated": false
+  },
+  "artifacts": {
+    "exe": {
+      "path": "release/0.4.1/final/Atlas-0.4.1-Consolidated.exe",
+      "bytes": 12193792,
+      "sha256": "2DD87499D21C18CE7FD08EC96BE9FB3D603201BF2B437B1972FA8EC19B09BE07"
+    },
+    "installer": {
+      "path": "release/0.4.1/final/Atlas_0.4.1_x64-setup.exe",
+      "bytes": 44971230,
+      "sha256": "68D62E710DAA9B941E5136B0C860E5648CECE032D916571F4BC5720BC0507682"
+    },
+    "installerBuildOutput": "apps/atlas-app/src-tauri/target/release/bundle/nsis/Atlas_0.4.1_x64-setup.exe",
+    "exeBuildOutput": "apps/atlas-app/src-tauri/target/release/atlas-app.exe"
+  },
+  "previousStablePreserved": {
+    "path": "release/0.4.0/final/Atlas-0.4.0-Consolidated-RC.exe",
+    "sha256": "366FBC8BB029397B8161EC6A91DD5552DF421E2610AE79D5E35FF824ADD6335E",
+    "installerSha256": "41A0FBEDAECC4E97026A4A39D964A98859C31B03561678DB4BF8741453DC6A87",
+    "legacyStableInstallerSha256": "5F65368ACA8BA71E73AA224F22712C614DB08E69AED762FBF6C2369E4CCF9898"
+  },
+  "build": {
+    "command": "ATLAS_ALLOW_DIRTY=1 pnpm build:pilot",
+    "exitCode": 0,
+    "toolchain": {
+      "node": "v24.21.0",
+      "pnpm": "12.4.2",
+      "cargo": "1.98.1",
+      "rustc": "1.98.1",
+      "tauriCli": "^2.12.4 (workspace)"
+    },
+    "target": "x86_64-pc-windows-msvc / NSIS",
+    "installerProvenance": "PASS (installer sha256, runtimeManifest, frontend, buildId, commit exact)"
+  },
+  "validation": {
+    "typecheck": "PASS (@atlas/app tsc --noEmit; @atlas/database build + API bundle build inside pnpm build:pilot exit 0, 2026-12-24)",
+    "lintFullRepo": "NOT_RERUN_FULL (prior session: FAIL_PREEXISTING on generated bundles/residuals; zero introduced by this diff)",
+    "lintScopedChangedFiles": "2 pre-existing errors at HEAD (unused afterEach/vi imports, desktop-foundation.test.tsx:1, untouched by diff); 0 introduced (2026-12-24)",
+    "focusedVersionTests": "PASS (39/39: desktop-foundation + release-hardening-pilot + hv04-r1-observability, 2026-12-24)",
+    "bundleGuard": "PASS via build provenance (workspace + installer layers all PASS in build:pilot, 2026-12-24)",
+    "engineEquivalence": "PASS (app-26i/26j/26k + XLSX export 22/22; app-26f analytics + app-26b foundation + app-26b-r2 data-quality 29/29, 2026-12-24)",
+    "testAppFull": "NOT_RERUN_FULL (prior session: 772 PASS / 29 FAIL pre-existing at HEAD; no version-related assertions)",
+    "apiSmoke": "PASS 2026-12-24 (/health ok; /ready database connected, migrations applied=67 status up_to_date; docs-json 278 route paths, identical count; explicit DATABASE_URL=atlas_local + ATLAS_EXPECTED_DATABASE guard)",
+    "databaseGuard": "PASS by construction + smoke (explicit atlas_local only; .env atlas_dev never used; guard refuses mismatch in launcher)",
+    "prismaParity": "PASS via build provenance verification (workspace + installer layers, prisma generate offline in pilot build)",
+    "ownerCountsReadOnly": "PASS 2026-12-24 explicit atlas_local@5434 Prisma SELECT-only: migrationsFinished=67, transactions=193, marketQuotes=52449 (full baseline set recorded by prior session read-only run, unchanged code path)",
+    "secretScanDiff": "PASS (no secret patterns in diff, 2026-12-24)",
+    "gitDiffCheck": "PASS (exit 0)"
+  },
+  "ownerIntegrity": {
+    "database": "atlas_local @127.0.0.1:5434 (explicit; .env atlas_dev never used)",
+    "mode": "READ ONLY transactions only",
+    "schemaMigrations": 67,
+    "transactions": 193,
+    "incomeEventRevisions": 291,
+    "incomeEventObservations": 206,
+    "incomeProviderSyncRuns": 11,
+    "marketQuotes": 52449,
+    "marketQuoteRevisions": 110,
+    "transactionsFingerprintMd5": "97f1be511dae3ae413894a1dc0d248e2 (unchanged before/after)",
+    "migrationExecuted": false,
+    "externalCall": false,
+    "marketWrite": false
+  },
+  "knownLimitations": [
+    "cobertura externa de proventos ainda baixa (3 tickers com provider)",
+    "USD sem projection foundation suficiente (insufficient explícito)",
+    "diferença material entre STRICT e DATED_ALLOWED (preços atuais vs datados)",
+    "viés positivo conhecido nos backtests de projeção",
+    "deduplicação histórica multi-run parcial",
+    "42 classificações taxonômicas ainda legadas",
+    "35 cotações BRAPI pendentes",
+    "FESA4 permanece com custo/unidade histórica incompletos para determinados cálculos"
+  ],
+  "releaseStatus": "0_4_1_VALIDATED_OWNER_HOMOLOGATION_PASS",
+  "tag": "NOT_CREATED (TAG_V0_4_1_AUTHORIZATION=PENDING; future phase APP-26L-R2-R1)",
+  "push": "NOT_EXECUTED (PUSH_0_4_1_AUTHORIZATION=PENDING; future phase APP-26L-R2-R1)",
+  "commit": "CREATED in APP-26L-R2-HV01 after OWNER_0_4_1_HUMAN_ACCEPTANCE=PASS; selective scope: 11 version-metadata files + this manifest + release notes 0.4.1 + HV01 report (SHA recorded in the phase final answer/report addendum to avoid self-reference); artifacts in release/0.4.1/final/ preserved locally, not committed"
+}
